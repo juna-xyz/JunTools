@@ -3,8 +3,8 @@ import type { HTMLAttributes, ReactNode } from 'react'
 interface GlassCardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode
   /**
-   * `glass`: frosted glassmorphism with `backdrop-blur` (use on primary panels/sidebars).
-   * `slate`: crisp lightweight Obsidian Slate surface without `backdrop-blur` (use on repeating grid cards for 60fps mobile scroll).
+   * `glass` / `panel`: primary flat `#111216` surface with 1px neutral border.
+   * `slate` / `elevated`: secondary flat `#17191F` surface with 1px neutral border.
    */
   variant?: 'glass' | 'slate'
 }
@@ -15,10 +15,10 @@ export function GlassCard({
   className = '',
   ...props
 }: GlassCardProps) {
-  const surfaceClass = variant === 'glass' ? 'glass-panel' : 'slate-card'
+  const surfaceClass = variant === 'glass' ? 'surface-panel' : 'surface-elevated'
 
   return (
-    <div className={`${surfaceClass} rounded-2xl ${className}`} {...props}>
+    <div className={`${surfaceClass} rounded-lg ${className}`} {...props}>
       {children}
     </div>
   )

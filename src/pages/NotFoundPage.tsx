@@ -1,35 +1,32 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link } from 'react-router'
-import { GlassCard } from '../components/ui/GlassCard'
 
 export function NotFoundPage() {
   useEffect(() => {
-    document.title = 'Halaman Tidak Ditemukan — JunTools'
+    document.title = '404 — JunTools'
   }, [])
 
   return (
-    <div className="flex min-h-[55vh] items-center justify-center py-12">
-      <GlassCard variant="glass" className="max-w-md space-y-4 p-8 text-center">
-        <p className="font-mono text-xs font-semibold tracking-widest text-[#38BDF8] uppercase">
-          404 · Rute Tidak Tersedia
-        </p>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-50">
+    <div className="flex min-h-[50vh] items-center justify-center py-12">
+      <div className="surface-panel max-w-sm space-y-4 rounded-lg p-6 text-center">
+        <p className="font-mono text-xs text-[#71717A]">404</p>
+        <h1 className="text-lg font-semibold tracking-tight text-[#F4F4F5]">
           Halaman tidak ditemukan
         </h1>
-        <p className="text-sm text-slate-400">
-          Utilitas yang Anda cari mungkin belum dirilis atau alamat URL tidak sesuai.
+        <p className="text-xs leading-relaxed text-[#A1A1AA]">
+          Utilitas yang Anda cari belum tersedia atau alamat URL tidak sesuai.
         </p>
-        <div className="pt-2">
+        <div className="pt-1">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#38BDF8] px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-sky-300"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#F4F4F5] px-3.5 py-2 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Kembali ke Katalog JunTools</span>
+            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+            <span>Kembali ke Katalog</span>
           </Link>
         </div>
-      </GlassCard>
+      </div>
     </div>
   )
 }

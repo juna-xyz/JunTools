@@ -8,9 +8,9 @@ import { NotFoundPage } from './pages/NotFoundPage'
 
 function RouteLoadingFallback() {
   return (
-    <div className="flex min-h-[45vh] flex-col items-center justify-center gap-3 text-slate-400">
-      <Loader2 className="h-6 w-6 animate-spin text-[#38BDF8]" aria-hidden="true" />
-      <p className="font-mono text-xs">Memuat modul utilitas…</p>
+    <div className="flex min-h-[45vh] flex-col items-center justify-center gap-2.5 text-[#71717A]">
+      <Loader2 className="h-5 w-5 animate-spin text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
+      <p className="font-mono text-xs">Memuat utilitas…</p>
     </div>
   )
 }

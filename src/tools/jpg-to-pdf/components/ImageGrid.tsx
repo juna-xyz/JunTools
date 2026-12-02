@@ -30,7 +30,7 @@ export function ImageGrid({
     >
       <div
         data-testid="image-grid"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-5 sm:gap-4"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-5"
       >
         {items.map((item, index) => (
           <ImageCard

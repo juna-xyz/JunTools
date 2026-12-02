@@ -1,19 +1,15 @@
 import {
-  ArrowRight,
-  Cpu,
+  ArrowUpRight,
   FileImage,
   Files,
   Images,
   Minimize2,
   RefreshCw,
   Scissors,
-  ShieldCheck,
-  Sparkles,
 } from 'lucide-react'
 import { useEffect, useState, type ComponentType } from 'react'
 import { Link } from 'react-router'
 import { PrivacyBadge } from '../components/layout/PrivacyBadge'
-import { GlassCard } from '../components/ui/GlassCard'
 import {
   TOOL_REGISTRY,
   type ToolCategory,
@@ -21,7 +17,7 @@ import {
   type ToolRegistryEntry,
 } from '../core/registry'
 
-const ICON_MAP: Record<ToolIconId, ComponentType<{ className?: string }>> = {
+const ICON_MAP: Record<ToolIconId, ComponentType<{ className?: string; strokeWidth?: number }>> = {
   'file-image': FileImage,
   files: Files,
   scissors: Scissors,
@@ -37,75 +33,49 @@ function ToolCard({ tool }: { tool: ToolRegistryEntry }) {
   const Icon = ICON_MAP[tool.icon]
   const isActive = tool.status === 'active'
 
-  const cardBody = (
-    <div className="flex h-full flex-col justify-between gap-5 p-5">
-      <div className="space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
-              isActive
-                ? 'border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[#38BDF8]'
-                : 'border-slate-800 bg-slate-900/90 text-slate-400'
-            }`}
-          >
-            <Icon className="h-5 w-5" aria-hidden="true" />
-          </div>
+  const content = (
+    <div className="flex h-full flex-col justify-between gap-4 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <Icon
+          className={`h-5 w-5 shrink-0 transition-colors ${
+            isActive ? 'text-[#F4F4F5]' : 'text-[#71717A]'
+          }`}
+          strokeWidth={1.5}
+          aria-hidden="true"
+        />
 
-          <div className="flex items-center gap-1.5 font-mono text-[11px]">
-            <span className="rounded-md border border-slate-800 bg-slate-900/80 px-2 py-0.5 text-slate-400">
-              {tool.category}
+        <div className="flex items-center gap-1.5 font-mono text-[11px]">
+          {isActive ? (
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#17191F] px-2 py-0.5 text-[#F4F4F5]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#38BDF8]" aria-hidden="true" />
+              Active
             </span>
-            {isActive ? (
-              <span className="rounded-md border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 font-semibold text-emerald-300">
-                Aktif
-              </span>
-            ) : (
-              <span className="rounded-md border border-slate-800 bg-slate-900/60 px-2 py-0.5 text-slate-500">
-                {tool.phase} · Segera
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <h3
-            className={`text-base font-bold tracking-tight ${
-              isActive
-                ? 'text-slate-50 transition-colors group-hover:text-[#38BDF8]'
-                : 'text-slate-300'
-            }`}
-          >
-            {tool.name}
-          </h3>
-          <p className="text-sm leading-relaxed text-slate-400">{tool.tagline}</p>
+          ) : (
+            <span className="rounded-md border border-white/[0.06] px-2 py-0.5 text-[#71717A]">
+              Soon
+            </span>
+          )}
         </div>
       </div>
 
-      <div className="space-y-4">
-        <div className="flex flex-wrap gap-1.5">
-          {tool.highlights.map((highlight) => (
-            <span
-              key={highlight}
-              className="rounded-md bg-slate-900/90 px-2 py-1 font-mono text-[11px] text-slate-400"
-            >
-              {highlight}
-            </span>
-          ))}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-slate-800/80 pt-3.5 text-xs font-semibold">
-          {isActive ? (
-            <>
-              <span className="text-[#38BDF8]">Buka Utilitas</span>
-              <ArrowRight
-                className="h-4 w-4 text-[#38BDF8] transition-transform duration-200 group-hover:translate-x-1"
-                aria-hidden="true"
-              />
-            </>
-          ) : (
-            <span className="text-slate-500">Dalam pengembangan ({tool.phase})</span>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <h2
+            className={`text-sm font-medium tracking-tight ${
+              isActive ? 'text-[#F4F4F5]' : 'text-[#A1A1AA]'
+            }`}
+          >
+            {tool.name}
+          </h2>
+          {isActive && (
+            <ArrowUpRight
+              className="h-4 w-4 shrink-0 text-[#71717A] transition-colors group-hover:text-[#F4F4F5]"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
           )}
         </div>
+        <p className="line-clamp-2 text-xs leading-relaxed text-[#A1A1AA]">{tool.tagline}</p>
       </div>
     </div>
   )
@@ -116,9 +86,9 @@ function ToolCard({ tool }: { tool: ToolRegistryEntry }) {
         to={tool.route}
         id={`tool-card-${tool.id}`}
         data-testid={`tool-card-${tool.id}`}
-        className="glass-panel group block h-full rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:border-[#38BDF8]/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+        className="group block h-full rounded-lg border border-white/[0.08] bg-[#111216] transition-colors hover:border-white/[0.16] hover:bg-[#17191F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
       >
-        {cardBody}
+        {content}
       </Link>
     )
   }
@@ -127,9 +97,9 @@ function ToolCard({ tool }: { tool: ToolRegistryEntry }) {
     <div
       data-testid={`tool-card-${tool.id}`}
       aria-disabled="true"
-      className="slate-card h-full rounded-2xl opacity-75"
+      className="h-full rounded-lg border border-white/[0.06] bg-[#111216]/60 opacity-65"
     >
-      {cardBody}
+      {content}
     </div>
   )
 }
@@ -138,7 +108,7 @@ export function LandingPage() {
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('Semua')
 
   useEffect(() => {
-    document.title = 'JunTools — Utilitas Web 100% Lokal & Cepat'
+    document.title = 'JunTools — Utilitas File 100% Lokal di Browser'
   }, [])
 
   const filteredTools =
@@ -150,47 +120,29 @@ export function LandingPage() {
   const upcomingCount = TOOL_REGISTRY.length - activeCount
 
   return (
-    <div className="space-y-12 pb-6">
-      {/* Hero Section */}
-      <section className="pt-4 sm:pt-8">
-        <div className="max-w-3xl space-y-5">
-          <h1 className="text-3xl leading-[1.15] font-extrabold tracking-tight text-slate-50 sm:text-5xl">
-            Utilitas file cepat yang berjalan 100% di browser Anda.
-          </h1>
-
-          <p className="max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
-            Dirancang untuk mahasiswa dan pekerja teknis yang butuh konversi dokumen instan tanpa
-            iklan, tanpa batas jumlah file, dan tanpa mengunggah data pribadi ke server pihak ketiga.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              to="/jpg-to-pdf"
-              id="hero-cta-jpg-to-pdf"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#38BDF8] px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-sky-500/15 transition-colors hover:bg-sky-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
-            >
-              <span>Mulai JPG/PNG to PDF</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-
-            <PrivacyBadge />
-          </div>
+    <div className="space-y-8">
+      {/* Compact Header — Catalog sits immediately above the fold */}
+      <section className="space-y-2.5">
+        <h1 className="text-2xl font-semibold tracking-tight text-[#F4F4F5] sm:text-3xl">
+          Utilitas file lokal di browser.
+        </h1>
+        <p className="max-w-2xl text-sm text-[#A1A1AA]">
+          Konversi dan olah dokumen langsung di perangkat Anda tanpa iklan, tanpa batas file, dan
+          tanpa unggah ke server.
+        </p>
+        <div className="pt-0.5">
+          <PrivacyBadge />
         </div>
       </section>
 
-      {/* Tool Registry Catalog */}
-      <section aria-labelledby="catalog-heading" className="space-y-5">
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-800/80 pb-4 sm:flex-row sm:items-end">
-          <div className="space-y-1">
-            <h2 id="catalog-heading" className="text-xl font-bold tracking-tight text-slate-100">
-              Katalog Utilitas
-            </h2>
-            <p className="font-mono text-xs text-slate-400">
-              {activeCount} aktif siap pakai · {upcomingCount} rencana Fase 1–2
-            </p>
-          </div>
-
-          <div role="tablist" aria-label="Filter kategori tool" className="flex items-center gap-1.5">
+      {/* Tool Catalog */}
+      <section aria-label="Katalog Utilitas" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+          <div
+            role="tablist"
+            aria-label="Filter kategori tool"
+            className="inline-flex items-center rounded-md border border-white/[0.08] bg-[#111216] p-0.5"
+          >
             {CATEGORY_FILTERS.map((category) => {
               const active = selectedCategory === category
               return (
@@ -200,10 +152,10 @@ export function LandingPage() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSelectedCategory(category)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded px-3 py-1 text-xs font-medium transition-colors ${
                     active
-                      ? 'bg-[#38BDF8]/15 text-[#38BDF8] ring-1 ring-[#38BDF8]/35'
-                      : 'bg-slate-900/70 text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#17191F] text-[#F4F4F5]'
+                      : 'text-[#71717A] hover:text-[#A1A1AA]'
                   }`}
                 >
                   {category}
@@ -211,61 +163,20 @@ export function LandingPage() {
               )
             })}
           </div>
+
+          <p className="font-mono text-xs text-[#71717A]">
+            {activeCount} active · {upcomingCount} soon
+          </p>
         </div>
 
         <div
           data-testid="tool-catalog-grid"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
         >
           {filteredTools.map((tool) => (
             <ToolCard key={tool.id} tool={tool} />
           ))}
         </div>
-      </section>
-
-      {/* Engineering & Privacy Pillars */}
-      <section aria-labelledby="principles-heading">
-        <GlassCard variant="glass" className="p-6 sm:p-7">
-          <h2 id="principles-heading" className="sr-only">
-            Prinsip Arsitektur JunTools
-          </h2>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                <span>Privasi Mutlak</span>
-              </div>
-              <p className="text-xs leading-relaxed text-slate-400">
-                Tidak ada backend penyimpanan. File Anda hanya dibaca di memori perangkat lalu
-                dibersihkan otomatis saat dihapus atau tab ditutup.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
-                <Cpu className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
-                <span>Pipeline Web Worker 60fps</span>
-              </div>
-              <p className="text-xs leading-relaxed text-slate-400">
-                Pemrosesan gambar via{' '}
-                <code className="font-mono text-slate-300">OffscreenCanvas</code> dan pembuatan PDF
-                berjalan sekuensial di background thread tanpa membuat browser macet.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
-                <Sparkles className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
-                <span>Tanpa Iklan &amp; Paywall</span>
-              </div>
-              <p className="text-xs leading-relaxed text-slate-400">
-                Tidak ada batasan jumlah gambar, watermark, atau akun wajib. Dibangun terbuka
-                sebagai bagian dari ekosistem{' '}
-                <span className="font-mono text-slate-300">junspace.dev</span>.
-              </p>
-            </div>
-          </div>
-        </GlassCard>
       </section>
     </div>
   )

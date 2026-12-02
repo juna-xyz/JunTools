@@ -21,47 +21,51 @@ export function SoftWarningBanner({
 }: SoftWarningBannerProps) {
   const reasons: string[] = []
   if (exceedsSizeThreshold) {
-    reasons.push(`total input ${formatBytes(totalBytes)} melebihi 100 MB`)
+    reasons.push(`total ${formatBytes(totalBytes)} (> 100 MB)`)
   }
   if (exceedsMobileFileCount) {
-    reasons.push(`${fileCount} file terdeteksi di perangkat mobile (> 50 file)`)
+    reasons.push(`${fileCount} file di mobile (> 50)`)
   }
 
   return (
     <div
       role="alert"
       data-testid="soft-warning-banner"
-      className="flex flex-col gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] px-4 py-3.5 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 rounded-lg border border-amber-500/25 bg-[#111216] px-3.5 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
     >
-      <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" aria-hidden="true" />
+      <div className="flex items-start gap-2.5">
+        <AlertTriangle
+          className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+          strokeWidth={1.5}
+          aria-hidden="true"
+        />
         <div className="space-y-0.5">
-          <p className="font-semibold text-amber-200">
-            Antrean cukup besar ({reasons.join(' & ')})
+          <p className="font-medium text-[#F4F4F5]">
+            Antrean besar ({reasons.join(' · ')})
           </p>
-          <p className="text-xs leading-relaxed text-amber-100/80">
-            Proses tetap bisa dilanjutkan tanpa batas. Untuk penggunaan RAM yang lebih lega dan hasil PDF lebih cepat,
-            disarankan memakai preset <strong className="text-amber-100">Seimbang</strong> atau{' '}
-            <strong className="text-amber-100">Kecil / LMS-Ready</strong>.
+          <p className="text-[#A1A1AA]">
+            Proses tetap berjalan tanpa batas. Disarankan memakai preset{' '}
+            <span className="text-[#F4F4F5]">Seimbang</span> atau{' '}
+            <span className="text-[#F4F4F5]">Kecil / LMS</span> agar memori lebih ringan.
           </p>
         </div>
       </div>
 
       {currentCompression === 'original' && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 pl-8 sm:pl-0">
+        <div className="flex shrink-0 items-center gap-2 pl-6 sm:pl-0">
           <button
             type="button"
             onClick={() => onSelectCompression('balanced')}
-            className="rounded-lg border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-400/25"
+            className="rounded-md border border-white/[0.12] bg-[#17191F] px-2.5 py-1 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24]"
           >
-            Pakai Seimbang
+            Seimbang
           </button>
           <button
             type="button"
             onClick={() => onSelectCompression('small')}
-            className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-300"
+            className="rounded-md bg-[#F4F4F5] px-2.5 py-1 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white"
           >
-            Pakai Kecil (LMS)
+            Kecil / LMS
           </button>
         </div>
       )}

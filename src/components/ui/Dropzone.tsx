@@ -1,4 +1,4 @@
-import { ClipboardPaste, ImagePlus, Upload } from 'lucide-react'
+import { Plus, Upload } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react'
 
 interface DropzoneProps {
@@ -40,7 +40,6 @@ export function Dropzone({
     if (fileList && fileList.length > 0) {
       onFilesSelected(Array.from(fileList))
     }
-    // Reset input value so picking the same file again triggers onChange
     event.target.value = ''
   }
 
@@ -94,12 +93,12 @@ export function Dropzone({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`group flex items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
+        className={`flex items-center justify-between gap-3 rounded-lg border border-dashed px-3.5 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
           disabled
-            ? 'cursor-not-allowed border-slate-800 bg-slate-900/40 opacity-50'
+            ? 'cursor-not-allowed border-white/[0.06] bg-[#111216] opacity-50'
             : isDraggingOver
-              ? 'border-[#38BDF8] bg-[#38BDF8]/12'
-              : 'border-slate-700/90 bg-slate-900/55 hover:border-[#38BDF8]/60 hover:bg-slate-900/80'
+              ? 'border-[#38BDF8] bg-[#17191F]'
+              : 'border-white/[0.12] bg-[#111216] hover:border-white/[0.22] hover:bg-[#17191F]'
         }`}
       >
         <input
@@ -112,21 +111,17 @@ export function Dropzone({
           onChange={handleInputChange}
           className="sr-only"
         />
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#38BDF8]/12 text-[#38BDF8]">
-            <ImagePlus className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div className="text-left">
-            <p className="text-sm font-semibold text-slate-100">Tambah Gambar ke Antrean</p>
-            <p className="text-xs text-slate-400">
-              Tarik file ke sini, pilih dari perangkat, atau tekan{' '}
-              <kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
-                Ctrl+V
-              </kbd>
-            </p>
-          </div>
+        <div className="flex min-w-0 items-center gap-2.5 text-left">
+          <Plus className="h-4 w-4 shrink-0 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
+          <p className="truncate text-xs text-[#A1A1AA]">
+            <span className="font-medium text-[#F4F4F5]">Tambah gambar</span> — tarik ke sini, pilih
+            file, atau tempel{' '}
+            <kbd className="rounded border border-white/[0.12] bg-[#0A0A0C] px-1 py-0.5 font-mono text-[10px] text-[#F4F4F5]">
+              Ctrl+V
+            </kbd>
+          </p>
         </div>
-        <span className="shrink-0 rounded-lg bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors group-hover:bg-sky-300">
+        <span className="shrink-0 rounded-md border border-white/[0.12] bg-[#17191F] px-2.5 py-1 text-xs font-medium text-[#F4F4F5]">
           Pilih File
         </span>
       </div>
@@ -146,12 +141,12 @@ export function Dropzone({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`glass-panel group relative flex min-h-[260px] flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[300px] sm:px-10 ${
+      className={`group flex min-h-[300px] flex-col items-center justify-center rounded-lg border border-dashed px-6 py-12 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[340px] sm:px-10 ${
         disabled
-          ? 'cursor-not-allowed border-slate-800 opacity-50'
+          ? 'cursor-not-allowed border-white/[0.06] bg-[#111216] opacity-50'
           : isDraggingOver
-            ? 'scale-[1.005] border-[#38BDF8] bg-[#38BDF8]/10'
-            : 'border-slate-700/80 hover:border-[#38BDF8]/65'
+            ? 'border-[#38BDF8] bg-[#17191F]'
+            : 'border-white/[0.14] bg-[#111216] hover:border-white/[0.26] hover:bg-[#14161B]'
       }`}
     >
       <input
@@ -165,43 +160,27 @@ export function Dropzone({
         className="sr-only"
       />
 
-      <div
-        className={`mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border transition-transform duration-200 ${
-          isDraggingOver
-            ? 'scale-105 border-[#38BDF8]/60 bg-[#38BDF8]/20 text-[#38BDF8]'
-            : 'border-slate-700/80 bg-slate-900/90 text-[#38BDF8] group-hover:scale-105 group-hover:border-[#38BDF8]/40'
+      <Upload
+        className={`mb-4 h-6 w-6 transition-colors ${
+          isDraggingOver ? 'text-[#38BDF8]' : 'text-[#A1A1AA] group-hover:text-[#F4F4F5]'
         }`}
-      >
-        <Upload className="h-6 w-6" aria-hidden="true" />
-      </div>
+        strokeWidth={1.5}
+        aria-hidden="true"
+      />
 
-      <h2 className="text-lg font-bold tracking-tight text-slate-100 sm:text-xl">
-        {isDraggingOver ? 'Lepaskan gambar di sini' : 'Tarik & lepaskan gambar JPG / PNG'}
-      </h2>
-
-      <p className="mt-2 max-w-md text-sm text-slate-400">
-        Pilih banyak file sekaligus tanpa batas jumlah. Validasi otomatis berbasis{' '}
-        <span className="font-mono text-xs text-slate-300">magic bytes</span> agar file rusak terisolasi aman.
+      <p className="max-w-md text-sm font-medium text-[#F4F4F5] sm:text-base">
+        {isDraggingOver
+          ? 'Lepaskan gambar untuk menambahkan ke antrean'
+          : 'Tarik gambar JPG/PNG ke sini, pilih file, atau tempel dengan Ctrl+V'}
       </p>
 
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        <span className="inline-flex items-center gap-2 rounded-xl bg-[#38BDF8] px-5 py-2.5 text-sm font-semibold text-slate-950 shadow-sm transition-colors group-hover:bg-sky-300">
-          <ImagePlus className="h-4 w-4" aria-hidden="true" />
-          <span>Pilih Gambar</span>
-        </span>
-
-        <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2.5 text-xs font-medium text-slate-300">
-          <ClipboardPaste className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-          <span>Atau tempel</span>
-          <kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-100">
-            Ctrl+V
-          </kbd>
-        </span>
-      </div>
-
-      <p className="mt-5 font-mono text-[11px] text-slate-500">
-        Format didukung: JPG / JPEG · PNG · Tanpa upload ke server
+      <p className="mt-1.5 font-mono text-xs text-[#71717A]">
+        JPG / PNG · Multi-file tanpa batas · Validasi magic bytes
       </p>
+
+      <span className="mt-6 inline-flex items-center rounded-md bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition-colors group-hover:bg-white">
+        Pilih File
+      </span>
     </div>
   )
 }

@@ -36,28 +36,24 @@ export function ImageCard({
       data-item-id={item.id}
       data-item-name={item.name}
       data-rotation={item.rotation}
-      className={`slate-card group relative flex flex-col overflow-hidden rounded-xl transition-shadow ${
+      className={`group relative flex flex-col overflow-hidden rounded-lg border bg-[#111216] transition-colors ${
         isDragging || isDragSource
-          ? 'z-20 ring-2 ring-[#38BDF8] shadow-2xl shadow-sky-950/60'
-          : 'hover:border-slate-700'
+          ? 'z-20 border-[#38BDF8] ring-1 ring-[#38BDF8]'
+          : 'border-white/[0.08] hover:border-white/[0.16]'
       }`}
     >
-      {/* Top control bar: page number + explicit mobile-friendly drag handle */}
-      <div className="flex items-center justify-between gap-1.5 border-b border-slate-800/80 px-2.5 py-2">
-        <div className="flex items-center gap-1.5">
+      {/* Compact top metadata + explicit mobile drag handle */}
+      <div className="flex items-center justify-between gap-1.5 border-b border-white/[0.06] px-2.5 py-1.5">
+        <div className="flex items-center gap-1.5 font-mono">
           <span
             data-testid="page-number-badge"
-            className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-[#38BDF8]/15 px-1.5 font-mono text-xs font-semibold tabular-nums text-[#38BDF8]"
+            className="text-xs font-medium tabular-nums text-[#F4F4F5]"
           >
             #{pageNumber}
           </span>
-          <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-300">
-            {item.formatLabel}
-          </span>
+          <span className="text-[10px] text-[#71717A]">{item.formatLabel}</span>
           {item.rotation !== 0 && (
-            <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
-              {item.rotation}°
-            </span>
+            <span className="text-[10px] font-medium text-[#38BDF8]">{item.rotation}°</span>
           )}
         </div>
 
@@ -68,16 +64,16 @@ export function ImageCard({
           data-testid={`drag-handle-${pageNumber}`}
           aria-label={`Geser urutan halaman ${pageNumber}: ${item.name}`}
           title="Tahan & geser untuk mengubah urutan"
-          className="inline-flex h-8 w-8 touch-none items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:opacity-40 cursor-grab active:cursor-grabbing"
+          className="inline-flex h-7 w-7 touch-none items-center justify-center rounded-md text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:opacity-40 cursor-grab active:cursor-grabbing"
         >
-          <GripVertical className="h-4 w-4" aria-hidden="true" />
+          <GripVertical className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
         </button>
       </div>
 
-      {/* Square preview container ensures rotated images never clip */}
+      {/* Square preview box ensures 90°/270° rotated images never clip */}
       <div
         className={`relative flex aspect-square w-full items-center justify-center overflow-hidden p-2.5 ${
-          item.mimeType === 'image/png' ? 'checker-preview' : 'bg-[#090D16]'
+          item.mimeType === 'image/png' ? 'checker-preview' : 'bg-[#0A0A0C]'
         }`}
       >
         <img
@@ -86,18 +82,18 @@ export function ImageCard({
           loading="lazy"
           decoding="async"
           draggable={false}
-          className="max-h-full max-w-full rounded-sm object-contain select-none transition-transform duration-200"
+          className="max-h-full max-w-full rounded-[2px] object-contain select-none transition-transform duration-150"
           style={{ transform: `rotate(${item.rotation}deg)` }}
         />
       </div>
 
-      {/* Metadata & quick actions */}
-      <div className="flex flex-col gap-2 border-t border-slate-800/80 p-2.5">
+      {/* Technical metadata & crisp monochrome actions */}
+      <div className="flex flex-col gap-2 border-t border-white/[0.06] p-2.5">
         <div className="min-w-0">
-          <p className="truncate text-xs font-semibold text-slate-100" title={item.name}>
+          <p className="truncate text-xs font-medium text-[#F4F4F5]" title={item.name}>
             {item.name}
           </p>
-          <p className="mt-0.5 flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums text-slate-400">
+          <p className="mt-0.5 flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums text-[#71717A]">
             <span>
               {displayWidth}×{displayHeight}
             </span>
@@ -112,9 +108,9 @@ export function ImageCard({
             data-testid={`rotate-btn-${pageNumber}`}
             onClick={() => onRotate(item.id)}
             aria-label={`Putar 90 derajat ${item.name}`}
-            className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/90 px-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-[#38BDF8]/50 hover:text-[#38BDF8] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-1.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <RotateCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <RotateCw className="h-3 w-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
             <span className="truncate">Putar</span>
           </button>
 
@@ -124,9 +120,9 @@ export function ImageCard({
             data-testid={`remove-btn-${pageNumber}`}
             onClick={() => onRemove(item.id)}
             aria-label={`Hapus ${item.name}`}
-            className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/90 px-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-rose-500/45 hover:bg-rose-500/10 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-1.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Trash2 className="h-3 w-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
             <span className="truncate">Hapus</span>
           </button>
         </div>

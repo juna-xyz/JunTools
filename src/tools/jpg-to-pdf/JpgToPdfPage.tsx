@@ -9,7 +9,6 @@ import {
 import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
-import { GlassCard } from '../../components/ui/GlassCard'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { formatBytes } from '../../core/format'
 import { ImageGrid } from './components/ImageGrid'
@@ -52,7 +51,7 @@ export default function JpgToPdfPage() {
   useClipboardPaste(addFiles, !isConverting)
 
   useEffect(() => {
-    document.title = 'JPG/PNG to PDF Converter — JunTools'
+    document.title = 'JPG/PNG to PDF — JunTools'
   }, [])
 
   const progressLabel = (() => {
@@ -66,72 +65,77 @@ export default function JpgToPdfPage() {
     return `Memproses ${progress.current} dari ${progress.total}...`
   })()
 
+  const hasItems = items.length > 0
+
   return (
     <div className="space-y-6">
-      {/* Tool Page Header */}
-      <section className="flex flex-col gap-4 border-b border-slate-800/80 pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-2">
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-50 sm:text-3xl">
-            JPG/PNG to PDF Converter
+      {/* Compact Tool Header */}
+      <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
+            JPG/PNG to PDF
           </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
-            Gabungkan gambar JPG &amp; PNG menjadi dokumen PDF tanpa batas file. Susun urutan dengan
-            drag-and-drop, putar halaman, dan pilih kompresi siap unggah LMS.
+          <p className="text-xs text-[#A1A1AA] sm:text-sm">
+            Gabungkan dan kompres gambar JPG/PNG menjadi dokumen PDF langsung di browser.
           </p>
         </div>
 
-        <PrivacyBadge className="self-start sm:self-auto" />
-      </section>
+        {hasItems && (
+          <div className="hidden sm:block">
+            <PrivacyBadge variant="compact" />
+          </div>
+        )}
+      </header>
 
       {/* Isolated Per-File Validation / Corrupt File Errors */}
       {rejectedFiles.length > 0 && (
         <section
           role="alert"
           data-testid="rejected-files-panel"
-          className="rounded-2xl border border-rose-500/35 bg-rose-500/[0.08] p-4"
+          className="rounded-lg border border-red-500/25 bg-[#111216] p-3.5"
         >
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-rose-200">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
-              <span>
-                {rejectedFiles.length} file dilewati (file valid lainnya tetap diproses)
-              </span>
+            <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F5]">
+              <AlertCircle
+                className="h-4 w-4 shrink-0 text-red-400"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span>{rejectedFiles.length} file dilewati (file valid tetap diproses)</span>
             </div>
             <button
               type="button"
               id="clear-rejected-files-btn"
               onClick={clearRejectedFiles}
-              className="rounded-lg border border-rose-500/30 px-2.5 py-1 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/20"
+              className="rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F4F5]"
             >
               Tutup Semua
             </button>
           </div>
 
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-2.5 space-y-1.5">
             {rejectedFiles.map((entry) => (
               <li
                 key={entry.id}
                 data-testid="rejected-file-item"
-                className="flex items-start justify-between gap-3 rounded-xl border border-rose-500/20 bg-[#0B0F19]/75 px-3 py-2 text-xs"
+                className="flex items-start justify-between gap-3 rounded-md border border-white/[0.06] bg-[#0A0A0C] px-2.5 py-2 text-xs"
               >
                 <div className="min-w-0 space-y-0.5">
-                  <p className="truncate font-mono font-semibold text-rose-100">
+                  <p className="truncate font-mono text-[#F4F4F5]">
                     {entry.fileName}
                     {entry.size > 0 && (
-                      <span className="ml-2 font-normal text-rose-300/75">
-                        ({formatBytes(entry.size)})
-                      </span>
+                      <span className="ml-2 text-[#71717A]">({formatBytes(entry.size)})</span>
                     )}
                   </p>
-                  <p className="text-rose-200/85">{entry.reason}</p>
+                  <p className="text-[11px] text-[#A1A1AA]">{entry.reason}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => dismissRejectedFile(entry.id)}
                   aria-label={`Tutup peringatan untuk ${entry.fileName}`}
-                  className="shrink-0 rounded-md p-1 text-rose-300/80 transition-colors hover:bg-rose-500/20 hover:text-rose-100"
+                  className="shrink-0 rounded p-1 text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5]"
                 >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 </button>
               </li>
             ))}
@@ -144,91 +148,100 @@ export default function JpgToPdfPage() {
         <div
           role="alert"
           data-testid="conversion-error"
-          className="flex items-center gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+          className="flex items-center gap-2.5 rounded-lg border border-red-500/25 bg-[#111216] px-3.5 py-3 text-xs text-[#F4F4F5]"
         >
-          <AlertCircle className="h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
           <span>{conversionError}</span>
         </div>
       )}
 
-      {/* Non-Blocking Soft Warning (>100MB or >50 mobile files) */}
-      {showSoftWarning && (
-        <SoftWarningBanner
-          totalBytes={totalInputBytes}
-          fileCount={items.length}
-          exceedsSizeThreshold={exceedsSizeThreshold}
-          exceedsMobileFileCount={exceedsMobileFileCount}
-          currentCompression={settings.compression}
-          onSelectCompression={(compression) => updateSettings({ compression })}
-        />
-      )}
-
-      {/* Real-Time Worker Progress Bar */}
-      {isConverting && progress && (
-        <GlassCard variant="glass" className="border-[#38BDF8]/30 p-4 sm:p-5">
-          <ProgressBar
-            current={progress.current}
-            total={progress.total}
-            label={progressLabel}
-            sublabel={
-              progress.fileName
-                ? `File aktif: ${progress.fileName}`
-                : 'Berjalan di background Web Worker agar antarmuka tetap responsif 60fps'
-            }
-            indeterminate={progress.stage === 'loading-engine' || progress.stage === 'saving-pdf'}
+      {/* EMPTY STATE: Centered Dropzone + 1-line muted privacy note, zero clutter */}
+      {!hasItems ? (
+        <section className="mx-auto max-w-2xl space-y-4 pt-2 sm:pt-6">
+          <Dropzone
+            id="main-image-dropzone"
+            onFilesSelected={addFiles}
+            disabled={isConverting}
           />
-        </GlassCard>
-      )}
-
-      {/* Completed PDF Download & Comparison Banner */}
-      {result && (
-        <PdfResultBanner
-          result={result}
-          outputFileName={outputFileName}
-          onChangeFileName={setOutputFileName}
-          onDownload={downloadResult}
-          onClearAll={clearAll}
-        />
-      )}
-
-      {/* Main Workspace: Queue Left + Settings Right */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <div className="min-w-0 space-y-4">
-          {items.length === 0 ? (
-            <Dropzone
-              id="main-image-dropzone"
-              onFilesSelected={addFiles}
-              disabled={isConverting}
+          <div className="flex justify-center">
+            <PrivacyBadge />
+          </div>
+        </section>
+      ) : (
+        /* ACTIVE WORKSPACE: Clean 2-Column Inspector Layout (~70% Queue / ~30% Settings) */
+        <div className="space-y-4">
+          {showSoftWarning && (
+            <SoftWarningBanner
+              totalBytes={totalInputBytes}
+              fileCount={items.length}
+              exceedsSizeThreshold={exceedsSizeThreshold}
+              exceedsMobileFileCount={exceedsMobileFileCount}
+              currentCompression={settings.compression}
+              onSelectCompression={(compression) => updateSettings({ compression })}
             />
-          ) : (
-            <>
-              {/* Queue Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-[#111827]/75 px-4 py-3">
-                <div className="flex items-center gap-2.5">
+          )}
+
+          {isConverting && progress && (
+            <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
+              <ProgressBar
+                current={progress.current}
+                total={progress.total}
+                label={progressLabel}
+                sublabel={
+                  progress.fileName
+                    ? progress.fileName
+                    : 'Memproses secara sekuensial di Web Worker'
+                }
+                indeterminate={
+                  progress.stage === 'loading-engine' || progress.stage === 'saving-pdf'
+                }
+              />
+            </div>
+          )}
+
+          {result && (
+            <PdfResultBanner
+              result={result}
+              outputFileName={outputFileName}
+              onChangeFileName={setOutputFileName}
+              onDownload={downloadResult}
+              onClearAll={clearAll}
+            />
+          )}
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_316px] lg:items-start">
+            {/* Left ~70%: Toolbar + Append Strip + Thumbnail Grid */}
+            <div className="min-w-0 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-white/[0.08] bg-[#111216] px-3 py-2">
+                <div className="flex items-center gap-2">
                   <span
                     data-testid="queue-summary"
-                    className="font-mono text-xs font-semibold tabular-nums text-slate-200 sm:text-sm"
+                    className="font-mono text-xs tabular-nums text-[#F4F4F5]"
                   >
                     {items.length} gambar · {formatBytes(totalInputBytes)}
                   </span>
                   {isImporting && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#38BDF8]/15 px-2.5 py-0.5 text-xs font-medium text-[#38BDF8]">
-                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                      <span>Memvalidasi…</span>
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
+                      <Loader2
+                        className="h-3 w-3 animate-spin"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span>memvalidasi…</span>
                     </span>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     id="sort-az-btn"
                     disabled={isConverting || items.length < 2}
                     onClick={() => sortByName('asc')}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-[#38BDF8]/50 hover:text-[#38BDF8] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <ArrowDownAZ className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Sort A–Z</span>
+                    <ArrowDownAZ className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>A–Z</span>
                   </button>
 
                   <button
@@ -236,10 +249,10 @@ export default function JpgToPdfPage() {
                     id="sort-za-btn"
                     disabled={isConverting || items.length < 2}
                     onClick={() => sortByName('desc')}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-[#38BDF8]/50 hover:text-[#38BDF8] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <ArrowUpZA className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Sort Z–A</span>
+                    <ArrowUpZA className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Z–A</span>
                   </button>
 
                   <button
@@ -247,15 +260,14 @@ export default function JpgToPdfPage() {
                     id="toolbar-clear-all-btn"
                     disabled={isConverting}
                     onClick={clearAll}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1.5 text-xs font-medium text-rose-300 transition-colors hover:border-rose-500/45 hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Bersihkan Semua</span>
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Hapus Semua</span>
                   </button>
                 </div>
               </div>
 
-              {/* Compact Append Dropzone (adds images without resetting queue) */}
               <Dropzone
                 id="append-image-dropzone"
                 compact
@@ -263,7 +275,6 @@ export default function JpgToPdfPage() {
                 disabled={isConverting}
               />
 
-              {/* Reorderable Responsive Thumbnail Grid */}
               <ImageGrid
                 items={items}
                 disabled={isConverting}
@@ -271,23 +282,28 @@ export default function JpgToPdfPage() {
                 onRotate={rotateItem}
                 onRemove={removeItem}
               />
-            </>
-          )}
-        </div>
+            </div>
 
-        {/* Responsive PDF Configuration Panel */}
-        <PdfSettingsPanel
-          settings={settings}
-          outputFileName={outputFileName}
-          fileCount={items.length}
-          isConverting={isConverting}
-          disabled={isImporting}
-          onUpdateSettings={updateSettings}
-          onChangeFileName={setOutputFileName}
-          onConvert={convertToPdf}
-          onCancel={cancelConversion}
-        />
-      </div>
+            {/* Right ~30%: Sticky Inspector Panel (Desktop) / Compact Collapsible Panel (Mobile) */}
+            <div className="space-y-3">
+              <PdfSettingsPanel
+                settings={settings}
+                outputFileName={outputFileName}
+                fileCount={items.length}
+                isConverting={isConverting}
+                disabled={isImporting}
+                onUpdateSettings={updateSettings}
+                onChangeFileName={setOutputFileName}
+                onConvert={convertToPdf}
+                onCancel={cancelConversion}
+              />
+              <div className="flex justify-center sm:hidden">
+                <PrivacyBadge />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

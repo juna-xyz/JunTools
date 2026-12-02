@@ -1,13 +1,5 @@
-import {
-  ChevronDown,
-  ChevronUp,
-  FileOutput,
-  Loader2,
-  SlidersHorizontal,
-  X,
-} from 'lucide-react'
+import { ChevronDown, ChevronUp, Loader2, SlidersHorizontal, X } from 'lucide-react'
 import { useState } from 'react'
-import { GlassCard } from '../../../components/ui/GlassCard'
 import { sanitizePdfFileName } from '../../../core/download'
 import type {
   CompressionPreset,
@@ -29,10 +21,10 @@ interface PdfSettingsPanelProps {
   onCancel: () => void
 }
 
-const PAGE_SIZE_OPTIONS: ReadonlyArray<{ value: PageSizeOption; label: string; hint: string }> = [
-  { value: 'a4', label: 'A4', hint: '210 × 297 mm' },
-  { value: 'letter', label: 'Letter', hint: '8.5 × 11 in' },
-  { value: 'fit', label: 'Fit to Image', hint: 'Sesuai gambar' },
+const PAGE_SIZE_OPTIONS: ReadonlyArray<{ value: PageSizeOption; label: string; title: string }> = [
+  { value: 'a4', label: 'A4', title: 'A4 (210 × 297 mm)' },
+  { value: 'letter', label: 'Letter', title: 'Letter (8.5 × 11 in)' },
+  { value: 'fit', label: 'Fit', title: 'Fit to Image' },
 ]
 
 const ORIENTATION_OPTIONS: ReadonlyArray<{ value: OrientationOption; label: string }> = [
@@ -41,33 +33,31 @@ const ORIENTATION_OPTIONS: ReadonlyArray<{ value: OrientationOption; label: stri
   { value: 'landscape', label: 'Landscape' },
 ]
 
-const MARGIN_OPTIONS: ReadonlyArray<{ value: MarginOption; label: string; short: string }> = [
-  { value: 'none', label: 'Tanpa Margin (0mm)', short: '0mm' },
-  { value: 'thin', label: 'Tipis (10mm)', short: '10mm' },
-  { value: 'normal', label: 'Normal (20mm)', short: '20mm' },
+const MARGIN_OPTIONS: ReadonlyArray<{ value: MarginOption; label: string; hint: string }> = [
+  { value: 'none', label: '0mm', hint: 'Tanpa Margin (0mm)' },
+  { value: 'thin', label: '10mm', hint: 'Tipis (10mm)' },
+  { value: 'normal', label: '20mm', hint: 'Normal (20mm)' },
 ]
 
 const COMPRESSION_OPTIONS: ReadonlyArray<{
   value: CompressionPreset
   label: string
-  description: string
-  badge?: string
+  spec: string
 }> = [
   {
     value: 'original',
     label: 'Original',
-    description: 'Tanpa re-encode jika tidak dirotasi. Kualitas penuh.',
+    spec: 'Tanpa re-encode · kualitas penuh',
   },
   {
     value: 'balanced',
     label: 'Seimbang',
-    description: 'JPEG 80%, maks 2000px. Cepat & tajam untuk cetak/layar.',
-    badge: 'Rekomendasi',
+    spec: 'JPEG 80% · maks 2000px',
   },
   {
     value: 'small',
     label: 'Kecil / LMS-Ready',
-    description: 'JPEG 65%, maks 1400px. Ideal untuk batas unggah LMS.',
+    spec: 'JPEG 65% · maks 1400px',
   },
 ]
 
@@ -112,12 +102,14 @@ export function PdfSettingsPanel({
   const controlsDisabled = disabled || isConverting
 
   return (
-    <aside aria-label="Konfigurasi PDF" className="w-full space-y-3 lg:sticky lg:top-22 lg:space-y-0">
-      <GlassCard variant="glass" className="overflow-hidden">
-        {/* Desktop Header */}
-        <div className="hidden items-center gap-2 border-b border-slate-800/80 px-5 py-4 lg:flex">
-          <SlidersHorizontal className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
-          <h2 className="text-sm font-bold tracking-tight text-slate-100">Konfigurasi PDF</h2>
+    <aside aria-label="Pengaturan PDF" className="w-full lg:sticky lg:top-[72px]">
+      <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
+        {/* Desktop Inspector Header */}
+        <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
+          <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
+            Pengaturan PDF
+          </h2>
+          <span className="font-mono text-[11px] text-[#71717A]">{fileCount} hal.</span>
         </div>
 
         {/* Mobile Collapsible Header */}
@@ -127,39 +119,37 @@ export function PdfSettingsPanel({
           aria-expanded={mobileOpen}
           aria-controls="pdf-settings-controls"
           onClick={() => setMobileOpen((prev) => !prev)}
-          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left lg:hidden"
+          className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left lg:hidden"
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#38BDF8]/12 text-[#38BDF8]">
-              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-            </div>
+            <SlidersHorizontal
+              className="h-4 w-4 shrink-0 text-[#A1A1AA]"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
             <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-100">Konfigurasi PDF</p>
-              <p className="truncate font-mono text-[11px] text-slate-400">
+              <p className="text-xs font-semibold text-[#F4F4F5]">Pengaturan PDF</p>
+              <p className="truncate font-mono text-[11px] text-[#71717A]">
                 {getSettingsSummary(settings)}
               </p>
             </div>
           </div>
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300">
-            {mobileOpen ? (
-              <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            )}
-          </span>
+          {mobileOpen ? (
+            <ChevronUp className="h-4 w-4 shrink-0 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
+          )}
         </button>
 
-        {/* Single DOM Controls Region (always visible on desktop, collapsible on mobile) */}
+        {/* Single-DOM Inspector Controls */}
         <div
           id="pdf-settings-controls"
-          className={`${mobileOpen ? 'block border-t border-slate-800/80' : 'hidden'} space-y-5 p-4 lg:block lg:border-t-0 lg:p-5`}
+          className={`${mobileOpen ? 'block border-t border-white/[0.08]' : 'hidden'} space-y-4 p-4 lg:block lg:border-t-0`}
         >
-          {/* Page Size */}
-          <fieldset disabled={controlsDisabled} className="space-y-2">
-            <legend className="text-xs font-semibold tracking-wide text-slate-300 uppercase">
-              Ukuran Halaman
-            </legend>
-            <div className="grid grid-cols-3 gap-2">
+          {/* Page Size Segmented Control */}
+          <fieldset disabled={controlsDisabled} className="space-y-1.5">
+            <legend className="text-[11px] font-medium text-[#A1A1AA]">Ukuran Halaman</legend>
+            <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
               {PAGE_SIZE_OPTIONS.map((option) => {
                 const active = settings.pageSize === option.value
                 return (
@@ -167,46 +157,13 @@ export function PdfSettingsPanel({
                     key={option.value}
                     type="button"
                     id={`setting-size-${option.value}`}
+                    title={option.title}
                     aria-pressed={active}
                     onClick={() => onUpdateSettings({ pageSize: option.value })}
-                    className={`flex flex-col items-center justify-center rounded-xl border px-2 py-2.5 text-center transition-colors ${
+                    className={`rounded py-1.5 text-xs font-medium transition-colors ${
                       active
-                        ? 'border-[#38BDF8] bg-[#38BDF8]/14 text-sky-100'
-                        : 'border-slate-800 bg-slate-900/65 text-slate-300 hover:border-slate-700 hover:text-white'
-                    }`}
-                  >
-                    <span className="text-xs font-semibold">{option.label}</span>
-                    <span className="mt-0.5 font-mono text-[10px] text-slate-400">{option.hint}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </fieldset>
-
-          {/* Orientation */}
-          <fieldset disabled={controlsDisabled || isFitToImage} className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <legend className="text-xs font-semibold tracking-wide text-slate-300 uppercase">
-                Orientasi
-              </legend>
-              {isFitToImage && (
-                <span className="font-mono text-[10px] text-slate-400">Otomatis ikuti gambar</span>
-              )}
-            </div>
-            <div className={`grid grid-cols-3 gap-2 ${isFitToImage ? 'opacity-45' : ''}`}>
-              {ORIENTATION_OPTIONS.map((option) => {
-                const active = settings.orientation === option.value
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    id={`setting-orientation-${option.value}`}
-                    aria-pressed={active}
-                    onClick={() => onUpdateSettings({ orientation: option.value })}
-                    className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'border-[#38BDF8] bg-[#38BDF8]/14 text-sky-100'
-                        : 'border-slate-800 bg-slate-900/65 text-slate-300 hover:border-slate-700 hover:text-white'
+                        ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.12]'
+                        : 'text-[#71717A] hover:text-[#A1A1AA]'
                     }`}
                   >
                     {option.label}
@@ -216,12 +173,45 @@ export function PdfSettingsPanel({
             </div>
           </fieldset>
 
-          {/* Margin */}
-          <fieldset disabled={controlsDisabled} className="space-y-2">
-            <legend className="text-xs font-semibold tracking-wide text-slate-300 uppercase">
-              Margin
-            </legend>
-            <div className="grid grid-cols-1 gap-2">
+          {/* Orientation Segmented Control */}
+          <fieldset disabled={controlsDisabled || isFitToImage} className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <legend className="text-[11px] font-medium text-[#A1A1AA]">Orientasi</legend>
+              {isFitToImage && (
+                <span className="font-mono text-[10px] text-[#71717A]">Ikuti gambar</span>
+              )}
+            </div>
+            <div
+              className={`grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5 ${
+                isFitToImage ? 'opacity-45' : ''
+              }`}
+            >
+              {ORIENTATION_OPTIONS.map((option) => {
+                const active = settings.orientation === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    id={`setting-orientation-${option.value}`}
+                    aria-pressed={active}
+                    onClick={() => onUpdateSettings({ orientation: option.value })}
+                    className={`rounded py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.12]'
+                        : 'text-[#71717A] hover:text-[#A1A1AA]'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
+
+          {/* Margin Segmented Control */}
+          <fieldset disabled={controlsDisabled} className="space-y-1.5">
+            <legend className="text-[11px] font-medium text-[#A1A1AA]">Margin</legend>
+            <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
               {MARGIN_OPTIONS.map((option) => {
                 const active = settings.margin === option.value
                 return (
@@ -229,28 +219,26 @@ export function PdfSettingsPanel({
                     key={option.value}
                     type="button"
                     id={`setting-margin-${option.value}`}
+                    title={option.hint}
                     aria-pressed={active}
                     onClick={() => onUpdateSettings({ margin: option.value })}
-                    className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                    className={`rounded py-1.5 font-mono text-xs font-medium transition-colors ${
                       active
-                        ? 'border-[#38BDF8] bg-[#38BDF8]/14 text-sky-100'
-                        : 'border-slate-800 bg-slate-900/65 text-slate-300 hover:border-slate-700 hover:text-white'
+                        ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.12]'
+                        : 'text-[#71717A] hover:text-[#A1A1AA]'
                     }`}
                   >
-                    <span>{option.label}</span>
-                    <span className="font-mono text-[11px] text-slate-400">{option.short}</span>
+                    {option.label}
                   </button>
                 )
               })}
             </div>
           </fieldset>
 
-          {/* Compression Preset */}
-          <fieldset disabled={controlsDisabled} className="space-y-2">
-            <legend className="text-xs font-semibold tracking-wide text-slate-300 uppercase">
-              Preset Kompresi
-            </legend>
-            <div className="space-y-2">
+          {/* Compression Preset Compact Radio List */}
+          <fieldset disabled={controlsDisabled} className="space-y-1.5">
+            <legend className="text-[11px] font-medium text-[#A1A1AA]">Kompresi</legend>
+            <div className="space-y-1.5">
               {COMPRESSION_OPTIONS.map((option) => {
                 const active = settings.compression === option.value
                 return (
@@ -260,27 +248,28 @@ export function PdfSettingsPanel({
                     id={`setting-compression-${option.value}`}
                     aria-pressed={active}
                     onClick={() => onUpdateSettings({ compression: option.value })}
-                    className={`flex w-full flex-col rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                    className={`flex w-full items-start justify-between gap-2 rounded-md border px-2.5 py-2 text-left transition-colors ${
                       active
-                        ? 'border-[#38BDF8] bg-[#38BDF8]/14'
-                        : 'border-slate-800 bg-slate-900/65 hover:border-slate-700'
+                        ? 'border-white/[0.16] bg-[#17191F]'
+                        : 'border-white/[0.06] bg-[#0A0A0C] hover:border-white/[0.12]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`text-xs font-semibold ${active ? 'text-sky-100' : 'text-slate-200'}`}
+                    <div className="min-w-0">
+                      <p
+                        className={`text-xs font-medium ${
+                          active ? 'text-[#F4F4F5]' : 'text-[#A1A1AA]'
+                        }`}
                       >
                         {option.label}
-                      </span>
-                      {option.badge && (
-                        <span className="rounded-md bg-[#38BDF8]/20 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#38BDF8]">
-                          {option.badge}
-                        </span>
-                      )}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[10px] text-[#71717A]">{option.spec}</p>
                     </div>
-                    <span className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                      {option.description}
-                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                        active ? 'bg-[#38BDF8]' : 'border border-white/[0.16]'
+                      }`}
+                    />
                   </button>
                 )
               })}
@@ -289,11 +278,8 @@ export function PdfSettingsPanel({
 
           {/* Output Filename */}
           <div className="space-y-1.5">
-            <label
-              htmlFor="pdf-filename-input"
-              className="block text-xs font-semibold tracking-wide text-slate-300 uppercase"
-            >
-              Nama File Output
+            <label htmlFor="pdf-filename-input" className="block text-[11px] font-medium text-[#A1A1AA]">
+              Nama File
             </label>
             <input
               id="pdf-filename-input"
@@ -302,35 +288,32 @@ export function PdfSettingsPanel({
               disabled={isConverting}
               onChange={(event) => onChangeFileName(event.target.value)}
               placeholder="juntools-YYYYMMDD.pdf"
-              className="w-full rounded-xl border border-slate-700/90 bg-slate-950/80 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#38BDF8] focus:outline-none disabled:opacity-50"
+              className="w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-2.5 py-1.5 font-mono text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#38BDF8] focus:outline-none disabled:opacity-50"
             />
-            <p className="truncate font-mono text-[10px] text-slate-400">
-              Akan disimpan sebagai: <span className="text-slate-200">{sanitizedPreview}</span>
+            <p className="truncate font-mono text-[10px] text-[#71717A]">
+              Output: <span className="text-[#A1A1AA]">{sanitizedPreview}</span>
             </p>
           </div>
         </div>
 
-        {/* Primary Action Footer */}
-        <div className="space-y-2 border-t border-slate-800/80 p-4 lg:p-5">
+        {/* Single High-Contrast Primary CTA */}
+        <div className="space-y-2 border-t border-white/[0.08] p-3.5 lg:p-4">
           <button
             type="button"
             id="convert-to-pdf-btn"
             disabled={fileCount === 0 || isConverting || disabled}
             onClick={onConvert}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#38BDF8] px-4 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-sky-500/15 transition-all hover:bg-sky-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 disabled:shadow-none"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 py-2.5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A]"
           >
             {isConverting ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
                 <span>Membuat PDF…</span>
               </>
             ) : (
-              <>
-                <FileOutput className="h-4 w-4" aria-hidden="true" />
-                <span>
-                  {fileCount > 0 ? `Konversi ${fileCount} Gambar ke PDF` : 'Konversi ke PDF'}
-                </span>
-              </>
+              <span>
+                {fileCount > 0 ? `Konversi ${fileCount} Gambar ke PDF` : 'Konversi ke PDF'}
+              </span>
             )}
           </button>
 
@@ -339,14 +322,14 @@ export function PdfSettingsPanel({
               type="button"
               id="cancel-conversion-btn"
               onClick={onCancel}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-2 text-xs font-semibold text-slate-300 transition-colors hover:border-rose-500/40 hover:text-rose-300"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5]"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Batalkan Proses</span>
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <span>Batalkan</span>
             </button>
           )}
         </div>
-      </GlassCard>
+      </div>
     </aside>
   )
 }
