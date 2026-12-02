@@ -1,0 +1,511 @@
+import {
+  AlertCircle,
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Loader2,
+  RotateCcw,
+  SlidersHorizontal,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { Dropzone } from '../../components/ui/Dropzone'
+import { ProgressBar } from '../../components/ui/ProgressBar'
+import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
+import { sanitizeFileNameWithExt } from '../../core/download'
+import { compareByteSizes, formatBytes } from '../../core/format'
+import { useVideoCompressor } from './hooks/useVideoCompressor'
+import { VIDEO_PRESETS, type VideoCompressionPreset } from './types'
+
+const PRESET_ORDER: readonly VideoCompressionPreset[] = ['light', 'balanced', 'extra-small']
+
+function formatDuration(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds)) return '—'
+  const rounded = Math.round(seconds)
+  const mins = Math.floor(rounded / 60)
+  const secs = rounded % 60
+  return `${mins}:${String(secs).padStart(2, '0')}`
+}
+
+export default function VideoCompressorPage() {
+  const {
+    engineState,
+    engineError,
+    video,
+    settings,
+    outputFileName,
+    setOutputFileName,
+    isCompressing,
+    progressPercent,
+    statusLabel,
+    result,
+    error,
+    isMobileViewport,
+    showSoftWarning,
+    ensureEngineReady,
+    loadFile,
+    updateVideoMetadata,
+    updateSettings,
+    compressVideo,
+    cancelCompression,
+    reset,
+    downloadResult,
+  } = useVideoCompressor()
+
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
+
+  useEffect(() => {
+    document.title = 'Video Compressor (FFmpeg WASM) — JunTools'
+  }, [])
+
+  const activePreset = VIDEO_PRESETS[settings.preset]
+  const comparison = result ? compareByteSizes(result.inputSize, result.outputSize) : null
+  const sanitizedPreview = sanitizeFileNameWithExt(outputFileName || 'video-compressed', 'mp4')
+
+  return (
+    <div className={`space-y-6 ${video ? 'pb-24 md:pb-0' : ''}`}>
+      <header className="flex flex-col gap-2 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-50 sm:text-2xl">
+            Video Compressor
+          </h1>
+          <p className="text-xs text-zinc-400 sm:text-sm">
+            Kompres video MP4, MOV, WebM, &amp; MKV ke MP4 (H.264) langsung di browser dengan FFmpeg
+            WebAssembly.
+          </p>
+        </div>
+
+        {/* Transparent FFmpeg Engine Status Indicator */}
+        <div
+          data-testid="ffmpeg-engine-status"
+          className="inline-flex items-center gap-2 self-start rounded-md border border-white/[0.08] bg-[#111216] px-2.5 py-1.5 font-mono text-[11px] sm:self-auto"
+        >
+          {engineState === 'loading' && (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
+              <span className="text-zinc-300">Memuat FFmpeg WASM (~31 MB, auto-cache)…</span>
+            </>
+          )}
+          {engineState === 'ready' && (
+            <>
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+              <span className="text-zinc-400">FFmpeg single-thread siap</span>
+            </>
+          )}
+          {engineState === 'idle' && (
+            <>
+              <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" aria-hidden="true" />
+              <span className="text-zinc-500">FFmpeg siap dimuat ulang</span>
+            </>
+          )}
+          {engineState === 'error' && (
+            <>
+              <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-hidden="true" />
+              <span className="text-red-400">Gagal memuat engine</span>
+              <button
+                type="button"
+                onClick={() => void ensureEngineReady()}
+                className="underline text-zinc-200 hover:text-white"
+              >
+                Coba lagi
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      {(error || engineError) && (
+        <div
+          role="alert"
+          data-testid="video-error-banner"
+          className="flex items-center gap-2.5 rounded-lg border border-red-500/25 bg-[#111216] px-3.5 py-3 text-xs text-zinc-100"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
+          <span>{error || engineError}</span>
+        </div>
+      )}
+
+      {!video ? (
+        <section className="mx-auto max-w-2xl space-y-4 pt-2 sm:pt-6">
+          <Dropzone
+            id="video-compressor-dropzone"
+            multiple={false}
+            onFilesSelected={loadFile}
+            accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv"
+            title="Tarik 1 file video MP4, MOV, WebM, atau MKV ke sini, atau pilih dari perangkat"
+            subtitle="MP4 · MOV · WebM · MKV → MP4 (H.264) · 1 file per sesi untuk stabilitas RAM"
+            ariaLabel="Pilih satu file video untuk dikompresi"
+          />
+          <div className="flex justify-center">
+            <PrivacyBadge />
+          </div>
+        </section>
+      ) : (
+        <div className="space-y-4">
+          {showSoftWarning && (
+            <div
+              role="alert"
+              data-testid="video-soft-warning"
+              className="flex items-start gap-2.5 rounded-lg border border-amber-500/25 bg-[#111216] px-3.5 py-3 text-xs"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <div className="space-y-0.5">
+                <p className="font-medium text-zinc-100">
+                  File video cukup besar ({formatBytes(video.size)} — melebihi batas saran{' '}
+                  {isMobileViewport ? '50 MB di mobile' : '100 MB di desktop'})
+                </p>
+                <p className="text-zinc-400">
+                  Kompresi tetap bisa dilanjutkan, namun karena berjalan 100% lokal (single-thread
+                  WebAssembly), proses dapat memakan waktu lebih lama dan memakai RAM browser yang
+                  tinggi. Disarankan memakai preset <span className="text-zinc-100">Ringan</span>{' '}
+                  atau <span className="text-zinc-100">Ekstra Kecil</span>.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {isCompressing && (
+            <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
+              <ProgressBar
+                current={progressPercent}
+                total={100}
+                label={statusLabel || 'Mengompresi video…'}
+                sublabel={`${video.name} · ${activePreset.label}${settings.muteAudio ? ' · Tanpa Audio' : ''}`}
+                indeterminate={progressPercent === 0}
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_316px] lg:items-start">
+            {/* Left ~70%: Source Preview + Compressed Output */}
+            <div className="min-w-0 space-y-4">
+              {/* Source Video Card */}
+              <div
+                data-testid="video-source-card"
+                className="animate-enter-up overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-zinc-50" title={video.name}>
+                      {video.name}
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs tabular-nums text-zinc-400">
+                      <span>{video.formatLabel}</span>
+                      <span>·</span>
+                      <span>{formatBytes(video.size)}</span>
+                      {video.width && video.height && (
+                        <>
+                          <span>·</span>
+                          <span>
+                            {video.width}×{video.height}
+                          </span>
+                        </>
+                      )}
+                      {video.duration !== null && (
+                        <>
+                          <span>·</span>
+                          <span>{formatDuration(video.duration)}</span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    id="video-change-file-btn"
+                    disabled={isCompressing}
+                    onClick={reset}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-white/[0.16] hover:text-zinc-50 disabled:opacity-40 sm:min-h-[34px]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Ganti Video</span>
+                  </button>
+                </div>
+
+                <div className="bg-[#0A0A0C] p-3">
+                  <video
+                    src={video.previewUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    onLoadedMetadata={(e) => {
+                      const el = e.currentTarget
+                      updateVideoMetadata(el.duration, el.videoWidth, el.videoHeight)
+                    }}
+                    className="mx-auto max-h-[360px] w-full rounded bg-black object-contain"
+                  />
+                </div>
+              </div>
+
+              {/* Compressed Output Card */}
+              {result && comparison && (
+                <div
+                  data-testid="video-result-card"
+                  className="animate-enter-up overflow-hidden rounded-lg border border-white/[0.14] bg-[#111216]"
+                >
+                  <div className="flex flex-col justify-between gap-3 border-b border-white/[0.08] p-4 sm:flex-row sm:items-center">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
+                          <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        </span>
+                        <p className="text-sm font-medium text-zinc-50">
+                          Kompresi selesai ({(result.elapsedMs / 1000).toFixed(1)} dtk)
+                        </p>
+                      </div>
+                      <div
+                        data-testid="video-size-comparison"
+                        className="flex flex-wrap items-center gap-2 pl-7 font-mono text-xs tabular-nums text-zinc-400"
+                      >
+                        <span>{formatBytes(result.inputSize)}</span>
+                        <span>→</span>
+                        <span className="font-medium text-zinc-50">
+                          {formatBytes(result.outputSize)}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[11px] ${
+                            comparison.direction === 'smaller'
+                              ? 'border border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+                              : 'border border-white/[0.08] bg-[#17191F] text-zinc-400'
+                          }`}
+                        >
+                          {comparison.summary}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      id="video-download-btn"
+                      onClick={downloadResult}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px]"
+                    >
+                      <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <span>Unduh MP4</span>
+                    </button>
+                  </div>
+
+                  <div className="bg-[#0A0A0C] p-3">
+                    <video
+                      src={result.previewUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="mx-auto max-h-[320px] w-full rounded bg-black object-contain"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right ~30%: Sticky Desktop Inspector / Collapsible Mobile Accordion */}
+            <aside aria-label="Pengaturan Kompresi Video" className="w-full lg:sticky lg:top-[72px]">
+              <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
+                <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
+                  <h2 className="text-xs font-semibold tracking-wide text-zinc-100 uppercase">
+                    Pengaturan Video
+                  </h2>
+                  <span className="font-mono text-[11px] text-zinc-500">MP4 · H.264</span>
+                </div>
+
+                <button
+                  type="button"
+                  id="video-mobile-settings-toggle"
+                  aria-expanded={mobileSettingsOpen}
+                  onClick={() => setMobileSettingsOpen((prev) => !prev)}
+                  className="flex min-h-[48px] w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left lg:hidden"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <SlidersHorizontal
+                      className="h-4 w-4 shrink-0 text-zinc-400"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-zinc-100">Pengaturan Video</p>
+                      <p className="truncate font-mono text-[11px] text-zinc-500">
+                        {activePreset.label}
+                        {settings.muteAudio ? ' · Mute' : ''}
+                      </p>
+                    </div>
+                  </div>
+                  {mobileSettingsOpen ? (
+                    <ChevronUp className="h-4 w-4 text-zinc-400" strokeWidth={1.5} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-zinc-400" strokeWidth={1.5} aria-hidden="true" />
+                  )}
+                </button>
+
+                <div
+                  className={`${mobileSettingsOpen ? 'block border-t border-white/[0.08]' : 'hidden'} space-y-4 p-4 lg:block lg:border-t-0`}
+                >
+                  {/* Compression Presets */}
+                  <fieldset disabled={isCompressing} className="space-y-1.5">
+                    <legend className="text-[11px] font-medium text-zinc-400">
+                      Preset Kompresi
+                    </legend>
+                    <div className="space-y-1.5">
+                      {PRESET_ORDER.map((key) => {
+                        const preset = VIDEO_PRESETS[key]
+                        const active = settings.preset === key
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            id={`video-preset-${key}`}
+                            aria-pressed={active}
+                            onClick={() => updateSettings({ preset: key })}
+                            className={`flex min-h-[48px] w-full items-start justify-between gap-2 rounded-md border px-3 py-2.5 text-left transition-colors ${
+                              active
+                                ? 'border-white/[0.16] bg-[#17191F]'
+                                : 'border-white/[0.06] bg-[#0A0A0C] hover:border-white/[0.12]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p
+                                className={`text-xs font-medium ${
+                                  active ? 'text-zinc-50' : 'text-zinc-400'
+                                }`}
+                              >
+                                {preset.label}
+                              </p>
+                              <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
+                                {preset.specLabel}
+                              </p>
+                            </div>
+                            <span
+                              aria-hidden="true"
+                              className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                                active ? 'bg-[#38BDF8]' : 'border border-white/[0.16]'
+                              }`}
+                            />
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
+
+                  {/* Mute Audio Toggle */}
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      id="video-mute-toggle"
+                      role="switch"
+                      aria-checked={settings.muteAudio}
+                      disabled={isCompressing}
+                      onClick={() => updateSettings({ muteAudio: !settings.muteAudio })}
+                      className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left transition-colors ${
+                        settings.muteAudio
+                          ? 'border-white/[0.16] bg-[#17191F]'
+                          : 'border-white/[0.06] bg-[#0A0A0C] hover:border-white/[0.12]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {settings.muteAudio ? (
+                          <VolumeX className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
+                        ) : (
+                          <Volume2 className="h-4 w-4 text-zinc-400" strokeWidth={1.5} aria-hidden="true" />
+                        )}
+                        <div>
+                          <p className="text-xs font-medium text-zinc-100">Hapus Audio (Mute)</p>
+                          <p className="font-mono text-[10px] text-zinc-500">
+                            Kecilkan ukuran lebih jauh
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                          settings.muteAudio ? 'bg-[#38BDF8]' : 'bg-zinc-700'
+                        }`}
+                      >
+                        <span
+                          className={`h-4 w-4 rounded-full bg-[#0A0A0C] transition-transform ${
+                            settings.muteAudio ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Output Filename */}
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="video-filename-input"
+                      className="block text-[11px] font-medium text-zinc-400"
+                    >
+                      Nama File Output
+                    </label>
+                    <input
+                      id="video-filename-input"
+                      type="text"
+                      value={outputFileName}
+                      disabled={isCompressing}
+                      onChange={(e) => setOutputFileName(e.target.value)}
+                      className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-zinc-100 focus:border-[#38BDF8] focus:outline-none disabled:opacity-50 sm:min-h-[34px]"
+                    />
+                    <p className="truncate font-mono text-[10px] text-zinc-500">
+                      Output: <span className="text-zinc-300">{sanitizedPreview}</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Desktop CTA */}
+                <div className="hidden space-y-2 border-t border-white/[0.08] p-4 md:block">
+                  <button
+                    type="button"
+                    id="video-compress-btn"
+                    disabled={isCompressing}
+                    onClick={compressVideo}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-zinc-500"
+                  >
+                    {isCompressing ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Mengompresi ({progressPercent}%)…</span>
+                      </>
+                    ) : (
+                      <span>Kompres Video ke MP4</span>
+                    )}
+                  </button>
+
+                  {isCompressing && (
+                    <button
+                      type="button"
+                      id="video-cancel-btn"
+                      onClick={cancelCompression}
+                      className="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-zinc-400 hover:text-zinc-100"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>Batalkan</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          <StickyMobileBar
+            summary={result ? formatBytes(result.outputSize) : formatBytes(video.size)}
+            subsummary={result ? `Hemat · ${activePreset.label}` : activePreset.label}
+            actionLabel={result && !isCompressing ? 'Unduh MP4' : 'Kompres Video'}
+            onAction={result && !isCompressing ? downloadResult : compressVideo}
+            disabled={false}
+            isLoading={isCompressing}
+            loadingLabel={`${progressPercent}%`}
+            onCancel={isCompressing ? cancelCompression : undefined}
+          />
+        </div>
+      )}
+    </div>
+  )
+}

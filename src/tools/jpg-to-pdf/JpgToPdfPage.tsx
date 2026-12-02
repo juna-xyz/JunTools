@@ -10,6 +10,7 @@ import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { formatBytes } from '../../core/format'
 import { ImageGrid } from './components/ImageGrid'
 import { PdfResultBanner } from './components/PdfResultBanner'
@@ -68,7 +69,7 @@ export default function JpgToPdfPage() {
   const hasItems = items.length > 0
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
       {/* Compact Tool Header */}
       <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
         <div className="space-y-1">
@@ -306,6 +307,17 @@ export default function JpgToPdfPage() {
               </div>
             </div>
           </div>
+
+          <StickyMobileBar
+            summary={`${items.length} gambar · ${formatBytes(totalInputBytes)}`}
+            subsummary={result ? `PDF siap (${formatBytes(result.outputSize)})` : `${settings.pageSize.toUpperCase()} · ${settings.compression}`}
+            actionLabel={result && !isConverting ? 'Unduh PDF' : 'Konversi PDF'}
+            onAction={result && !isConverting ? downloadResult : convertToPdf}
+            disabled={items.length === 0 || isImporting}
+            isLoading={isConverting}
+            loadingLabel="Membuat…"
+            onCancel={isConverting ? cancelConversion : undefined}
+          />
         </div>
       )}
     </div>

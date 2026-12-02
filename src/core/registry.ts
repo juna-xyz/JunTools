@@ -1,8 +1,8 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 
 export type ToolStatus = 'active' | 'coming-soon'
-export type ToolCategory = 'PDF' | 'Gambar'
-export type ToolPhase = 'Fase 1' | 'Fase 2'
+export type ToolCategory = 'PDF' | 'Gambar' | 'Video'
+export type ToolPhase = 'Fase 1' | 'Fase 2' | 'Fase 3'
 export type ToolIconId =
   | 'file-image'
   | 'files'
@@ -10,6 +10,7 @@ export type ToolIconId =
   | 'minimize'
   | 'images'
   | 'refresh-cw'
+  | 'video'
 
 export interface ToolRegistryEntry {
   id: string
@@ -30,8 +31,9 @@ export interface ToolRegistryEntry {
 /**
  * Central Tool Registry for JunTools (`tools.junspace.dev`).
  *
- * All 5 active utilities are route-level code-split with `React.lazy`, while
- * heavy libraries (`pdf-lib`, `heic-to`, `fflate`) stay isolated in async chunks.
+ * All 7 active utilities are route-level code-split with `React.lazy`, while
+ * heavy runtimes (`pdf-lib`, `pdfjs-dist`, `heic-to`, `fflate`, `@ffmpeg/ffmpeg`)
+ * remain strictly isolated in lazy async chunks.
  */
 export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
   {
@@ -99,6 +101,22 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     component: lazy(() => import('../tools/split-pdf/SplitPdfPage')),
   },
   {
+    id: 'pdf-to-image',
+    name: 'PDF to Image',
+    shortName: 'PDF to Image',
+    route: '/pdf-to-image',
+    category: 'PDF',
+    status: 'active',
+    phase: 'Fase 2',
+    icon: 'images',
+    tagline: 'Render halaman PDF menjadi gambar JPG atau PNG resolusi tinggi hingga 3x + ZIP.',
+    description:
+      'Pilih semua halaman atau rentang tertentu, atur skala 1x/2x/3x, lalu unduh satuan atau sekaligus dalam satu arsip ZIP.',
+    highlights: ['1x / 2x / 3x', 'JPG & PNG', 'Download .zip'],
+    keywords: ['pdf', 'image', 'jpg', 'png', 'render', 'ekspor'],
+    component: lazy(() => import('../tools/pdf-to-image/PdfToImagePage')),
+  },
+  {
     id: 'image-compressor',
     name: 'Image Compressor',
     shortName: 'Image Compressor',
@@ -115,19 +133,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     component: lazy(() => import('../tools/image-compressor/ImageCompressorPage')),
   },
   {
-    id: 'pdf-to-images',
-    name: 'PDF to Images',
-    shortName: 'PDF to Images',
-    route: '/pdf-to-images',
-    category: 'PDF',
-    status: 'coming-soon',
-    phase: 'Fase 2',
-    icon: 'images',
-    tagline: 'Ekspor halaman PDF menjadi gambar JPG atau PNG resolusi tinggi.',
+    id: 'video-compressor',
+    name: 'Video Compressor',
+    shortName: 'Video Compressor',
+    route: '/video-compressor',
+    category: 'Video',
+    status: 'active',
+    phase: 'Fase 3',
+    icon: 'video',
+    tagline: 'Kompres video MP4, MOV, WebM, & MKV ke MP4 ringan via FFmpeg WebAssembly lokal.',
     description:
-      'Render halaman presentasi atau catatan kuliah ke gambar siap pakai langsung dari browser.',
-    highlights: ['DPI fleksibel', 'PNG / JPG', 'Unduh ZIP'],
-    keywords: ['pdf', 'image', 'jpg', 'png', 'render'],
+      'Preset praktis Ringan (720p WA/LMS), Seimbang (1080p), & Ekstra Kecil (480p) plus opsi mute audio 100% di browser.',
+    highlights: ['FFmpeg WASM', '720p / 480p / 1080p', '100% Lokal'],
+    keywords: ['video', 'compress', 'kompres', 'mp4', 'mov', 'webm', 'mkv', 'ffmpeg'],
+    component: lazy(() => import('../tools/video-compressor/VideoCompressorPage')),
   },
 ] as const
 

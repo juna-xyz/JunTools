@@ -1,0 +1,352 @@
+import { fetchFile } from '@ffmpeg/util'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { downloadGenericBlob, sanitizeFileNameWithExt } from '../../../core/download'
+import { validateVideoFile } from '../../../core/file-validator'
+import { ObjectUrlRegistry } from '../../../core/memory'
+import {
+  getFfmpegInstance,
+  isFfmpegLoaded,
+  terminateFfmpegInstance,
+} from '../ffmpeg-engine'
+import {
+  DEFAULT_VIDEO_SETTINGS,
+  VIDEO_PRESETS,
+  VIDEO_SOFT_WARNING_DESKTOP_BYTES,
+  VIDEO_SOFT_WARNING_MOBILE_BYTES,
+  type EngineLoadState,
+  type LoadedVideoInfo,
+  type VideoCompressionResult,
+  type VideoCompressorSettings,
+} from '../types'
+
+function detectMobileViewport(): boolean {
+  if (typeof window === 'undefined') return false
+  return window.matchMedia('(max-width: 767px)').matches
+}
+
+export function useVideoCompressor() {
+  const [engineState, setEngineState] = useState<EngineLoadState>(() =>
+    isFfmpegLoaded() ? 'ready' : 'loading',
+  )
+  const [engineError, setEngineError] = useState<string | null>(null)
+  const [video, setVideo] = useState<LoadedVideoInfo | null>(null)
+  const [settings, setSettings] = useState<VideoCompressorSettings>(DEFAULT_VIDEO_SETTINGS)
+  const [outputFileName, setOutputFileName] = useState('')
+  const [isCompressing, setIsCompressing] = useState(false)
+  const [progressPercent, setProgressPercent] = useState(0)
+  const [statusLabel, setStatusLabel] = useState('')
+  const [result, setResult] = useState<VideoCompressionResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
+
+  const urlRegistryRef = useRef<ObjectUrlRegistry>(new ObjectUrlRegistry())
+  const cancelledRef = useRef(false)
+  const isMountedRef = useRef(true)
+
+  const ensureEngineReady = useCallback(async () => {
+    if (isFfmpegLoaded()) {
+      setEngineState('ready')
+      setEngineError(null)
+      return getFfmpegInstance()
+    }
+
+    setEngineState('loading')
+    setEngineError(null)
+    try {
+      const instance = await getFfmpegInstance()
+      if (isMountedRef.current) {
+        setEngineState('ready')
+      }
+      return instance
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal memuat engine FFmpeg WebAssembly di browser.'
+      if (isMountedRef.current) {
+        setEngineState('error')
+        setEngineError(message)
+      }
+      throw new Error(message)
+    }
+  }, [])
+
+  useEffect(() => {
+    isMountedRef.current = true
+    const mediaQuery = window.matchMedia('(max-width: 767px)')
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      setIsMobileViewport(event.matches)
+    }
+    mediaQuery.addEventListener('change', handleMediaChange)
+
+    // Pre-warm FFmpeg single-threaded engine asynchronously on route mount
+    if (!isFfmpegLoaded()) {
+      getFfmpegInstance()
+        .then(() => {
+          if (isMountedRef.current) {
+            setEngineState('ready')
+          }
+        })
+        .catch((err: unknown) => {
+          if (isMountedRef.current) {
+            setEngineState('error')
+            setEngineError(
+              err instanceof Error && err.message
+                ? err.message
+                : 'Gagal memuat engine FFmpeg WebAssembly di browser.',
+            )
+          }
+        })
+    }
+
+    const registry = urlRegistryRef.current
+    return () => {
+      isMountedRef.current = false
+      mediaQuery.removeEventListener('change', handleMediaChange)
+      registry.revokeAll()
+    }
+  }, [])
+
+  const loadFile = useCallback(async (files: File[]) => {
+    const file = files[0]
+    if (!file) return
+
+    setError(null)
+    setResult((prev) => {
+      if (prev) urlRegistryRef.current.revoke(prev.previewUrl)
+      return null
+    })
+
+    const validation = await validateVideoFile(file)
+    if (!validation.valid) {
+      setError(validation.reason)
+      return
+    }
+
+    setVideo((prev) => {
+      if (prev) urlRegistryRef.current.revoke(prev.previewUrl)
+      const previewUrl = urlRegistryRef.current.create(file)
+      return {
+        file,
+        name: file.name || `video.${validation.extension}`,
+        size: file.size,
+        formatLabel: validation.formatLabel,
+        extension: validation.extension,
+        previewUrl,
+        duration: null,
+        width: null,
+        height: null,
+      }
+    })
+
+    const stem = file.name.replace(/\.[^.]+$/, '').trim() || 'video'
+    setOutputFileName(sanitizeFileNameWithExt(`${stem}-compressed`, 'mp4'))
+  }, [])
+
+  const updateVideoMetadata = useCallback((duration: number, width: number, height: number) => {
+    setVideo((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        duration: Number.isFinite(duration) && duration > 0 ? duration : prev.duration,
+        width: width > 0 ? width : prev.width,
+        height: height > 0 ? height : prev.height,
+      }
+    })
+  }, [])
+
+  const updateSettings = useCallback((partial: Partial<VideoCompressorSettings>) => {
+    setSettings((prev) => ({ ...prev, ...partial }))
+  }, [])
+
+  const cancelCompression = useCallback(() => {
+    if (!isCompressing) return
+    cancelledRef.current = true
+    terminateFfmpegInstance()
+    setIsCompressing(false)
+    setProgressPercent(0)
+    setStatusLabel('')
+    setEngineState('idle')
+  }, [isCompressing])
+
+  const reset = useCallback(() => {
+    if (isCompressing) {
+      cancelledRef.current = true
+      terminateFfmpegInstance()
+      setEngineState('idle')
+    }
+    urlRegistryRef.current.revokeAll()
+    setVideo(null)
+    setResult(null)
+    setError(null)
+    setOutputFileName('')
+    setIsCompressing(false)
+    setProgressPercent(0)
+    setStatusLabel('')
+  }, [isCompressing])
+
+  const compressVideo = useCallback(async () => {
+    if (!video || isCompressing) return
+
+    cancelledRef.current = false
+    setError(null)
+    setResult((prev) => {
+      if (prev) urlRegistryRef.current.revoke(prev.previewUrl)
+      return null
+    })
+    setIsCompressing(true)
+    setProgressPercent(0)
+    setStatusLabel('Menyiapkan FFmpeg WebAssembly…')
+
+    const startTime = performance.now()
+    const runId = Date.now().toString(36)
+    const inputPath = `input-${runId}.${video.extension}`
+    const outputPath = `output-${runId}.mp4`
+
+    let ffmpeg: Awaited<ReturnType<typeof getFfmpegInstance>> | null = null
+    const handleProgress = ({ progress }: { progress: number; time: number }) => {
+      if (cancelledRef.current || !isMountedRef.current) return
+      if (!Number.isFinite(progress)) return
+      const pct = Math.min(99, Math.max(1, Math.round(progress * 100)))
+      setProgressPercent(pct)
+      setStatusLabel(`Mengompresi video (${pct}%)…`)
+    }
+
+    try {
+      ffmpeg = await ensureEngineReady()
+      if (cancelledRef.current || !isMountedRef.current) return
+
+      ffmpeg.on('progress', handleProgress)
+
+      setStatusLabel('Menyalin video ke memori lokal FFmpeg…')
+      const inputBytes = await fetchFile(video.file)
+      if (cancelledRef.current || !isMountedRef.current) return
+
+      await ffmpeg.writeFile(inputPath, inputBytes)
+
+      const spec = VIDEO_PRESETS[settings.preset]
+      // Preserve aspect ratio, never upscale, and guarantee even width & height for H.264 yuv420p
+      const scaleFilter = `scale='min(${spec.maxWidth},iw)':'min(${spec.maxHeight},ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2`
+
+      const args: string[] = [
+        '-i',
+        inputPath,
+        '-vf',
+        scaleFilter,
+        '-c:v',
+        'libx264',
+        '-crf',
+        String(spec.crf),
+        '-preset',
+        spec.ffmpegPreset,
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        '+faststart',
+      ]
+
+      if (settings.muteAudio) {
+        args.push('-an')
+      } else {
+        args.push('-c:a', 'aac', '-b:a', spec.audioBitrate)
+      }
+
+      args.push(outputPath)
+
+      setStatusLabel(`Mengompresi (${spec.label})…`)
+      const exitCode = await ffmpeg.exec(args)
+
+      if (cancelledRef.current || !isMountedRef.current) return
+
+      if (exitCode !== 0) {
+        throw new Error(
+          `FFmpeg berhenti dengan kode ${exitCode}. Pastikan codec video didukung atau coba hapus audio (Mute).`,
+        )
+      }
+
+      setProgressPercent(100)
+      setStatusLabel('Menyiapkan file MP4 hasil…')
+
+      const rawOutput = await ffmpeg.readFile(outputPath)
+      if (typeof rawOutput === 'string') {
+        throw new Error('Format output FFmpeg tidak valid.')
+      }
+
+      const buffer = rawOutput.buffer.slice(
+        rawOutput.byteOffset,
+        rawOutput.byteOffset + rawOutput.byteLength,
+      ) as ArrayBuffer
+      const mp4Blob = new Blob([buffer], { type: 'video/mp4' })
+      const previewUrl = urlRegistryRef.current.create(mp4Blob)
+      const safeName = sanitizeFileNameWithExt(
+        outputFileName || `${video.name.replace(/\.[^.]+$/, '')}-compressed`,
+        'mp4',
+      )
+
+      if (isMountedRef.current && !cancelledRef.current) {
+        setResult({
+          blob: mp4Blob,
+          previewUrl,
+          fileName: safeName,
+          inputSize: video.size,
+          outputSize: mp4Blob.size,
+          elapsedMs: Math.round(performance.now() - startTime),
+        })
+      }
+    } catch (err) {
+      if (!cancelledRef.current && isMountedRef.current) {
+        setError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Terjadi kesalahan saat mengompresi video.',
+        )
+      }
+    } finally {
+      if (ffmpeg && !cancelledRef.current) {
+        ffmpeg.off('progress', handleProgress)
+        // Always purge input & output files from FFmpeg virtual FS to release browser RAM immediately
+        await ffmpeg.deleteFile(inputPath).catch(() => {})
+        await ffmpeg.deleteFile(outputPath).catch(() => {})
+      }
+      if (isMountedRef.current) {
+        setIsCompressing(false)
+        setStatusLabel('')
+      }
+    }
+  }, [ensureEngineReady, isCompressing, outputFileName, settings.muteAudio, settings.preset, video])
+
+  const downloadResult = useCallback(() => {
+    if (!result) return
+    const safeName = sanitizeFileNameWithExt(outputFileName || result.fileName, 'mp4')
+    downloadGenericBlob(result.blob, safeName)
+  }, [outputFileName, result])
+
+  const softWarningLimit = isMobileViewport
+    ? VIDEO_SOFT_WARNING_MOBILE_BYTES
+    : VIDEO_SOFT_WARNING_DESKTOP_BYTES
+  const showSoftWarning = Boolean(video && video.size > softWarningLimit)
+
+  return {
+    engineState,
+    engineError,
+    video,
+    settings,
+    outputFileName,
+    setOutputFileName,
+    isCompressing,
+    progressPercent,
+    statusLabel,
+    result,
+    error,
+    isMobileViewport,
+    showSoftWarning,
+    ensureEngineReady,
+    loadFile,
+    updateVideoMetadata,
+    updateSettings,
+    compressVideo,
+    cancelCompression,
+    reset,
+    downloadResult,
+  }
+}

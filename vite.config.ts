@@ -45,6 +45,9 @@ function spaFallbackBasePathPlugin(): Plugin {
 export default defineConfig({
   base: normalizeBasePath(process.env.VITE_BASE_PATH),
   plugins: [react(), tailwindcss(), spaFallbackBasePathPlugin()],
+  optimizeDeps: {
+    exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util', '@ffmpeg/core'],
+  },
   worker: {
     format: 'es',
   },

@@ -12,6 +12,7 @@ import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { sanitizePdfFileName } from '../../core/download'
 import { formatBytes } from '../../core/format'
 import { useSplitPdf } from './hooks/useSplitPdf'
@@ -63,7 +64,7 @@ export default function SplitPdfPage() {
   )
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${pdf ? 'pb-24 md:pb-0' : ''}`}>
       <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
@@ -364,6 +365,25 @@ export default function SplitPdfPage() {
               )}
             </div>
           </div>
+
+          <StickyMobileBar
+            summary={`${pdf.pageCount} halaman · ${mode === 'range' ? 'Extract' : 'Split All'}`}
+            subsummary={result ? `Siap (${formatBytes(result.outputSize)})` : pdf.name}
+            actionLabel={
+              result && !isProcessing
+                ? result.kind === 'zip'
+                  ? 'Unduh ZIP'
+                  : 'Unduh PDF'
+                : mode === 'range'
+                  ? 'Ekstrak PDF'
+                  : 'Pecah ke ZIP'
+            }
+            onAction={result && !isProcessing ? downloadResult : executeSplit}
+            disabled={!result && !canRun}
+            isLoading={isProcessing}
+            loadingLabel="Proses…"
+            onCancel={isProcessing ? cancelProcessing : undefined}
+          />
         </div>
       )}
     </div>

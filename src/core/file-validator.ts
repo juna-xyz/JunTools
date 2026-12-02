@@ -353,3 +353,92 @@ export async function validatePdfFile(file: File): Promise<PdfValidationResult> 
     reason: 'Header biner tidak cocok dengan PDF (%PDF-). File rusak atau bukan PDF asli.',
   }
 }
+
+export type VideoFormatLabel = 'MP4' | 'MOV' | 'WEBM' | 'MKV'
+
+export type VideoValidationResult =
+  | { valid: true; formatLabel: VideoFormatLabel; extension: string }
+  | FileValidationFailure
+
+const VIDEO_EXT_PATTERN = /\.(mp4|m4v|mov|webm|mkv)$/i
+
+/**
+ * Validates MP4, MOV, WebM, and MKV video containers using binary magic bytes
+ * (ISO BMFF `ftyp` or EBML Matroska `1A 45 DF A3`), rejecting spoofed non-video files.
+ */
+export async function validateVideoFile(file: File): Promise<VideoValidationResult> {
+  if (file.size === 0) {
+    return { valid: false, reason: 'File video kosong (0 byte).' }
+  }
+
+  const headerBytes = await readHeaderBytes(file, 64)
+  if (!headerBytes) {
+    return { valid: false, reason: 'Gagal membaca header file video.' }
+  }
+
+  if (isPdfBytes(headerBytes)) {
+    return { valid: false, reason: 'File ini berformat PDF, bukan video.' }
+  }
+
+  const imageMatch = detectUniversalImageFromBytes(headerBytes)
+  if (imageMatch) {
+    return {
+      valid: false,
+      reason: `File ini sebenarnya gambar ${imageMatch.formatLabel}, bukan file video.`,
+    }
+  }
+
+  // ISO BMFF container (MP4 / MOV / M4V): bytes[4..7] === 'ftyp'
+  if (headerBytes.length >= 12 && readAscii(headerBytes, 4, 4) === 'ftyp') {
+    const brand = readAscii(headerBytes, 8, 4).toLowerCase()
+    const isMov = brand === 'qt  ' || /\.mov$/i.test(file.name)
+    return {
+      valid: true,
+      formatLabel: isMov ? 'MOV' : 'MP4',
+      extension: isMov ? 'mov' : 'mp4',
+    }
+  }
+
+  // EBML Matroska / WebM container: 1A 45 DF A3
+  if (
+    headerBytes.length >= 4 &&
+    headerBytes[0] === 0x1a &&
+    headerBytes[1] === 0x45 &&
+    headerBytes[2] === 0xdf &&
+    headerBytes[3] === 0xa3
+  ) {
+    const asciiScan = readAscii(headerBytes, 0, headerBytes.length).toLowerCase()
+    const isWebm = asciiScan.includes('webm') || /\.webm$/i.test(file.name)
+    return {
+      valid: true,
+      formatLabel: isWebm ? 'WEBM' : 'MKV',
+      extension: isWebm ? 'webm' : 'mkv',
+    }
+  }
+
+  // Some fragmented MP4/MOV clips start with `moov`, `mdat`, `free`, or `wide`
+  if (headerBytes.length >= 8) {
+    const atom = readAscii(headerBytes, 4, 4)
+    if (atom === 'moov' || atom === 'mdat' || atom === 'free' || atom === 'wide') {
+      const isMov = /\.mov$/i.test(file.name)
+      return {
+        valid: true,
+        formatLabel: isMov ? 'MOV' : 'MP4',
+        extension: isMov ? 'mov' : 'mp4',
+      }
+    }
+  }
+
+  if (VIDEO_EXT_PATTERN.test(file.name) || file.type.startsWith('video/')) {
+    return {
+      valid: false,
+      reason:
+        'Signature biner tidak cocok dengan MP4, MOV, WebM, atau MKV. File mungkin rusak atau bukan video valid.',
+    }
+  }
+
+  return {
+    valid: false,
+    reason: 'Format tidak didukung. Pilih file video MP4, MOV, WebM, atau MKV.',
+  }
+}

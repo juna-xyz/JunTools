@@ -15,6 +15,7 @@ import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { sanitizePdfFileName } from '../../core/download'
 import { formatBytes } from '../../core/format'
 import { PdfFileRow } from './components/PdfFileRow'
@@ -52,7 +53,7 @@ export default function MergePdfPage() {
   const sanitizedPreview = sanitizePdfFileName(outputFileName)
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
       <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
@@ -359,6 +360,17 @@ export default function MergePdfPage() {
               </div>
             </aside>
           </div>
+
+          <StickyMobileBar
+            summary={`${items.length} PDF · ${totals.pages} halaman`}
+            subsummary={result ? `Siap (${formatBytes(result.outputSize)})` : formatBytes(totals.bytes)}
+            actionLabel={result && !isMerging ? 'Unduh PDF' : `Gabungkan ${items.length} PDF`}
+            onAction={result && !isMerging ? downloadResult : mergeAll}
+            disabled={(!result && items.length < 2) || isImporting}
+            isLoading={isMerging}
+            loadingLabel="Gabung…"
+            onCancel={isMerging ? cancelMerge : undefined}
+          />
         </div>
       )}
     </div>

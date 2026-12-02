@@ -64,9 +64,9 @@ export function ImageCard({
           data-testid={`drag-handle-${pageNumber}`}
           aria-label={`Geser urutan halaman ${pageNumber}: ${item.name}`}
           title="Tahan & geser untuk mengubah urutan"
-          className="inline-flex h-7 w-7 touch-none items-center justify-center rounded-md text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:opacity-40 cursor-grab active:cursor-grabbing"
+          className="inline-flex h-11 w-11 touch-none items-center justify-center rounded-md text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:opacity-40 cursor-grab active:cursor-grabbing sm:h-7 sm:w-7"
         >
-          <GripVertical className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+          <GripVertical className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={1.5} aria-hidden="true" />
         </button>
       </div>
 
@@ -110,9 +110,9 @@ export function ImageCard({
             data-testid={`rotate-btn-${pageNumber}`}
             onClick={() => onRotate(item.id)}
             aria-label={`Putar 90 derajat ${item.name}`}
-            className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-1.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-1.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[30px]"
           >
-            <RotateCw className="h-3 w-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <RotateCw className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" strokeWidth={1.5} aria-hidden="true" />
             <span className="truncate">Putar</span>
           </button>
 
@@ -122,9 +122,9 @@ export function ImageCard({
             data-testid={`remove-btn-${pageNumber}`}
             onClick={() => onRemove(item.id)}
             aria-label={`Hapus ${item.name}`}
-            className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-1.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-1.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[30px]"
           >
-            <Trash2 className="h-3 w-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <Trash2 className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" strokeWidth={1.5} aria-hidden="true" />
             <span className="truncate">Hapus</span>
           </button>
         </div>

@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { compareByteSizes, formatBytes } from '../../core/format'
 import type { OutputImageMime } from '../../workers/image-process.types'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
@@ -77,7 +78,7 @@ export default function ImageConverterPage() {
       : null
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
       {/* Compact Header */}
       <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
         <div className="space-y-1">
@@ -520,6 +521,27 @@ export default function ImageConverterPage() {
               </div>
             </aside>
           </div>
+
+          <StickyMobileBar
+            summary={`${items.length} gambar · ${formatBytes(totals.inputBytes)}`}
+            subsummary={
+              completedItems.length > 0
+                ? `${completedItems.length} siap (${formatBytes(totals.completedOutputBytes)})`
+                : `Output ${formatShortTarget(settings.outputMime)}`
+            }
+            actionLabel={
+              completedItems.length > 0 && !isProcessing
+                ? 'Unduh ZIP'
+                : `Konversi ${formatShortTarget(settings.outputMime)}`
+            }
+            onAction={
+              completedItems.length > 0 && !isProcessing ? downloadAllZip : convertAll
+            }
+            disabled={isImporting || items.length === 0 || isZipping}
+            isLoading={isProcessing || isZipping}
+            loadingLabel={isZipping ? 'ZIP…' : 'Proses…'}
+            onCancel={isProcessing ? cancelProcessing : undefined}
+          />
         </div>
       )}
     </div>

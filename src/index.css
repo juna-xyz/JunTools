@@ -61,12 +61,31 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* Single-directional top-right cool atmospheric light (quiet, eye-friendly, strictly one source) */
+.bg-ambient-top-right {
+  background: radial-gradient(
+    ellipse 62% 52% at 92% 0%,
+    rgba(56, 189, 248, 0.08) 0%,
+    rgba(148, 163, 184, 0.03) 44%,
+    transparent 74%
+  );
+}
+
 /* Subtle architectural 1px dot-grid with radial mask fade into solid #0A0A0C */
 .bg-dot-architectural {
   background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
   background-size: 24px 24px;
   -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 0%, #000 0%, transparent 78%);
   mask-image: radial-gradient(ellipse 75% 70% at 50% 0%, #000 0%, transparent 78%);
+}
+
+/* Clean horizontal scrolling without visible scrollbars for mobile category tabs */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Subtle cursor-following monochrome highlight on active landing cards (9% max opacity) */

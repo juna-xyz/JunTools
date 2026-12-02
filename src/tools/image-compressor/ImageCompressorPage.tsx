@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { formatBytes } from '../../core/format'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
 import { useImageCompressor } from './hooks/useImageCompressor'
@@ -90,7 +91,7 @@ export default function ImageCompressorPage() {
         : `Custom (${settings.customQuality}%)`
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
       <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
@@ -577,6 +578,25 @@ export default function ImageCompressorPage() {
               </div>
             </aside>
           </div>
+
+          <StickyMobileBar
+            summary={`${items.length} gambar · ${formatBytes(totals.inputBytes)}`}
+            subsummary={
+              completedItems.length > 0
+                ? `${totals.savingsPercent > 0 ? `-${totals.savingsPercent}% · ` : ''}${formatBytes(totals.completedOutputBytes)}`
+                : presetLabel
+            }
+            actionLabel={
+              completedItems.length > 0 && !isCompressing ? 'Unduh ZIP' : `Kompres (${items.length})`
+            }
+            onAction={
+              completedItems.length > 0 && !isCompressing ? downloadAllZip : compressAll
+            }
+            disabled={isImporting || items.length === 0 || isZipping}
+            isLoading={isCompressing || isZipping}
+            loadingLabel={isZipping ? 'ZIP…' : 'Kompres…'}
+            onCancel={isCompressing ? cancelCompression : undefined}
+          />
         </div>
       )}
     </div>
