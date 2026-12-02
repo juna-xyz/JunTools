@@ -205,8 +205,14 @@ async function embedImageIntoPdf(
   item: WorkerImageInput,
   compression: CompressionPreset,
 ): Promise<PDFImage> {
-  // Fast zero-reencode path for Original preset when no user rotation and no non-standard EXIF rotation is present
-  if (compression === 'original' && item.rotation === 0) {
+  // Fast zero-reencode path for Original preset on native PDF-embeddable JPG/PNG
+  // when no user rotation and no non-standard EXIF orientation is present.
+  // WebP is always normalized through OffscreenCanvas since pdf-lib embeds JPEG/PNG natively.
+  if (
+    compression === 'original' &&
+    item.rotation === 0 &&
+    (item.mimeType === 'image/jpeg' || item.mimeType === 'image/png')
+  ) {
     const exifOrientation =
       item.mimeType === 'image/jpeg' ? await readJpegExifOrientation(item.file) : 1
 

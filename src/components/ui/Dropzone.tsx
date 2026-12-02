@@ -8,15 +8,29 @@ interface DropzoneProps {
   disabled?: boolean
   compact?: boolean
   id?: string
+  title?: string
+  dragTitle?: string
+  subtitle?: string
+  compactTitle?: string
+  compactHint?: string
+  buttonLabel?: string
+  ariaLabel?: string
 }
 
 export function Dropzone({
   onFilesSelected,
-  accept = 'image/jpeg,image/png,.jpg,.jpeg,.png',
+  accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif',
   multiple = true,
   disabled = false,
   compact = false,
   id = 'file-dropzone',
+  title = 'Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan Ctrl+V',
+  dragTitle = 'Lepaskan file untuk menambahkan ke antrean',
+  subtitle = 'JPG / PNG / WebP / HEIC · Multi-file tanpa batas · Validasi magic bytes',
+  compactTitle = 'Tambah file',
+  compactHint = 'tarik ke sini, pilih file, atau tempel',
+  buttonLabel = 'Pilih File',
+  ariaLabel = 'Unggah atau tarik file ke area ini',
 }: DropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
@@ -75,7 +89,7 @@ export function Dropzone({
     if (disabled) return
     const dropped = Array.from(event.dataTransfer.files)
     if (dropped.length > 0) {
-      onFilesSelected(dropped)
+      onFilesSelected(multiple ? dropped : [dropped[0]])
     }
   }
 
@@ -86,7 +100,7 @@ export function Dropzone({
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled}
-        aria-label="Tambah gambar JPG atau PNG"
+        aria-label={ariaLabel}
         onClick={handleOpenPicker}
         onKeyDown={handleKeyDown}
         onDragEnter={handleDragEnter}
@@ -114,19 +128,22 @@ export function Dropzone({
         <div className="flex min-w-0 items-center gap-2.5 text-left">
           <Plus className="h-4 w-4 shrink-0 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
           <p className="truncate text-xs text-[#A1A1AA]">
-            <span className="font-medium text-[#F4F4F5]">Tambah gambar</span> — tarik ke sini, pilih
-            file, atau tempel{' '}
-            <kbd className="rounded border border-white/[0.12] bg-[#0A0A0C] px-1 py-0.5 font-mono text-[10px] text-[#F4F4F5]">
-              Ctrl+V
-            </kbd>
+            <span className="font-medium text-[#F4F4F5]">{compactTitle}</span> — {compactHint}
           </p>
         </div>
         <span className="shrink-0 rounded-md border border-white/[0.12] bg-[#17191F] px-2.5 py-1 text-xs font-medium text-[#F4F4F5]">
-          Pilih File
+          {buttonLabel}
         </span>
       </div>
     )
   }
+
+  const bracketColor = isDraggingOver
+    ? 'border-[#38BDF8]'
+    : 'border-white/[0.22] group-hover:border-white/45'
+  const bracketOffset = isDraggingOver
+    ? 'inset-1.5'
+    : 'inset-2.5 group-hover:inset-2'
 
   return (
     <div
@@ -134,21 +151,40 @@ export function Dropzone({
       role="button"
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled}
-      aria-label="Unggah atau tarik gambar JPG dan PNG ke area ini"
+      aria-label={ariaLabel}
       onClick={handleOpenPicker}
       onKeyDown={handleKeyDown}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`group flex min-h-[300px] flex-col items-center justify-center rounded-lg border border-dashed px-6 py-12 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[340px] sm:px-10 ${
+      className={`group relative flex min-h-[296px] flex-col items-center justify-center rounded-lg border border-dashed px-6 py-12 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[330px] sm:px-10 ${
         disabled
           ? 'cursor-not-allowed border-white/[0.06] bg-[#111216] opacity-50'
           : isDraggingOver
-            ? 'border-[#38BDF8] bg-[#17191F]'
+            ? 'border-[#38BDF8]/80 bg-[#17191F]'
             : 'border-white/[0.14] bg-[#111216] hover:border-white/[0.26] hover:bg-[#14161B]'
       }`}
     >
+      {/* Minimal architectural corner brackets (┌ ┐ └ ┘) */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute transition-all duration-200 ${bracketOffset}`}
+      >
+        <span
+          className={`absolute top-0 left-0 h-2.5 w-2.5 border-t-[1.5px] border-l-[1.5px] transition-colors duration-200 ${bracketColor}`}
+        />
+        <span
+          className={`absolute top-0 right-0 h-2.5 w-2.5 border-t-[1.5px] border-r-[1.5px] transition-colors duration-200 ${bracketColor}`}
+        />
+        <span
+          className={`absolute bottom-0 left-0 h-2.5 w-2.5 border-b-[1.5px] border-l-[1.5px] transition-colors duration-200 ${bracketColor}`}
+        />
+        <span
+          className={`absolute right-0 bottom-0 h-2.5 w-2.5 border-r-[1.5px] border-b-[1.5px] transition-colors duration-200 ${bracketColor}`}
+        />
+      </div>
+
       <input
         ref={inputRef}
         id={`${id}-input`}
@@ -161,25 +197,23 @@ export function Dropzone({
       />
 
       <Upload
-        className={`mb-4 h-6 w-6 transition-colors ${
-          isDraggingOver ? 'text-[#38BDF8]' : 'text-[#A1A1AA] group-hover:text-[#F4F4F5]'
+        className={`mb-4 h-6 w-6 transition-all duration-200 ${
+          isDraggingOver
+            ? '-translate-y-1 text-[#38BDF8]'
+            : 'text-[#A1A1AA] group-hover:-translate-y-0.5 group-hover:text-[#F4F4F5]'
         }`}
         strokeWidth={1.5}
         aria-hidden="true"
       />
 
       <p className="max-w-md text-sm font-medium text-[#F4F4F5] sm:text-base">
-        {isDraggingOver
-          ? 'Lepaskan gambar untuk menambahkan ke antrean'
-          : 'Tarik gambar JPG/PNG ke sini, pilih file, atau tempel dengan Ctrl+V'}
+        {isDraggingOver ? dragTitle : title}
       </p>
 
-      <p className="mt-1.5 font-mono text-xs text-[#71717A]">
-        JPG / PNG · Multi-file tanpa batas · Validasi magic bytes
-      </p>
+      <p className="mt-1.5 font-mono text-xs text-[#71717A]">{subtitle}</p>
 
       <span className="mt-6 inline-flex items-center rounded-md bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition-colors group-hover:bg-white">
-        Pilih File
+        {buttonLabel}
       </span>
     </div>
   )

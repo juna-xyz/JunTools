@@ -50,7 +50,7 @@
   }
 }
 
-/* Flat solid surface primitives (zero blur, zero gradients, zero glow) */
+/* Flat solid surface primitives (zero glassmorphism, zero neon glow) */
 .surface-panel {
   background-color: #111216;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -61,7 +61,39 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* Subtle neutral checkerboard strictly for transparent PNG preview clarity */
+/* Subtle architectural 1px dot-grid with radial mask fade into solid #0A0A0C */
+.bg-dot-architectural {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 0%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 0%, #000 0%, transparent 78%);
+}
+
+/* Subtle cursor-following monochrome highlight on active landing cards (9% max opacity) */
+.tactile-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.tactile-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  background: radial-gradient(
+    260px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(255, 255, 255, 0.09),
+    transparent 65%
+  );
+}
+
+.tactile-card:hover::before {
+  opacity: 1;
+}
+
+/* Subtle neutral checkerboard strictly for transparent PNG/WebP preview clarity */
 .checker-preview {
   background-color: #0E0F13;
   background-image:
@@ -74,7 +106,65 @@
   background-size: 14px 14px;
 }
 
+/* Precision micro-motion keyframes */
+@keyframes enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-enter-up {
+  animation: enter-up 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes status-breathe {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.status-dot-live {
+  animation: status-breathe 2.8s ease-in-out infinite;
+}
+
+@keyframes progress-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.progress-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 50%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 100%
+  );
+  animation: progress-shimmer 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .animate-enter-up,
+  .status-dot-live,
+  .progress-shimmer::after {
+    animation: none !important;
+  }
+
   *,
   *::before,
   *::after {

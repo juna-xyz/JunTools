@@ -36,7 +36,7 @@ export function ImageCard({
       data-item-id={item.id}
       data-item-name={item.name}
       data-rotation={item.rotation}
-      className={`group relative flex flex-col overflow-hidden rounded-lg border bg-[#111216] transition-colors ${
+      className={`animate-enter-up group relative flex flex-col overflow-hidden rounded-lg border bg-[#111216] transition-colors ${
         isDragging || isDragSource
           ? 'z-20 border-[#38BDF8] ring-1 ring-[#38BDF8]'
           : 'border-white/[0.08] hover:border-white/[0.16]'
@@ -73,7 +73,9 @@ export function ImageCard({
       {/* Square preview box ensures 90°/270° rotated images never clip */}
       <div
         className={`relative flex aspect-square w-full items-center justify-center overflow-hidden p-2.5 ${
-          item.mimeType === 'image/png' ? 'checker-preview' : 'bg-[#0A0A0C]'
+          item.mimeType === 'image/png' || item.mimeType === 'image/webp'
+            ? 'checker-preview'
+            : 'bg-[#0A0A0C]'
         }`}
       >
         <img

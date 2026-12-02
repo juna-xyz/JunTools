@@ -1,0 +1,366 @@
+import { move } from '@dnd-kit/helpers'
+import { DragDropProvider } from '@dnd-kit/react'
+import {
+  AlertCircle,
+  ArrowDownAZ,
+  ArrowUpZA,
+  Check,
+  Download,
+  Loader2,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useEffect } from 'react'
+import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { Dropzone } from '../../components/ui/Dropzone'
+import { ProgressBar } from '../../components/ui/ProgressBar'
+import { sanitizePdfFileName } from '../../core/download'
+import { formatBytes } from '../../core/format'
+import { PdfFileRow } from './components/PdfFileRow'
+import { useMergePdf } from './hooks/useMergePdf'
+
+export default function MergePdfPage() {
+  const {
+    items,
+    rejectedFiles,
+    outputFileName,
+    setOutputFileName,
+    totals,
+    isImporting,
+    isMerging,
+    progress,
+    result,
+    mergeError,
+    addFiles,
+    removeItem,
+    reorderItems,
+    sortByName,
+    dismissRejected,
+    clearRejected,
+    clearAll,
+    mergeAll,
+    cancelMerge,
+    downloadResult,
+  } = useMergePdf()
+
+  useEffect(() => {
+    document.title = 'Merge PDF — JunTools'
+  }, [])
+
+  const hasItems = items.length > 0
+  const sanitizedPreview = sanitizePdfFileName(outputFileName)
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
+            Merge PDF
+          </h1>
+          <p className="text-xs text-[#A1A1AA] sm:text-sm">
+            Susun urutan dan gabungkan beberapa dokumen PDF menjadi satu file secara lokal di
+            browser.
+          </p>
+        </div>
+
+        {hasItems && (
+          <div className="hidden sm:block">
+            <PrivacyBadge variant="compact" />
+          </div>
+        )}
+      </header>
+
+      {rejectedFiles.length > 0 && (
+        <section
+          role="alert"
+          data-testid="merge-rejected-panel"
+          className="rounded-lg border border-red-500/25 bg-[#111216] p-3.5"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F5]">
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
+              <span>{rejectedFiles.length} file dilewati</span>
+            </div>
+            <button
+              type="button"
+              onClick={clearRejected}
+              className="rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+            >
+              Tutup Semua
+            </button>
+          </div>
+          <ul className="mt-2.5 space-y-1.5">
+            {rejectedFiles.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex items-start justify-between gap-3 rounded-md border border-white/[0.06] bg-[#0A0A0C] px-2.5 py-2 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="truncate font-mono text-[#F4F4F5]">{entry.fileName}</p>
+                  <p className="text-[11px] text-[#A1A1AA]">{entry.reason}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismissRejected(entry.id)}
+                  aria-label={`Tutup peringatan untuk ${entry.fileName}`}
+                  className="shrink-0 rounded p-1 text-[#71717A] hover:text-[#F4F4F5]"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {mergeError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 rounded-lg border border-red-500/25 bg-[#111216] px-3.5 py-3 text-xs text-[#F4F4F5]"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
+          <span>{mergeError}</span>
+        </div>
+      )}
+
+      {!hasItems ? (
+        <section className="mx-auto max-w-2xl space-y-4 pt-2 sm:pt-6">
+          <Dropzone
+            id="merge-pdf-dropzone"
+            onFilesSelected={addFiles}
+            disabled={isMerging}
+            accept="application/pdf,.pdf"
+            title="Tarik beberapa file PDF ke sini atau pilih file dari perangkat"
+            subtitle="PDF · Validasi signature %PDF- · Tanpa batas jumlah dokumen"
+            ariaLabel="Pilih atau tarik file PDF untuk digabungkan"
+          />
+          <div className="flex justify-center">
+            <PrivacyBadge />
+          </div>
+        </section>
+      ) : (
+        <div className="space-y-4">
+          {isMerging && progress && (
+            <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
+              <ProgressBar
+                current={progress.current}
+                total={progress.total}
+                label={progress.label}
+                indeterminate={progress.current === 0}
+              />
+            </div>
+          )}
+
+          {result && (
+            <div
+              data-testid="merge-result-banner"
+              className="rounded-lg border border-white/[0.14] bg-[#111216] p-4"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
+                      <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                    </span>
+                    <p className="text-sm font-medium text-[#F4F4F5]">
+                      {result.fileCount} PDF berhasil digabungkan ({result.pageCount} halaman)
+                    </p>
+                  </div>
+                  <p className="pl-7 font-mono text-xs tabular-nums text-[#A1A1AA]">
+                    Total input {formatBytes(result.inputSize)} → Hasil{' '}
+                    <span className="text-[#F4F4F5]">{formatBytes(result.outputSize)}</span>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    id="merge-download-btn"
+                    onClick={downloadResult}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:flex-none"
+                  >
+                    <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Unduh PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearAll}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 py-2 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Bersihkan</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_316px] lg:items-start">
+            {/* Left ~70%: Toolbar + Append + Sortable PDF List */}
+            <div className="min-w-0 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-white/[0.08] bg-[#111216] px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
+                    {items.length} file · {totals.pages} halaman · {formatBytes(totals.bytes)}
+                  </span>
+                  {isImporting && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
+                      <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} aria-hidden="true" />
+                      <span>membaca…</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    id="merge-sort-az-btn"
+                    disabled={isMerging || items.length < 2}
+                    onClick={() => sortByName('asc')}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-40"
+                  >
+                    <ArrowDownAZ className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>A–Z</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="merge-sort-za-btn"
+                    disabled={isMerging || items.length < 2}
+                    onClick={() => sortByName('desc')}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-40"
+                  >
+                    <ArrowUpZA className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Z–A</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isMerging}
+                    onClick={clearAll}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] hover:border-red-500/30 hover:text-red-400 disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Hapus Semua</span>
+                  </button>
+                </div>
+              </div>
+
+              <Dropzone
+                id="merge-append-dropzone"
+                compact
+                onFilesSelected={addFiles}
+                disabled={isMerging}
+                accept="application/pdf,.pdf"
+                compactTitle="Tambah PDF"
+                compactHint="tarik dokumen PDF tambahan ke sini"
+              />
+
+              <DragDropProvider
+                onDragEnd={(event) => {
+                  if (event.canceled) return
+                  const reordered = move(items, event)
+                  if (reordered !== items) {
+                    reorderItems(reordered)
+                  }
+                }}
+              >
+                <ul data-testid="merge-pdf-list" className="space-y-2">
+                  {items.map((item, idx) => (
+                    <PdfFileRow
+                      key={item.id}
+                      item={item}
+                      index={idx}
+                      disabled={isMerging}
+                      onRemove={removeItem}
+                    />
+                  ))}
+                </ul>
+              </DragDropProvider>
+            </div>
+
+            {/* Right ~30%: Sticky Inspector */}
+            <aside aria-label="Pengaturan Gabung PDF" className="w-full lg:sticky lg:top-[72px]">
+              <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
+                <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+                  <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
+                    Ringkasan Gabung
+                  </h2>
+                  <span className="font-mono text-[11px] text-[#71717A]">{totals.pages} hal.</span>
+                </div>
+
+                <div className="space-y-4 p-4">
+                  <dl className="grid grid-cols-2 gap-2 rounded-md border border-white/[0.06] bg-[#0A0A0C] p-3 font-mono text-xs">
+                    <div>
+                      <dt className="text-[10px] text-[#71717A]">Dokumen</dt>
+                      <dd className="mt-0.5 font-medium text-[#F4F4F5]">{items.length} PDF</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] text-[#71717A]">Total Halaman</dt>
+                      <dd className="mt-0.5 font-medium text-[#F4F4F5]">{totals.pages}</dd>
+                    </div>
+                  </dl>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="merge-filename-input"
+                      className="block text-[11px] font-medium text-[#A1A1AA]"
+                    >
+                      Nama File Output
+                    </label>
+                    <input
+                      id="merge-filename-input"
+                      type="text"
+                      value={outputFileName}
+                      disabled={isMerging}
+                      onChange={(e) => setOutputFileName(e.target.value)}
+                      className="w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-2.5 py-1.5 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none disabled:opacity-50"
+                    />
+                    <p className="truncate font-mono text-[10px] text-[#71717A]">
+                      Output: <span className="text-[#A1A1AA]">{sanitizedPreview}</span>
+                    </p>
+                  </div>
+
+                  {items.length < 2 && (
+                    <p className="text-[11px] text-[#71717A]">
+                      Tambahkan minimal 1 file PDF lagi untuk mulai menggabungkan.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2 border-t border-white/[0.08] p-3.5 lg:p-4">
+                  <button
+                    type="button"
+                    id="merge-start-btn"
+                    disabled={items.length < 2 || isMerging || isImporting}
+                    onClick={mergeAll}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 py-2.5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A]"
+                  >
+                    {isMerging ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Menggabungkan…</span>
+                      </>
+                    ) : (
+                      <span>Gabungkan {items.length} PDF</span>
+                    )}
+                  </button>
+
+                  {isMerging && (
+                    <button
+                      type="button"
+                      onClick={cancelMerge}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>Batalkan</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

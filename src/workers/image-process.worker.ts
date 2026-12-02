@@ -1,0 +1,182 @@
+import type {
+  ImageProcessOptions,
+  ImageProcessTaskItem,
+  ImageProcessWorkerRequest,
+  ImageProcessWorkerResponse,
+  OutputImageMime,
+} from './image-process.types'
+
+interface WorkerGlobal {
+  postMessage(message: ImageProcessWorkerResponse, transfer?: Transferable[]): void
+  onmessage: ((event: MessageEvent<ImageProcessWorkerRequest>) => void) | null
+}
+
+const workerScope = self as unknown as WorkerGlobal
+
+let cancelledJobId: string | null = null
+
+async function encodeSingleImage(
+  item: ImageProcessTaskItem,
+  options: ImageProcessOptions,
+): Promise<{ bytes: ArrayBuffer; mime: OutputImageMime; width: number; height: number }> {
+  const bitmap = await createImageBitmap(item.file, { imageOrientation: 'from-image' })
+
+  try {
+    const srcW = bitmap.width
+    const srcH = bitmap.height
+    if (srcW <= 0 || srcH <= 0) {
+      throw new Error('Dimensi gambar tidak valid.')
+    }
+
+    const longest = Math.max(srcW, srcH)
+    const scale =
+      options.maxDimension !== null && longest > options.maxDimension
+        ? options.maxDimension / longest
+        : 1
+
+    const targetW = Math.max(1, Math.round(srcW * scale))
+    const targetH = Math.max(1, Math.round(srcH * scale))
+
+    const canvas = new OffscreenCanvas(targetW, targetH)
+    try {
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        throw new Error('Context 2D OffscreenCanvas tidak tersedia.')
+      }
+
+      // Always fill solid white behind transparent images when converting to JPEG
+      if (item.outputMime === 'image/jpeg') {
+        ctx.fillStyle = '#FFFFFF'
+        ctx.fillRect(0, 0, targetW, targetH)
+      }
+
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+
+      const clampedQuality = Math.min(1, Math.max(0.1, options.quality))
+      let finalMime: OutputImageMime = item.outputMime
+      let blob: Blob
+
+      if (finalMime === 'image/png') {
+        blob = await canvas.convertToBlob({ type: 'image/png' })
+      } else {
+        blob = await canvas.convertToBlob({ type: finalMime, quality: clampedQuality })
+        // Fallback if browser doesn't support WebP encoding in OffscreenCanvas
+        if (finalMime === 'image/webp' && blob.type !== 'image/webp') {
+          finalMime = 'image/jpeg'
+          ctx.fillStyle = '#FFFFFF'
+          ctx.fillRect(0, 0, targetW, targetH)
+          ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+          blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: clampedQuality })
+        }
+      }
+
+      const bytes = await blob.arrayBuffer()
+      return { bytes, mime: finalMime, width: targetW, height: targetH }
+    } finally {
+      canvas.width = 0
+      canvas.height = 0
+    }
+  } finally {
+    bitmap.close()
+  }
+}
+
+async function handleProcess(
+  jobId: string,
+  items: ImageProcessTaskItem[],
+  options: ImageProcessOptions,
+): Promise<void> {
+  const total = items.length
+  if (total === 0) {
+    workerScope.postMessage({
+      type: 'error',
+      jobId,
+      message: 'Tidak ada gambar yang diproses.',
+    })
+    return
+  }
+
+  let processedCount = 0
+  let failedCount = 0
+
+  for (let i = 0; i < total; i += 1) {
+    if (cancelledJobId === jobId) {
+      workerScope.postMessage({ type: 'cancelled', jobId })
+      return
+    }
+
+    const item = items[i]
+    workerScope.postMessage({
+      type: 'progress',
+      jobId,
+      current: i + 1,
+      total,
+      fileName: item.fileName,
+    })
+
+    try {
+      const encoded = await encodeSingleImage(item, options)
+      processedCount += 1
+      workerScope.postMessage(
+        {
+          type: 'item-complete',
+          jobId,
+          id: item.id,
+          outputBytes: encoded.bytes,
+          outputMime: encoded.mime,
+          outputWidth: encoded.width,
+          outputHeight: encoded.height,
+        },
+        [encoded.bytes],
+      )
+    } catch (err) {
+      failedCount += 1
+      const reason =
+        err instanceof Error && err.message ? err.message : 'Gagal mengonversi gambar.'
+      workerScope.postMessage({
+        type: 'item-error',
+        jobId,
+        id: item.id,
+        fileName: item.fileName,
+        reason,
+      })
+    }
+  }
+
+  if (cancelledJobId === jobId) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
+  workerScope.postMessage({
+    type: 'complete',
+    jobId,
+    processedCount,
+    failedCount,
+  })
+}
+
+workerScope.onmessage = (event: MessageEvent<ImageProcessWorkerRequest>) => {
+  const msg = event.data
+
+  if (msg.type === 'cancel') {
+    cancelledJobId = msg.jobId
+    return
+  }
+
+  if (msg.type === 'process') {
+    cancelledJobId = null
+    handleProcess(msg.jobId, msg.items, msg.options).catch((err: unknown) => {
+      workerScope.postMessage({
+        type: 'error',
+        jobId: msg.jobId,
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Terjadi kesalahan saat memproses gambar.',
+      })
+    })
+  }
+}

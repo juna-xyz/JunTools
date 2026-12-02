@@ -30,26 +30,41 @@ export interface ToolRegistryEntry {
 /**
  * Central Tool Registry for JunTools (`tools.junspace.dev`).
  *
- * Adding a Phase 2–3 tool requires only registering a new entry here with
- * `status: 'active'` and a `React.lazy` component — routing and the landing
- * catalog update automatically without refactoring App or LandingPage.
+ * All 5 active utilities are route-level code-split with `React.lazy`, while
+ * heavy libraries (`pdf-lib`, `heic-to`, `fflate`) stay isolated in async chunks.
  */
 export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
   {
     id: 'jpg-to-pdf',
-    name: 'JPG/PNG to PDF Converter',
-    shortName: 'JPG/PNG to PDF',
+    name: 'Image to PDF',
+    shortName: 'Image to PDF',
     route: '/jpg-to-pdf',
     category: 'PDF',
     status: 'active',
     phase: 'Fase 1',
     icon: 'file-image',
-    tagline: 'Gabungkan banyak gambar JPG & PNG menjadi satu dokumen PDF siap kirim.',
+    tagline: 'Gabungkan gambar JPG, PNG, WebP, & HEIC (iPhone) menjadi satu PDF siap kirim.',
     description:
-      'Atur urutan halaman dengan drag-and-drop, putar gambar, atur margin & ukuran kertas (A4, Letter, Fit), serta kompres agar ringan untuk LMS kampus.',
-    highlights: ['Multi-file & Ctrl+V', 'EXIF Auto-Fix', 'Preset LMS-Ready'],
-    keywords: ['jpg', 'jpeg', 'png', 'pdf', 'converter', 'gambar', 'tugas', 'lms'],
+      'Atur urutan halaman dengan drag-and-drop, putar gambar, atur margin & ukuran kertas (A4, Letter, Fit), serta kompres untuk LMS.',
+    highlights: ['JPG/PNG/WebP/HEIC', 'EXIF Auto-Fix', 'Preset LMS-Ready'],
+    keywords: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf', 'converter'],
     component: lazy(() => import('../tools/jpg-to-pdf/JpgToPdfPage')),
+  },
+  {
+    id: 'image-converter',
+    name: 'Image Converter',
+    shortName: 'Image Converter',
+    route: '/image-converter',
+    category: 'Gambar',
+    status: 'active',
+    phase: 'Fase 2',
+    icon: 'refresh-cw',
+    tagline: 'Konversi HEIC, WebP, AVIF, BMP, GIF, PNG, & JPG ke JPG, PNG, atau WebP + ZIP.',
+    description:
+      'Dukungan foto iPhone (HEIC/HEIF), kontrol kualitas 50–100%, resize otomatis, dan unduh batch dalam satu arsip ZIP.',
+    highlights: ['HEIC/WebP/AVIF', 'Quality & Resize', 'Download .zip'],
+    keywords: ['heic', 'heif', 'webp', 'avif', 'bmp', 'gif', 'png', 'jpg', 'convert'],
+    component: lazy(() => import('../tools/image-converter/ImageConverterPage')),
   },
   {
     id: 'merge-pdf',
@@ -57,14 +72,15 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     shortName: 'Merge PDF',
     route: '/merge-pdf',
     category: 'PDF',
-    status: 'coming-soon',
+    status: 'active',
     phase: 'Fase 1',
     icon: 'files',
-    tagline: 'Satukan beberapa file PDF menjadi satu dokumen utuh tanpa batas halaman.',
+    tagline: 'Satukan beberapa dokumen PDF dengan urutan drag-and-drop dan info jumlah halaman.',
     description:
-      'Susun ulang urutan dokumen dan gabungkan makalah, lampiran, atau slide kuliah secara instan di browser.',
-    highlights: ['Tanpa batas file', 'Susun urutan', '100% lokal'],
+      'Susun ulang dokumen makalah, lampiran, atau slide kuliah lalu gabungkan menjadi satu file PDF langsung di browser.',
+    highlights: ['Drag & Drop', 'Info Halaman', '100% Lokal'],
     keywords: ['merge', 'gabung', 'pdf', 'combine'],
+    component: lazy(() => import('../tools/merge-pdf/MergePdfPage')),
   },
   {
     id: 'split-pdf',
@@ -72,14 +88,15 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     shortName: 'Split PDF',
     route: '/split-pdf',
     category: 'PDF',
-    status: 'coming-soon',
+    status: 'active',
     phase: 'Fase 1',
     icon: 'scissors',
-    tagline: 'Pisahkan halaman PDF atau ekstrak rentang halaman tertentu secara presisi.',
+    tagline: 'Ekstrak rentang halaman (1-3, 5, 8-10) atau pecah seluruh halaman ke arsip ZIP.',
     description:
-      'Pilih halaman individual atau rentang seperti 1-3, 5, 8-10 tanpa mengunggah dokumen sensitif ke server.',
-    highlights: ['Rentang kustom', 'Preview halaman', 'Zero upload'],
-    keywords: ['split', 'pisah', 'extract', 'pdf'],
+      'Validasi rentang halaman real-time untuk menghasilkan PDF baru atau memisahkan tiap halaman otomatis dalam satu ZIP.',
+    highlights: ['Rentang Kustom', 'Split All (.zip)', 'Zero Upload'],
+    keywords: ['split', 'pisah', 'extract', 'pdf', 'zip'],
+    component: lazy(() => import('../tools/split-pdf/SplitPdfPage')),
   },
   {
     id: 'image-compressor',
@@ -87,14 +104,15 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     shortName: 'Image Compressor',
     route: '/image-compressor',
     category: 'Gambar',
-    status: 'coming-soon',
+    status: 'active',
     phase: 'Fase 2',
     icon: 'minimize',
-    tagline: 'Perkecil ukuran gambar JPG, PNG, & WebP secara batch sambil menjaga ketajaman.',
+    tagline: 'Kompresi batch JPG, PNG, WebP, & HEIC dengan preset Balanced, LMS-Ready, & Custom.',
     description:
-      'Bandingkan sebelum-sesudah secara langsung dan unduh sekaligus dengan kompresi Web Worker.',
-    highlights: ['Batch processing', 'Perbandingan ukuran', 'OffscreenCanvas'],
-    keywords: ['compress', 'kompres', 'jpg', 'png', 'webp'],
+      'Pantau persentase penghematan ukuran per file maupun total batch lalu unduh sekaligus sebagai arsip ZIP.',
+    highlights: ['Batch Worker', 'LMS-Ready', 'Download .zip'],
+    keywords: ['compress', 'kompres', 'jpg', 'png', 'webp', 'heic'],
+    component: lazy(() => import('../tools/image-compressor/ImageCompressorPage')),
   },
   {
     id: 'pdf-to-images',
@@ -110,21 +128,6 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
       'Render halaman presentasi atau catatan kuliah ke gambar siap pakai langsung dari browser.',
     highlights: ['DPI fleksibel', 'PNG / JPG', 'Unduh ZIP'],
     keywords: ['pdf', 'image', 'jpg', 'png', 'render'],
-  },
-  {
-    id: 'format-converter',
-    name: 'Image Format Converter',
-    shortName: 'Format Converter',
-    route: '/format-converter',
-    category: 'Gambar',
-    status: 'coming-soon',
-    phase: 'Fase 2',
-    icon: 'refresh-cw',
-    tagline: 'Konversi cepat antar format WebP, PNG, dan JPG tanpa watermark.',
-    description:
-      'Ubah format gambar modern ke format kompatibel secara lokal tanpa kualitas yang terbuang.',
-    highlights: ['WebP ↔ PNG ↔ JPG', 'Batch convert', 'Tanpa iklan'],
-    keywords: ['webp', 'png', 'jpg', 'convert', 'format'],
   },
 ] as const
 

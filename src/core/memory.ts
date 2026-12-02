@@ -1,5 +1,3 @@
-import type { SupportedImageMime } from './file-validator'
-
 /**
  * Tracks created `blob:` object URLs and ensures deterministic cleanup via `URL.revokeObjectURL`.
  */
@@ -40,14 +38,24 @@ export interface ThumbnailResult {
 
 const DEFAULT_THUMBNAIL_MAX_WIDTH = 320
 
+function supportsAlphaChannel(mime: string): boolean {
+  return (
+    mime === 'image/png' ||
+    mime === 'image/webp' ||
+    mime === 'image/gif' ||
+    mime === 'image/avif'
+  )
+}
+
 async function canvasToThumbnailBlob(
   bitmap: ImageBitmap,
   targetWidth: number,
   targetHeight: number,
-  sourceMime: SupportedImageMime,
+  sourceMime: string,
 ): Promise<Blob> {
-  const preferredMime = sourceMime === 'image/png' ? 'image/webp' : 'image/jpeg'
-  const fallbackMime = sourceMime === 'image/png' ? 'image/png' : 'image/jpeg'
+  const preserveAlpha = supportsAlphaChannel(sourceMime)
+  const preferredMime = preserveAlpha ? 'image/webp' : 'image/jpeg'
+  const fallbackMime = preserveAlpha ? 'image/png' : 'image/jpeg'
 
   if (typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(targetWidth, targetHeight)
@@ -102,8 +110,8 @@ async function canvasToThumbnailBlob(
  * and immediately releases GPU/bitmap memory.
  */
 export async function createDownscaledThumbnail(
-  file: File,
-  sourceMime: SupportedImageMime,
+  file: Blob,
+  sourceMime: string,
   registry: ObjectUrlRegistry,
   maxWidth: number = DEFAULT_THUMBNAIL_MAX_WIDTH,
 ): Promise<ThumbnailResult> {

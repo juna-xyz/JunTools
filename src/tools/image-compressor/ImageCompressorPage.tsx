@@ -1,0 +1,584 @@
+import {
+  AlertCircle,
+  Archive,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Loader2,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { Dropzone } from '../../components/ui/Dropzone'
+import { ProgressBar } from '../../components/ui/ProgressBar'
+import { formatBytes } from '../../core/format'
+import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
+import { useImageCompressor } from './hooks/useImageCompressor'
+import type { CompressorFormatStrategy, CompressorPreset } from './types'
+
+const PRESET_OPTIONS: ReadonlyArray<{
+  value: CompressorPreset
+  label: string
+  spec: string
+}> = [
+  { value: 'balanced', label: 'Balanced', spec: 'Kualitas 80% · maks 2000px' },
+  { value: 'lms-small', label: 'LMS-Ready / Small', spec: 'Kualitas 65% · maks 1400px' },
+  { value: 'custom', label: 'Custom', spec: 'Atur kualitas & lebar maksimal sendiri' },
+]
+
+const FORMAT_STRATEGY_OPTIONS: ReadonlyArray<{ value: CompressorFormatStrategy; label: string }> = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'image/jpeg', label: 'JPG' },
+  { value: 'image/webp', label: 'WebP' },
+]
+
+const CUSTOM_WIDTH_PRESETS: ReadonlyArray<{ value: number | null; label: string }> = [
+  { value: null, label: 'Original' },
+  { value: 1920, label: '1920px' },
+  { value: 1400, label: '1400px' },
+  { value: 1080, label: '1080px' },
+]
+
+function formatDeltaBadge(inputBytes: number, outputBytes: number): { text: string; saved: boolean } {
+  if (inputBytes <= 0) return { text: '0%', saved: false }
+  const pct = Math.round(((outputBytes - inputBytes) / inputBytes) * 100)
+  if (pct < 0) return { text: `${pct}%`, saved: true }
+  if (pct > 0) return { text: `+${pct}%`, saved: false }
+  return { text: '0%', saved: false }
+}
+
+export default function ImageCompressorPage() {
+  const {
+    items,
+    completedItems,
+    rejectedFiles,
+    settings,
+    totals,
+    isImporting,
+    isCompressing,
+    isZipping,
+    progress,
+    workerError,
+    addFiles,
+    removeItem,
+    updateSettings,
+    dismissRejected,
+    clearRejected,
+    clearAll,
+    compressAll,
+    cancelCompression,
+    downloadSingle,
+    downloadAllZip,
+  } = useImageCompressor()
+
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
+
+  useClipboardPaste(addFiles, !isCompressing)
+
+  useEffect(() => {
+    document.title = 'Image Compressor — JunTools'
+  }, [])
+
+  const hasItems = items.length > 0
+  const presetLabel =
+    settings.preset === 'balanced'
+      ? 'Balanced'
+      : settings.preset === 'lms-small'
+        ? 'LMS-Ready'
+        : `Custom (${settings.customQuality}%)`
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
+            Image Compressor
+          </h1>
+          <p className="text-xs text-[#A1A1AA] sm:text-sm">
+            Kompresi batch JPG, PNG, WebP, &amp; HEIC di Web Worker dengan metrik penghematan
+            ukuran real-time.
+          </p>
+        </div>
+
+        {hasItems && (
+          <div className="hidden sm:block">
+            <PrivacyBadge variant="compact" />
+          </div>
+        )}
+      </header>
+
+      {rejectedFiles.length > 0 && (
+        <section
+          role="alert"
+          className="rounded-lg border border-red-500/25 bg-[#111216] p-3.5"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F5]">
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
+              <span>{rejectedFiles.length} file dilewati</span>
+            </div>
+            <button
+              type="button"
+              onClick={clearRejected}
+              className="rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+            >
+              Tutup Semua
+            </button>
+          </div>
+          <ul className="mt-2.5 space-y-1.5">
+            {rejectedFiles.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex items-start justify-between gap-3 rounded-md border border-white/[0.06] bg-[#0A0A0C] px-2.5 py-2 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="truncate font-mono text-[#F4F4F5]">{entry.fileName}</p>
+                  <p className="text-[11px] text-[#A1A1AA]">{entry.reason}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismissRejected(entry.id)}
+                  aria-label={`Tutup peringatan untuk ${entry.fileName}`}
+                  className="shrink-0 rounded p-1 text-[#71717A] hover:text-[#F4F4F5]"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {workerError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 rounded-lg border border-red-500/25 bg-[#111216] px-3.5 py-3 text-xs text-[#F4F4F5]"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
+          <span>{workerError}</span>
+        </div>
+      )}
+
+      {!hasItems ? (
+        <section className="mx-auto max-w-2xl space-y-4 pt-2 sm:pt-6">
+          <Dropzone
+            id="compressor-dropzone"
+            onFilesSelected={addFiles}
+            disabled={isCompressing}
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+            title="Tarik gambar JPG, PNG, WebP, atau HEIC untuk dikompresi, atau tempel Ctrl+V"
+            subtitle="JPG · PNG · WebP · HEIC · Preset Balanced, LMS-Ready, & Custom"
+            ariaLabel="Pilih atau tarik gambar untuk dikompresi"
+          />
+          <div className="flex justify-center">
+            <PrivacyBadge />
+          </div>
+        </section>
+      ) : (
+        <div className="space-y-4">
+          {isCompressing && progress && (
+            <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
+              <ProgressBar
+                current={progress.current}
+                total={progress.total}
+                label={`Mengompresi ${progress.current} dari ${progress.total}...`}
+                sublabel={progress.fileName || 'Memproses di Web Worker'}
+              />
+            </div>
+          )}
+
+          {completedItems.length > 0 && (
+            <div
+              data-testid="compressor-summary-banner"
+              className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4 sm:flex-row sm:items-center"
+            >
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium text-[#F4F4F5]">
+                    {completedItems.length} gambar selesai dikompresi
+                  </p>
+                  {totals.savingsPercent > 0 && (
+                    <span
+                      data-testid="compressor-total-savings"
+                      className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-xs font-medium text-emerald-400"
+                    >
+                      -{totals.savingsPercent}%
+                    </span>
+                  )}
+                </div>
+                <p className="font-mono text-xs tabular-nums text-[#A1A1AA]">
+                  {formatBytes(totals.completedInputBytes)} →{' '}
+                  <span className="text-[#F4F4F5]">{formatBytes(totals.completedOutputBytes)}</span>
+                  {totals.savedBytes > 0 && (
+                    <span className="text-[#71717A]">
+                      {' '}
+                      (hemat {formatBytes(totals.savedBytes)})
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                id="compressor-download-zip-btn"
+                disabled={isZipping}
+                onClick={downloadAllZip}
+                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50"
+              >
+                {isZipping ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                )}
+                <span>Download All (.zip)</span>
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_316px] lg:items-start">
+            {/* Left ~70%: Toolbar + Append + Queue */}
+            <div className="min-w-0 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-white/[0.08] bg-[#111216] px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
+                    {items.length} gambar · {formatBytes(totals.inputBytes)}
+                  </span>
+                  {isImporting && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
+                      <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} aria-hidden="true" />
+                      <span>memuat…</span>
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  id="compressor-clear-all-btn"
+                  disabled={isCompressing}
+                  onClick={clearAll}
+                  className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] hover:border-red-500/30 hover:text-red-400 disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  <span>Hapus Semua</span>
+                </button>
+              </div>
+
+              <Dropzone
+                id="compressor-append-dropzone"
+                compact
+                onFilesSelected={addFiles}
+                disabled={isCompressing}
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                compactTitle="Tambah gambar"
+                compactHint="tarik ke sini, pilih file, atau tempel Ctrl+V"
+              />
+
+              <ul data-testid="compressor-item-list" className="space-y-2">
+                {items.map((item) => {
+                  const badge = item.output
+                    ? formatDeltaBadge(item.size, item.output.size)
+                    : null
+
+                  return (
+                    <li
+                      key={item.id}
+                      data-testid="compressor-item-row"
+                      className="animate-enter-up flex flex-col gap-3 rounded-lg border border-white/[0.08] bg-[#111216] p-3 transition-colors hover:border-white/[0.14] sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div
+                          className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/[0.06] ${
+                            item.sourceMime === 'image/png' || item.sourceMime === 'image/webp'
+                              ? 'checker-preview'
+                              : 'bg-[#0A0A0C]'
+                          }`}
+                        >
+                          <img
+                            src={item.thumbnailUrl}
+                            alt={item.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <p className="truncate text-xs font-medium text-[#F4F4F5]" title={item.name}>
+                              {item.name}
+                            </p>
+                            <span className="shrink-0 rounded border border-white/[0.08] bg-[#17191F] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
+                              {item.formatLabel}
+                            </span>
+                            {badge && (
+                              <span
+                                data-testid="compressor-item-delta"
+                                className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                                  badge.saved
+                                    ? 'border border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+                                    : 'border border-white/[0.08] bg-[#17191F] text-[#A1A1AA]'
+                                }`}
+                              >
+                                {badge.text}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-[#71717A]">
+                            <span>
+                              {item.naturalWidth}×{item.naturalHeight}
+                            </span>
+                            <span>·</span>
+                            <span>{formatBytes(item.size)}</span>
+                            {item.output && (
+                              <>
+                                <span>→</span>
+                                <span className="text-[#F4F4F5]">
+                                  {formatBytes(item.output.size)}
+                                </span>
+                                <span>
+                                  ({item.output.width}×{item.output.height})
+                                </span>
+                              </>
+                            )}
+                          </div>
+
+                          {item.error && <p className="text-[11px] text-red-400">{item.error}</p>}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center justify-end gap-1.5">
+                        {item.output && (
+                          <button
+                            type="button"
+                            data-testid="compressor-download-single"
+                            onClick={() => downloadSingle(item)}
+                            className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-2.5 py-1.5 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.24]"
+                          >
+                            <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                            <span>Unduh</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isCompressing}
+                          onClick={() => removeItem(item.id)}
+                          aria-label={`Hapus ${item.name}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.08] bg-[#17191F] text-[#71717A] hover:border-red-500/30 hover:text-red-400 disabled:opacity-40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+
+            {/* Right ~30%: Sticky Inspector */}
+            <aside aria-label="Pengaturan Kompresi" className="w-full lg:sticky lg:top-[72px]">
+              <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
+                <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
+                  <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
+                    Pengaturan Kompresi
+                  </h2>
+                  <span className="font-mono text-[11px] text-[#71717A]">{presetLabel}</span>
+                </div>
+
+                <button
+                  type="button"
+                  aria-expanded={mobileSettingsOpen}
+                  onClick={() => setMobileSettingsOpen((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left lg:hidden"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <SlidersHorizontal
+                      className="h-4 w-4 shrink-0 text-[#A1A1AA]"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#F4F4F5]">Pengaturan Kompresi</p>
+                      <p className="truncate font-mono text-[11px] text-[#71717A]">{presetLabel}</p>
+                    </div>
+                  </div>
+                  {mobileSettingsOpen ? (
+                    <ChevronUp className="h-4 w-4 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
+                  )}
+                </button>
+
+                <div
+                  className={`${mobileSettingsOpen ? 'block border-t border-white/[0.08]' : 'hidden'} space-y-4 p-4 lg:block lg:border-t-0`}
+                >
+                  {/* Presets */}
+                  <fieldset disabled={isCompressing} className="space-y-1.5">
+                    <legend className="text-[11px] font-medium text-[#A1A1AA]">Preset</legend>
+                    <div className="space-y-1.5">
+                      {PRESET_OPTIONS.map((opt) => {
+                        const active = settings.preset === opt.value
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            id={`compressor-preset-${opt.value}`}
+                            aria-pressed={active}
+                            onClick={() => updateSettings({ preset: opt.value })}
+                            className={`flex w-full items-start justify-between gap-2 rounded-md border px-2.5 py-2 text-left transition-colors ${
+                              active
+                                ? 'border-white/[0.16] bg-[#17191F]'
+                                : 'border-white/[0.06] bg-[#0A0A0C] hover:border-white/[0.12]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p
+                                className={`text-xs font-medium ${
+                                  active ? 'text-[#F4F4F5]' : 'text-[#A1A1AA]'
+                                }`}
+                              >
+                                {opt.label}
+                              </p>
+                              <p className="mt-0.5 font-mono text-[10px] text-[#71717A]">
+                                {opt.spec}
+                              </p>
+                            </div>
+                            <span
+                              aria-hidden="true"
+                              className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                                active ? 'bg-[#38BDF8]' : 'border border-white/[0.16]'
+                              }`}
+                            />
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
+
+                  {/* Custom Controls */}
+                  {settings.preset === 'custom' && (
+                    <div className="space-y-3 rounded-md border border-white/[0.06] bg-[#0A0A0C] p-3">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label
+                            htmlFor="compressor-custom-quality"
+                            className="text-[11px] font-medium text-[#A1A1AA]"
+                          >
+                            Kualitas
+                          </label>
+                          <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
+                            {settings.customQuality}%
+                          </span>
+                        </div>
+                        <input
+                          id="compressor-custom-quality"
+                          type="range"
+                          min={30}
+                          max={95}
+                          step={1}
+                          disabled={isCompressing}
+                          value={settings.customQuality}
+                          onChange={(e) =>
+                            updateSettings({ customQuality: Number(e.target.value) })
+                          }
+                          className="w-full accent-[#38BDF8]"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <span className="block text-[11px] font-medium text-[#A1A1AA]">
+                          Lebar Maksimal
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {CUSTOM_WIDTH_PRESETS.map((w) => {
+                            const active = settings.customMaxWidth === w.value
+                            return (
+                              <button
+                                key={w.label}
+                                type="button"
+                                disabled={isCompressing}
+                                onClick={() => updateSettings({ customMaxWidth: w.value })}
+                                className={`rounded border py-1 font-mono text-[11px] transition-colors ${
+                                  active
+                                    ? 'border-white/[0.16] bg-[#17191F] text-[#F4F4F5]'
+                                    : 'border-white/[0.06] bg-[#111216] text-[#71717A] hover:text-[#A1A1AA]'
+                                }`}
+                              >
+                                {w.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Format Strategy */}
+                  <fieldset disabled={isCompressing} className="space-y-1.5">
+                    <legend className="text-[11px] font-medium text-[#A1A1AA]">Format Hasil</legend>
+                    <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
+                      {FORMAT_STRATEGY_OPTIONS.map((opt) => {
+                        const active = settings.formatStrategy === opt.value
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => updateSettings({ formatStrategy: opt.value })}
+                            className={`rounded py-1.5 text-xs font-medium transition-colors ${
+                              active
+                                ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.12]'
+                                : 'text-[#71717A] hover:text-[#A1A1AA]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <p className="font-mono text-[10px] text-[#71717A]">
+                      Mode Auto menjaga transparansi PNG lewat WebP dan mengompresi foto ke JPG.
+                    </p>
+                  </fieldset>
+                </div>
+
+                <div className="space-y-2 border-t border-white/[0.08] p-3.5 lg:p-4">
+                  <button
+                    type="button"
+                    id="compressor-start-btn"
+                    disabled={isCompressing || isImporting || items.length === 0}
+                    onClick={compressAll}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 py-2.5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A]"
+                  >
+                    {isCompressing ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Mengompresi…</span>
+                      </>
+                    ) : (
+                      <span>Kompres {items.length} Gambar</span>
+                    )}
+                  </button>
+
+                  {isCompressing && (
+                    <button
+                      type="button"
+                      onClick={cancelCompression}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>Batalkan</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

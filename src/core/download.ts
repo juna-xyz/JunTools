@@ -4,6 +4,15 @@ export function getDefaultPdfFileName(date: Date = new Date()): string {
   return `juntools-${formatDateStamp(date)}.pdf`
 }
 
+export function getDefaultStampedFileName(
+  prefix: string,
+  extension: string,
+  date: Date = new Date(),
+): string {
+  const cleanExt = extension.replace(/^\.+/, '').toLowerCase()
+  return `${prefix}-${formatDateStamp(date)}.${cleanExt}`
+}
+
 function stripControlChars(input: string): string {
   let result = ''
   for (let i = 0; i < input.length; i += 1) {
@@ -14,39 +23,61 @@ function stripControlChars(input: string): string {
 }
 
 /**
- * Sanitizes a user-supplied filename to remove unsafe filesystem/path characters
- * and guarantees a clean `.pdf` extension.
+ * Sanitizes a filename and ensures it ends with the given extension (e.g. `pdf`, `zip`, `jpg`).
  */
-export function sanitizePdfFileName(rawName: string, fallback: string = getDefaultPdfFileName()): string {
-  const withoutExtension = rawName.trim().replace(/\.pdf$/i, '')
+export function sanitizeFileNameWithExt(
+  rawName: string,
+  extension: string,
+  fallbackBase: string = `juntools-${formatDateStamp()}`,
+): string {
+  const cleanExt = extension.replace(/^\.+/, '').toLowerCase()
+  const extPattern = new RegExp(`\\.${cleanExt}$`, 'i')
+  const withoutExtension = rawName.trim().replace(extPattern, '')
 
   const cleaned = stripControlChars(withoutExtension)
-    // Strip illegal filename characters across Windows/macOS/Linux
     .replace(/[<>:"/\\|?*]+/g, '-')
-    // Collapse whitespace & repeated dashes
     .replace(/\s+/g, ' ')
     .replace(/-{2,}/g, '-')
-    // Prevent hidden dotfiles or trailing dots/spaces
     .replace(/^[.\s-]+|[.\s-]+$/g, '')
     .slice(0, 120)
 
   if (!cleaned) {
-    return fallback.toLowerCase().endsWith('.pdf') ? fallback : `${fallback}.pdf`
+    const safeFallback = fallbackBase.replace(extPattern, '')
+    return `${safeFallback}.${cleanExt}`
   }
 
-  return `${cleaned}.pdf`
+  return `${cleaned}.${cleanExt}`
 }
 
 /**
- * Triggers a browser file download from a Blob and safely revokes the temporary object URL.
+ * Sanitizes a user-supplied filename to remove unsafe filesystem/path characters
+ * and guarantees a clean `.pdf` extension.
  */
-export function downloadBlob(blob: Blob, fileName: string): void {
-  const safeName = sanitizePdfFileName(fileName)
+export function sanitizePdfFileName(
+  rawName: string,
+  fallback: string = getDefaultPdfFileName(),
+): string {
+  return sanitizeFileNameWithExt(rawName, 'pdf', fallback)
+}
+
+/**
+ * Replaces the file extension on an existing filename cleanly (e.g. `photo.heic` -> `photo.jpg`).
+ */
+export function swapFileExtension(originalName: string, newExtension: string): string {
+  const cleanExt = newExtension.replace(/^\.+/, '').toLowerCase()
+  const stripped = originalName.trim().replace(/\.[^.]+$/, '')
+  return sanitizeFileNameWithExt(stripped || 'juntools-output', cleanExt)
+}
+
+/**
+ * Triggers a browser file download from a Blob with an explicit filename and deferred URL cleanup.
+ */
+export function downloadGenericBlob(blob: Blob, safeFileName: string): void {
   const url = URL.createObjectURL(blob)
 
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = safeName
+  anchor.download = safeFileName
   anchor.rel = 'noopener'
   anchor.style.display = 'none'
 
@@ -54,8 +85,14 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   anchor.click()
   document.body.removeChild(anchor)
 
-  // Delay revocation slightly so mobile browsers finish handing off the blob stream
   window.setTimeout(() => {
     URL.revokeObjectURL(url)
   }, 10_000)
+}
+
+/**
+ * Triggers a browser download for a PDF Blob using a sanitized `.pdf` filename.
+ */
+export function downloadBlob(blob: Blob, fileName: string): void {
+  downloadGenericBlob(blob, sanitizePdfFileName(fileName))
 }

@@ -1,9 +1,28 @@
+import { isHeicMagicBytes, verifyHeicFile } from './heic'
+
 export type SupportedImageMime = 'image/jpeg' | 'image/png'
 
-export interface FileValidationSuccess {
+export type PdfInputImageMime =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'image/heic'
+
+export type UniversalImageMime =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'image/avif'
+  | 'image/bmp'
+  | 'image/gif'
+  | 'image/heic'
+
+export type ImageFormatLabel = 'JPG' | 'PNG' | 'WEBP' | 'AVIF' | 'BMP' | 'GIF' | 'HEIC'
+
+export interface FileValidationSuccess<M extends string = SupportedImageMime> {
   valid: true
-  mimeType: SupportedImageMime
-  formatLabel: 'JPG' | 'PNG'
+  mimeType: M
+  formatLabel: ImageFormatLabel
 }
 
 export interface FileValidationFailure {
@@ -12,12 +31,16 @@ export interface FileValidationFailure {
   detectedHint?: string
 }
 
-export type FileValidationResult = FileValidationSuccess | FileValidationFailure
+export type FileValidationResult<M extends string = SupportedImageMime> =
+  | FileValidationSuccess<M>
+  | FileValidationFailure
 
-// JPEG magic bytes: FF D8 FF
+export type PdfValidationResult = { valid: true } | FileValidationFailure
+
+// Magic byte signatures
 const JPEG_MAGIC = [0xff, 0xd8, 0xff] as const
-// PNG magic bytes: 89 50 4E 47 0D 0A 1A 0A
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d] as const // %PDF-
 
 function matchesPrefix(bytes: Uint8Array, signature: readonly number[]): boolean {
   if (bytes.length < signature.length) return false
@@ -27,76 +50,122 @@ function matchesPrefix(bytes: Uint8Array, signature: readonly number[]): boolean
   return true
 }
 
+function readAscii(bytes: Uint8Array, start: number, length: number): string {
+  if (start + length > bytes.length) return ''
+  let out = ''
+  for (let i = 0; i < length; i += 1) {
+    out += String.fromCharCode(bytes[start + i])
+  }
+  return out
+}
+
+function isWebpBytes(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 12 &&
+    readAscii(bytes, 0, 4) === 'RIFF' &&
+    readAscii(bytes, 8, 4) === 'WEBP'
+  )
+}
+
+function isGifBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 6) return false
+  const header = readAscii(bytes, 0, 6)
+  return header === 'GIF87a' || header === 'GIF89a'
+}
+
+function isBmpBytes(bytes: Uint8Array): boolean {
+  return bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d
+}
+
+function isAvifBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 12 || readAscii(bytes, 4, 4) !== 'ftyp') return false
+  const major = readAscii(bytes, 8, 4).toLowerCase()
+  if (major === 'avif' || major === 'avis') return true
+  const limit = Math.min(bytes.length, 32)
+  for (let offset = 16; offset + 4 <= limit; offset += 4) {
+    const brand = readAscii(bytes, offset, 4).toLowerCase()
+    if (brand === 'avif' || brand === 'avis') return true
+  }
+  return false
+}
+
+function isPdfBytes(bytes: Uint8Array): boolean {
+  // Allow optional UTF-8 BOM or leading whitespace within first 16 bytes
+  const maxOffset = Math.min(16, bytes.length - PDF_MAGIC.length)
+  for (let offset = 0; offset <= maxOffset; offset += 1) {
+    let matched = true
+    for (let i = 0; i < PDF_MAGIC.length; i += 1) {
+      if (bytes[offset + i] !== PDF_MAGIC[i]) {
+        matched = false
+        break
+      }
+    }
+    if (matched) return true
+  }
+  return false
+}
+
 /**
  * Detects JPEG (`FF D8 FF`) or PNG (`89 50 4E 47 0D 0A 1A 0A`) strictly via binary magic bytes.
  */
 export function detectImageFormatFromBytes(bytes: Uint8Array): SupportedImageMime | null {
+  if (matchesPrefix(bytes, JPEG_MAGIC)) return 'image/jpeg'
+  if (matchesPrefix(bytes, PNG_MAGIC)) return 'image/png'
+  return null
+}
+
+/**
+ * Detects any supported raster image format (JPG, PNG, WebP, AVIF, BMP, GIF, HEIC/HEIF)
+ * strictly from binary magic bytes.
+ */
+export function detectUniversalImageFromBytes(
+  bytes: Uint8Array,
+): { mimeType: UniversalImageMime; formatLabel: ImageFormatLabel } | null {
   if (matchesPrefix(bytes, JPEG_MAGIC)) {
-    return 'image/jpeg'
+    return { mimeType: 'image/jpeg', formatLabel: 'JPG' }
   }
   if (matchesPrefix(bytes, PNG_MAGIC)) {
-    return 'image/png'
+    return { mimeType: 'image/png', formatLabel: 'PNG' }
+  }
+  if (isWebpBytes(bytes)) {
+    return { mimeType: 'image/webp', formatLabel: 'WEBP' }
+  }
+  if (isAvifBytes(bytes)) {
+    return { mimeType: 'image/avif', formatLabel: 'AVIF' }
+  }
+  if (isHeicMagicBytes(bytes)) {
+    return { mimeType: 'image/heic', formatLabel: 'HEIC' }
+  }
+  if (isGifBytes(bytes)) {
+    return { mimeType: 'image/gif', formatLabel: 'GIF' }
+  }
+  if (isBmpBytes(bytes)) {
+    return { mimeType: 'image/bmp', formatLabel: 'BMP' }
   }
   return null
 }
 
-function detectUnsupportedFormatHint(bytes: Uint8Array): string | undefined {
-  // WebP: RIFF....WEBP
-  if (
-    bytes.length >= 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return 'WebP'
+async function readHeaderBytes(file: File, byteCount: number = 64): Promise<Uint8Array | null> {
+  try {
+    const buffer = await file.slice(0, byteCount).arrayBuffer()
+    return new Uint8Array(buffer)
+  } catch {
+    return null
   }
-  // GIF: GIF87a / GIF89a
-  if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
-    return 'GIF'
-  }
-  // PDF: %PDF
-  if (bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
-    return 'PDF'
-  }
-  // BMP: BM
-  if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
-    return 'BMP'
-  }
-  // HEIC / AVIF ISO BMFF: ....ftyp
-  if (
-    bytes.length >= 8 &&
-    bytes[4] === 0x66 &&
-    bytes[5] === 0x74 &&
-    bytes[6] === 0x79 &&
-    bytes[7] === 0x70
-  ) {
-    return 'HEIC/AVIF'
-  }
-  return undefined
 }
 
 /**
- * Validates that a File is genuinely a JPEG or PNG by inspecting its first 12 magic bytes
- * rather than trusting the filename extension or browser-reported MIME type.
+ * Validates strict JPEG/PNG files via magic bytes.
  */
-export async function validateImageFile(file: File): Promise<FileValidationResult> {
+export async function validateImageFile(
+  file: File,
+): Promise<FileValidationResult<SupportedImageMime>> {
   if (file.size === 0) {
-    return {
-      valid: false,
-      reason: 'File kosong (0 byte) dan tidak dapat diproses.',
-    }
+    return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat diproses.' }
   }
 
-  let headerBytes: Uint8Array
-  try {
-    const buffer = await file.slice(0, 12).arrayBuffer()
-    headerBytes = new Uint8Array(buffer)
-  } catch {
+  const headerBytes = await readHeaderBytes(file, 64)
+  if (!headerBytes) {
     return {
       valid: false,
       reason: 'Gagal membaca header biner file. File mungkin rusak atau tidak dapat diakses.',
@@ -111,12 +180,20 @@ export async function validateImageFile(file: File): Promise<FileValidationResul
     return { valid: true, mimeType: 'image/png', formatLabel: 'PNG' }
   }
 
-  const hint = detectUnsupportedFormatHint(headerBytes)
-  if (hint) {
+  const other = detectUniversalImageFromBytes(headerBytes)
+  if (other) {
     return {
       valid: false,
-      detectedHint: hint,
-      reason: `Format asli terdeteksi sebagai ${hint} — hanya JPG dan PNG yang didukung.`,
+      detectedHint: other.formatLabel,
+      reason: `Format asli terdeteksi sebagai ${other.formatLabel} — hanya JPG dan PNG yang didukung.`,
+    }
+  }
+
+  if (isPdfBytes(headerBytes)) {
+    return {
+      valid: false,
+      detectedHint: 'PDF',
+      reason: 'Format asli terdeteksi sebagai PDF — hanya JPG dan PNG yang didukung.',
     }
   }
 
@@ -124,5 +201,155 @@ export async function validateImageFile(file: File): Promise<FileValidationResul
     valid: false,
     reason:
       'Signature biner tidak cocok dengan JPG (FF D8 FF) atau PNG (89 50 4E 47). File rusak atau berekstensi palsu.',
+  }
+}
+
+/**
+ * Validates images accepted by the upgraded Image-to-PDF converter:
+ * JPG, PNG, WebP, and HEIC/HEIF (verified lazily via `heic-to`'s `isHeic`).
+ */
+export async function validatePdfImageFile(
+  file: File,
+): Promise<FileValidationResult<PdfInputImageMime>> {
+  if (file.size === 0) {
+    return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat diproses.' }
+  }
+
+  const headerBytes = await readHeaderBytes(file, 64)
+  if (!headerBytes) {
+    return {
+      valid: false,
+      reason: 'Gagal membaca header biner file. File mungkin rusak atau tidak dapat diakses.',
+    }
+  }
+
+  const detected = detectUniversalImageFromBytes(headerBytes)
+  if (detected) {
+    if (
+      detected.mimeType === 'image/jpeg' ||
+      detected.mimeType === 'image/png' ||
+      detected.mimeType === 'image/webp'
+    ) {
+      return {
+        valid: true,
+        mimeType: detected.mimeType,
+        formatLabel: detected.formatLabel,
+      }
+    }
+
+    if (detected.mimeType === 'image/heic') {
+      const confirmed = await verifyHeicFile(file)
+      if (confirmed) {
+        return { valid: true, mimeType: 'image/heic', formatLabel: 'HEIC' }
+      }
+      return {
+        valid: false,
+        reason: 'Header ISO BMFF terdeteksi tetapi file bukan HEIC/HEIF yang valid.',
+      }
+    }
+
+    return {
+      valid: false,
+      detectedHint: detected.formatLabel,
+      reason: `Format asli terdeteksi sebagai ${detected.formatLabel} — hanya JPG, PNG, WebP, dan HEIC/HEIF yang didukung.`,
+    }
+  }
+
+  if (isPdfBytes(headerBytes)) {
+    return {
+      valid: false,
+      detectedHint: 'PDF',
+      reason: 'File adalah PDF — gunakan tool Merge PDF untuk menggabungkan dokumen PDF.',
+    }
+  }
+
+  return {
+    valid: false,
+    reason:
+      'Signature biner tidak cocok dengan JPG, PNG, WebP, atau HEIC/HEIF. File rusak atau berekstensi palsu.',
+  }
+}
+
+/**
+ * Validates any supported image format for Image Converter & Image Compressor:
+ * HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG, PNG.
+ */
+export async function validateUniversalImageFile(
+  file: File,
+): Promise<FileValidationResult<UniversalImageMime>> {
+  if (file.size === 0) {
+    return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat diproses.' }
+  }
+
+  const headerBytes = await readHeaderBytes(file, 64)
+  if (!headerBytes) {
+    return {
+      valid: false,
+      reason: 'Gagal membaca header biner file. File mungkin rusak atau tidak dapat diakses.',
+    }
+  }
+
+  const detected = detectUniversalImageFromBytes(headerBytes)
+  if (detected) {
+    if (detected.mimeType === 'image/heic') {
+      const confirmed = await verifyHeicFile(file)
+      if (!confirmed) {
+        return {
+          valid: false,
+          reason: 'File berekstensi/header HEIF tetapi tidak valid untuk didekode sebagai HEIC.',
+        }
+      }
+    }
+    return {
+      valid: true,
+      mimeType: detected.mimeType,
+      formatLabel: detected.formatLabel,
+    }
+  }
+
+  if (isPdfBytes(headerBytes)) {
+    return {
+      valid: false,
+      detectedHint: 'PDF',
+      reason: 'File ini berformat PDF, bukan gambar.',
+    }
+  }
+
+  return {
+    valid: false,
+    reason:
+      'Signature biner tidak dikenali sebagai JPG, PNG, WebP, HEIC/HEIF, AVIF, BMP, atau GIF.',
+  }
+}
+
+/**
+ * Validates that a File has a genuine `%PDF-` magic-byte header.
+ */
+export async function validatePdfFile(file: File): Promise<PdfValidationResult> {
+  if (file.size === 0) {
+    return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat dibaca.' }
+  }
+
+  const headerBytes = await readHeaderBytes(file, 32)
+  if (!headerBytes) {
+    return { valid: false, reason: 'Gagal membaca header file PDF.' }
+  }
+
+  if (isPdfBytes(headerBytes)) {
+    return { valid: true }
+  }
+
+  const imageMatch = detectUniversalImageFromBytes(headerBytes)
+  if (imageMatch) {
+    return {
+      valid: false,
+      detectedHint: imageMatch.formatLabel,
+      reason: `File ini sebenarnya gambar ${imageMatch.formatLabel}, bukan dokumen PDF.`,
+    }
+  }
+
+  return {
+    valid: false,
+    reason: 'Header biner tidak cocok dengan PDF (%PDF-). File rusak atau bukan PDF asli.',
   }
 }

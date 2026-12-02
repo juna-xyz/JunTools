@@ -41,8 +41,12 @@ export function Navbar() {
             </Link>
           )}
 
-          <span className="hidden font-mono text-xs text-[#71717A] sm:inline">
-            100% client-side
+          <span className="hidden items-center gap-1.5 font-mono text-xs text-[#71717A] sm:inline-flex">
+            <span
+              aria-hidden="true"
+              className="status-dot-live h-1.5 w-1.5 rounded-full bg-emerald-400"
+            />
+            <span>100% client-side</span>
           </span>
 
           <a

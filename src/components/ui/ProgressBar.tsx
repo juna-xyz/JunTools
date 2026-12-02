@@ -35,8 +35,8 @@ export function ProgressBar({
         className="h-1.5 w-full overflow-hidden rounded-full bg-[#17191F]"
       >
         <div
-          className="h-full rounded-full bg-[#38BDF8] transition-all duration-200 ease-out"
-          style={{ width: `${Math.max(percent, 4)}%` }}
+          className="progress-shimmer relative h-full overflow-hidden rounded-full bg-[#38BDF8] transition-all duration-200 ease-out"
+          style={{ width: `${Math.max(percent, 6)}%` }}
         />
       </div>
 

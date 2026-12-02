@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadBlob, getDefaultPdfFileName } from '../../../core/download'
-import { validateImageFile } from '../../../core/file-validator'
+import { validatePdfImageFile } from '../../../core/file-validator'
+import { decodeHeicToFile } from '../../../core/heic'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import type {
   PdfConversionSettings,
   RotationDegrees,
   WorkerImageInput,
+  WorkerPdfImageMime,
   WorkerRequest,
   WorkerResponse,
 } from '../../../workers/image-pdf.types'
@@ -90,7 +92,7 @@ export function useJpgToPdf() {
     for (const file of incomingFiles) {
       if (!isMountedRef.current) break
 
-      const validation = await validateImageFile(file)
+      const validation = await validatePdfImageFile(file)
       if (!validation.valid) {
         failures.push({
           id: createUniqueId(),
@@ -102,9 +104,19 @@ export function useJpgToPdf() {
       }
 
       try {
+        let workingFile: File = file
+        let workerMime: WorkerPdfImageMime
+
+        if (validation.mimeType === 'image/heic') {
+          workingFile = await decodeHeicToFile(file, 'image/jpeg', 0.94)
+          workerMime = 'image/jpeg'
+        } else {
+          workerMime = validation.mimeType
+        }
+
         const thumb = await createDownscaledThumbnail(
-          file,
-          validation.mimeType,
+          workingFile,
+          workerMime,
           urlRegistryRef.current,
           320,
         )
@@ -116,10 +128,10 @@ export function useJpgToPdf() {
 
         validItems.push({
           id: createUniqueId(),
-          file,
+          file: workingFile,
           name: file.name || `gambar.${validation.formatLabel.toLowerCase()}`,
           size: file.size,
-          mimeType: validation.mimeType,
+          mimeType: workerMime,
           formatLabel: validation.formatLabel,
           thumbnailUrl: thumb.thumbnailUrl,
           naturalWidth: thumb.naturalWidth,

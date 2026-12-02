@@ -1,5 +1,5 @@
 import {
-  ArrowUpRight,
+  ArrowRight,
   FileImage,
   Files,
   Images,
@@ -7,7 +7,7 @@ import {
   RefreshCw,
   Scissors,
 } from 'lucide-react'
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useState, type ComponentType, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { PrivacyBadge } from '../components/layout/PrivacyBadge'
 import {
@@ -29,16 +29,25 @@ const ICON_MAP: Record<ToolIconId, ComponentType<{ className?: string; strokeWid
 type CategoryFilter = 'Semua' | ToolCategory
 const CATEGORY_FILTERS: readonly CategoryFilter[] = ['Semua', 'PDF', 'Gambar']
 
-function ToolCard({ tool }: { tool: ToolRegistryEntry }) {
+function handleTactileMouseMove(event: MouseEvent<HTMLAnchorElement>) {
+  const rect = event.currentTarget.getBoundingClientRect()
+  const x = event.clientX - rect.left
+  const y = event.clientY - rect.top
+  event.currentTarget.style.setProperty('--mouse-x', `${x}px`)
+  event.currentTarget.style.setProperty('--mouse-y', `${y}px`)
+}
+
+function ToolCard({ tool, index }: { tool: ToolRegistryEntry; index: number }) {
   const Icon = ICON_MAP[tool.icon]
   const isActive = tool.status === 'active'
+  const delayMs = Math.min(index * 45, 240)
 
   const content = (
-    <div className="flex h-full flex-col justify-between gap-4 p-4">
+    <div className="relative z-10 flex h-full flex-col justify-between gap-4 p-4">
       <div className="flex items-start justify-between gap-3">
         <Icon
-          className={`h-5 w-5 shrink-0 transition-colors ${
-            isActive ? 'text-[#F4F4F5]' : 'text-[#71717A]'
+          className={`h-5 w-5 shrink-0 transition-colors duration-200 ${
+            isActive ? 'text-[#D4D4D8] group-hover:text-[#F4F4F5]' : 'text-[#71717A]'
           }`}
           strokeWidth={1.5}
           aria-hidden="true"
@@ -46,7 +55,7 @@ function ToolCard({ tool }: { tool: ToolRegistryEntry }) {
 
         <div className="flex items-center gap-1.5 font-mono text-[11px]">
           {isActive ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#17191F] px-2 py-0.5 text-[#F4F4F5]">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.10] bg-[#17191F] px-2 py-0.5 text-[#F4F4F5]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#38BDF8]" aria-hidden="true" />
               Active
             </span>
@@ -68,8 +77,8 @@ function ToolCard({ tool }: { tool: ToolRegistryEntry }) {
             {tool.name}
           </h2>
           {isActive && (
-            <ArrowUpRight
-              className="h-4 w-4 shrink-0 text-[#71717A] transition-colors group-hover:text-[#F4F4F5]"
+            <ArrowRight
+              className="h-4 w-4 shrink-0 text-[#71717A] transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-[#F4F4F5]"
               strokeWidth={1.5}
               aria-hidden="true"
             />
@@ -86,7 +95,9 @@ function ToolCard({ tool }: { tool: ToolRegistryEntry }) {
         to={tool.route}
         id={`tool-card-${tool.id}`}
         data-testid={`tool-card-${tool.id}`}
-        className="group block h-full rounded-lg border border-white/[0.08] bg-[#111216] transition-colors hover:border-white/[0.16] hover:bg-[#17191F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+        onMouseMove={handleTactileMouseMove}
+        style={{ animationDelay: `${delayMs}ms` }}
+        className="tactile-card animate-enter-up group block h-full rounded-lg border border-white/[0.08] bg-[#111216] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.18] hover:bg-[#14161C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
       >
         {content}
       </Link>
@@ -97,7 +108,8 @@ function ToolCard({ tool }: { tool: ToolRegistryEntry }) {
     <div
       data-testid={`tool-card-${tool.id}`}
       aria-disabled="true"
-      className="h-full rounded-lg border border-white/[0.06] bg-[#111216]/60 opacity-65"
+      style={{ animationDelay: `${delayMs}ms` }}
+      className="animate-enter-up h-full rounded-lg border border-white/[0.06] bg-[#111216]/60 opacity-65"
     >
       {content}
     </div>
@@ -122,13 +134,13 @@ export function LandingPage() {
   return (
     <div className="space-y-8">
       {/* Compact Header — Catalog sits immediately above the fold */}
-      <section className="space-y-2.5">
+      <section className="animate-enter-up space-y-2.5">
         <h1 className="text-2xl font-semibold tracking-tight text-[#F4F4F5] sm:text-3xl">
           Utilitas file lokal di browser.
         </h1>
         <p className="max-w-2xl text-sm text-[#A1A1AA]">
-          Konversi dan olah dokumen langsung di perangkat Anda tanpa iklan, tanpa batas file, dan
-          tanpa unggah ke server.
+          Konversi, kompres, gabungkan, dan pisahkan dokumen langsung di perangkat Anda tanpa iklan,
+          tanpa batas file, dan tanpa unggah ke server.
         </p>
         <div className="pt-0.5">
           <PrivacyBadge />
@@ -173,8 +185,8 @@ export function LandingPage() {
           data-testid="tool-catalog-grid"
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
         >
-          {filteredTools.map((tool) => (
-            <ToolCard key={tool.id} tool={tool} />
+          {filteredTools.map((tool, index) => (
+            <ToolCard key={tool.id} tool={tool} index={index} />
           ))}
         </div>
       </section>

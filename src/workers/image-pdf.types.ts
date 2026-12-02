@@ -1,4 +1,4 @@
-import type { SupportedImageMime } from '../core/file-validator'
+export type WorkerPdfImageMime = 'image/jpeg' | 'image/png' | 'image/webp'
 
 export type PageSizeOption = 'a4' | 'letter' | 'fit'
 export type OrientationOption = 'auto' | 'portrait' | 'landscape'
@@ -17,7 +17,7 @@ export interface WorkerImageInput {
   id: string
   file: File
   fileName: string
-  mimeType: SupportedImageMime
+  mimeType: WorkerPdfImageMime
   rotation: RotationDegrees
 }
 

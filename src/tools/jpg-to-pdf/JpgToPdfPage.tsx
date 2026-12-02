@@ -51,7 +51,7 @@ export default function JpgToPdfPage() {
   useClipboardPaste(addFiles, !isConverting)
 
   useEffect(() => {
-    document.title = 'JPG/PNG to PDF — JunTools'
+    document.title = 'Image to PDF (JPG/PNG/WebP/HEIC) — JunTools'
   }, [])
 
   const progressLabel = (() => {
@@ -73,10 +73,11 @@ export default function JpgToPdfPage() {
       <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            JPG/PNG to PDF
+            Image to PDF
           </h1>
           <p className="text-xs text-[#A1A1AA] sm:text-sm">
-            Gabungkan dan kompres gambar JPG/PNG menjadi dokumen PDF langsung di browser.
+            Gabungkan gambar JPG, PNG, WebP, &amp; HEIC (foto iPhone) menjadi satu dokumen PDF di
+            browser.
           </p>
         </div>
 
@@ -162,6 +163,9 @@ export default function JpgToPdfPage() {
             id="main-image-dropzone"
             onFilesSelected={addFiles}
             disabled={isConverting}
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+            title="Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan Ctrl+V"
+            subtitle="JPG · PNG · WebP · HEIC/HEIF (iPhone) · Tanpa batas jumlah file"
           />
           <div className="flex justify-center">
             <PrivacyBadge />

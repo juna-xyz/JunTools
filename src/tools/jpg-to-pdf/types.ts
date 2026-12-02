@@ -1,7 +1,8 @@
-import type { SupportedImageMime } from '../../core/file-validator'
+import type { ImageFormatLabel } from '../../core/file-validator'
 import type {
   PdfConversionSettings,
   RotationDegrees,
+  WorkerPdfImageMime,
   WorkerStage,
 } from '../../workers/image-pdf.types'
 
@@ -10,8 +11,8 @@ export interface ImageQueueItem {
   file: File
   name: string
   size: number
-  mimeType: SupportedImageMime
-  formatLabel: 'JPG' | 'PNG'
+  mimeType: WorkerPdfImageMime
+  formatLabel: ImageFormatLabel
   thumbnailUrl: string
   naturalWidth: number
   naturalHeight: number
