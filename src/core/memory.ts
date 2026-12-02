@@ -1,3 +1,5 @@
+import { assertSafeImageDimensions } from './limits'
+
 /**
  * Tracks created `blob:` object URLs and ensures deterministic cleanup via `URL.revokeObjectURL`.
  */
@@ -126,9 +128,7 @@ export async function createDownscaledThumbnail(
     const naturalWidth = bitmap.width
     const naturalHeight = bitmap.height
 
-    if (naturalWidth <= 0 || naturalHeight <= 0) {
-      throw new Error('Dimensi gambar tidak valid.')
-    }
+    assertSafeImageDimensions(naturalWidth, naturalHeight)
 
     const scale = naturalWidth > maxWidth ? maxWidth / naturalWidth : 1
     const targetWidth = Math.max(1, Math.round(naturalWidth * scale))

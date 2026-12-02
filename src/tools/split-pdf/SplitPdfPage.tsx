@@ -143,7 +143,7 @@ export default function SplitPdfPage() {
               id="split-change-file-btn"
               disabled={isProcessing}
               onClick={reset}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:opacity-40"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[34px]"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               <span>Ganti PDF</span>
@@ -190,7 +190,7 @@ export default function SplitPdfPage() {
                   type="button"
                   id="split-download-btn"
                   onClick={downloadResult}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px]"
                 >
                   {result.kind === 'zip' ? (
                     <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -215,7 +215,7 @@ export default function SplitPdfPage() {
                     id="split-mode-range"
                     aria-pressed={mode === 'range'}
                     onClick={() => changeMode('range')}
-                    className={`rounded py-2 text-xs font-medium transition-colors ${
+                    className={`min-h-[44px] rounded text-xs font-medium transition-colors sm:min-h-[34px] ${
                       mode === 'range'
                         ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.12]'
                         : 'text-[#71717A] hover:text-[#A1A1AA]'
@@ -228,7 +228,7 @@ export default function SplitPdfPage() {
                     id="split-mode-all"
                     aria-pressed={mode === 'all'}
                     onClick={() => changeMode('all')}
-                    className={`rounded py-2 text-xs font-medium transition-colors ${
+                    className={`min-h-[44px] rounded text-xs font-medium transition-colors sm:min-h-[34px] ${
                       mode === 'all'
                         ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.12]'
                         : 'text-[#71717A] hover:text-[#A1A1AA]'
@@ -255,7 +255,7 @@ export default function SplitPdfPage() {
                           type="button"
                           disabled={isProcessing}
                           onClick={applyOddPages}
-                          className="rounded border border-white/[0.08] bg-[#17191F] px-2 py-0.5 font-mono text-[10px] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                          className="min-h-[44px] rounded border border-white/[0.08] bg-[#17191F] px-3 font-mono text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[26px] sm:px-2 sm:text-[10px]"
                         >
                           Ganjil
                         </button>
@@ -264,7 +264,7 @@ export default function SplitPdfPage() {
                             type="button"
                             disabled={isProcessing}
                             onClick={applyEvenPages}
-                            className="rounded border border-white/[0.08] bg-[#17191F] px-2 py-0.5 font-mono text-[10px] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                            className="min-h-[44px] rounded border border-white/[0.08] bg-[#17191F] px-3 font-mono text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[26px] sm:px-2 sm:text-[10px]"
                           >
                             Genap
                           </button>
@@ -279,7 +279,7 @@ export default function SplitPdfPage() {
                       disabled={isProcessing}
                       onChange={(e) => updateRangeExpression(e.target.value)}
                       placeholder="Contoh: 1-3, 5, 8-10"
-                      className={`w-full rounded-md border bg-[#0A0A0C] px-3 py-2 font-mono text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none ${
+                      className={`min-h-[44px] w-full rounded-md border bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none sm:min-h-[36px] ${
                         parsedRange && !parsedRange.valid
                           ? 'border-red-500/50 focus:border-red-400'
                           : 'border-white/[0.08] focus:border-[#38BDF8]'
@@ -316,7 +316,7 @@ export default function SplitPdfPage() {
                       value={outputFileName}
                       disabled={isProcessing}
                       onChange={(e) => setOutputFileName(e.target.value)}
-                      className="w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-2 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none"
+                      className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none sm:min-h-[36px]"
                     />
                   </div>
                 </div>
@@ -336,7 +336,7 @@ export default function SplitPdfPage() {
                 id="split-start-btn"
                 disabled={!canRun}
                 onClick={executeSplit}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 py-2.5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A]"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A] sm:min-h-[40px]"
               >
                 {isProcessing ? (
                   <>

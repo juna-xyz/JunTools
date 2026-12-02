@@ -6,6 +6,7 @@ import {
   sanitizeFileNameWithExt,
 } from '../../../core/download'
 import { validatePdfFile } from '../../../core/file-validator'
+import { clampPdfRenderScale, MAX_IMAGE_PIXELS } from '../../../core/limits'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { parsePageRangeExpression } from '../../../core/page-range'
 import { createZipBlob } from '../../../core/zip'
@@ -104,6 +105,7 @@ export function usePdfToImage() {
       setRenderedPages([])
 
       const validation = await validatePdfFile(file)
+      if (!isMountedRef.current) return
       if (!validation.valid) {
         setError(validation.reason)
         setIsLoadingPdf(false)
@@ -112,7 +114,13 @@ export function usePdfToImage() {
 
       try {
         const buffer = await file.arrayBuffer()
-        const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) })
+        // pdfjs-dist v6+ has completely removed eval()/new Function() glyph compilation;
+        // enforce embedded image pixel cap & disable XFA forms as defense-in-depth.
+        const loadingTask = pdfjsLib.getDocument({
+          data: new Uint8Array(buffer),
+          maxImageSize: MAX_IMAGE_PIXELS,
+          enableXfa: false,
+        })
         loadingTaskRef.current = loadingTask
         const doc = await loadingTask.promise
 
@@ -121,8 +129,15 @@ export function usePdfToImage() {
           return
         }
 
-        pdfDocRef.current = doc
         const pageCount = doc.numPages
+        if (pageCount <= 0) {
+          void loadingTask.destroy().catch(() => {})
+          loadingTaskRef.current = null
+          setError('Dokumen PDF tidak memiliki halaman untuk dirender.')
+          return
+        }
+
+        pdfDocRef.current = doc
         setPdfInfo({
           file,
           name: file.name || 'document.pdf',
@@ -135,10 +150,12 @@ export function usePdfToImage() {
         }))
       } catch (err) {
         if (!isMountedRef.current) return
-        const message =
-          err instanceof Error && /password/i.test(err.message)
-            ? 'Dokumen PDF dilindungi kata sandi dan tidak dapat dirender secara lokal.'
-            : 'Gagal memuat dokumen PDF. Pastikan file tidak korup.'
+        const isPasswordError =
+          err instanceof Error &&
+          (err.name === 'PasswordException' || /password|encrypt/i.test(err.message))
+        const message = isPasswordError
+          ? 'Dokumen PDF dilindungi kata sandi (terenkripsi) dan tidak dapat dirender secara lokal.'
+          : 'Gagal memuat dokumen PDF. Pastikan file tidak korup.'
         setError(message)
       } finally {
         if (isMountedRef.current) {
@@ -221,7 +238,13 @@ export function usePdfToImage() {
         setProgress({ current: idx + 1, total, pageNumber })
 
         const page = await doc.getPage(pageNumber)
-        const viewport = page.getViewport({ scale: settings.scale })
+        const baseViewport = page.getViewport({ scale: 1 })
+        const safeScale = clampPdfRenderScale(
+          baseViewport.width,
+          baseViewport.height,
+          settings.scale,
+        )
+        const viewport = page.getViewport({ scale: safeScale })
         const canvas = document.createElement('canvas')
         canvas.width = Math.max(1, Math.floor(viewport.width))
         canvas.height = Math.max(1, Math.floor(viewport.height))

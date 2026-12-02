@@ -45,10 +45,11 @@ export function isHeicMagicBytes(bytes: Uint8Array): boolean {
 }
 
 /**
- * Verifies a candidate HEIC/HEIF file using lazily imported `heic-to` (`isHeic`).
+ * Verifies a candidate HEIC/HEIF file using lazily imported `heic-to/csp` (`isHeic`),
+ * which runs without `eval`/`new Function` under strict Content-Security-Policy.
  */
 export async function verifyHeicFile(file: File): Promise<boolean> {
-  const { isHeic } = await import('heic-to')
+  const { isHeic } = await import('heic-to/csp')
   return isHeic(file)
 }
 
@@ -58,7 +59,7 @@ function replaceExtension(fileName: string, newExt: string): string {
 }
 
 /**
- * Lazily loads `heic-to` (which decodes libheif WASM in its own internal Web Worker)
+ * Lazily loads `heic-to/csp` (CSP-safe libheif build without `unsafe-eval`)
  * and converts a HEIC/HEIF file to a standard browser-decodable JPEG or PNG File.
  */
 export async function decodeHeicToFile(
@@ -66,7 +67,7 @@ export async function decodeHeicToFile(
   targetMime: 'image/jpeg' | 'image/png' = 'image/jpeg',
   quality: number = 0.94,
 ): Promise<File> {
-  const { heicTo } = await import('heic-to')
+  const { heicTo } = await import('heic-to/csp')
   const blob = await heicTo({
     blob: file,
     type: targetMime,

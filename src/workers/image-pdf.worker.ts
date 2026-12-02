@@ -1,4 +1,5 @@
 import type { PDFDocument, PDFImage } from 'pdf-lib'
+import { assertSafeImageDimensions } from '../core/limits'
 import type {
   CompressionPreset,
   MarginOption,
@@ -134,9 +135,7 @@ async function renderNormalizedImage(
     const srcWidth = bitmap.width
     const srcHeight = bitmap.height
 
-    if (srcWidth <= 0 || srcHeight <= 0) {
-      throw new Error('Dimensi gambar tidak valid.')
-    }
+    assertSafeImageDimensions(srcWidth, srcHeight)
 
     const rotation: RotationDegrees = item.rotation
     const swapsAxes = rotation === 90 || rotation === 270

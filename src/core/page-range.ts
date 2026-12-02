@@ -1,3 +1,5 @@
+import { MAX_PAGE_RANGE_SELECTION } from './limits'
+
 export type PageRangeParseResult =
   | { valid: true; pages: number[] }
   | { valid: false; error: string }
@@ -55,6 +57,12 @@ export function parsePageRangeExpression(
       }
       for (let p = start; p <= end; p += 1) {
         if (!seen.has(p)) {
+          if (pages.length >= MAX_PAGE_RANGE_SELECTION) {
+            return {
+              valid: false,
+              error: `Maksimal ${MAX_PAGE_RANGE_SELECTION.toLocaleString('id-ID')} halaman per operasi.`,
+            }
+          }
           seen.add(p)
           pages.push(p)
         }
@@ -77,6 +85,12 @@ export function parsePageRangeExpression(
         }
       }
       if (!seen.has(pageNum)) {
+        if (pages.length >= MAX_PAGE_RANGE_SELECTION) {
+          return {
+            valid: false,
+            error: `Maksimal ${MAX_PAGE_RANGE_SELECTION.toLocaleString('id-ID')} halaman per operasi.`,
+          }
+        }
         seen.add(pageNum)
         pages.push(pageNum)
       }

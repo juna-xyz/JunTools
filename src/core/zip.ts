@@ -1,10 +1,27 @@
+import { sanitizeFileStem } from './download'
+
 export interface ZipEntryInput {
   name: string
   data: Uint8Array
 }
 
+/**
+ * Prevents Zip-Slip / path traversal and illegal OS characters inside ZIP archive entry names.
+ */
+function sanitizeZipEntryName(rawName: string): string {
+  const baseOnly = rawName.trim().split(/[/\\]+/).pop() ?? ''
+  const dotIdx = baseOnly.lastIndexOf('.')
+  if (dotIdx > 0 && dotIdx < baseOnly.length - 1) {
+    const rawStem = baseOnly.slice(0, dotIdx)
+    const rawExt = baseOnly.slice(dotIdx + 1).replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 8)
+    const safeStem = sanitizeFileStem(rawStem, 'file')
+    return rawExt ? `${safeStem}.${rawExt}` : safeStem
+  }
+  return sanitizeFileStem(baseOnly, 'file')
+}
+
 function deduplicateEntryName(rawName: string, used: Set<string>): string {
-  const clean = rawName.replace(/^[/\\]+/, '').trim() || 'file'
+  const clean = sanitizeZipEntryName(rawName)
   if (!used.has(clean.toLowerCase())) {
     used.add(clean.toLowerCase())
     return clean

@@ -38,7 +38,7 @@ export function PdfFileRow({ item, index, disabled = false, onRemove }: PdfFileR
           data-testid={`merge-drag-handle-${position}`}
           aria-label={`Geser urutan PDF #${position}: ${item.name}`}
           title="Tahan & geser untuk mengubah urutan"
-          className="inline-flex h-8 w-8 shrink-0 touch-none items-center justify-center rounded-md text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#38BDF8] disabled:opacity-40 cursor-grab active:cursor-grabbing"
+          className="inline-flex h-11 w-11 shrink-0 touch-none items-center justify-center rounded-md text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5] focus-visible:outline-2 focus-visible:outline-[#38BDF8] disabled:opacity-40 cursor-grab active:cursor-grabbing sm:h-8 sm:w-8"
         >
           <GripVertical className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         </button>
@@ -70,9 +70,9 @@ export function PdfFileRow({ item, index, disabled = false, onRemove }: PdfFileR
         disabled={disabled}
         onClick={() => onRemove(item.id)}
         aria-label={`Hapus ${item.name}`}
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#17191F] text-[#71717A] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:opacity-40"
+        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#17191F] text-[#71717A] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:h-8 sm:w-8"
       >
-        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+        <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={1.5} aria-hidden="true" />
       </button>
     </li>
   )

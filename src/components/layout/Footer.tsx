@@ -9,7 +9,7 @@ export function Footer() {
         <a
           href="https://github.com/juna-xyz/JunTools"
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="font-mono text-[#71717A] transition-colors hover:text-[#F4F4F5]"
         >
           juna-xyz/JunTools

@@ -102,6 +102,7 @@ export function useSplitPdf() {
       setResult(null)
 
       const validation = await validatePdfFile(file)
+      if (!isMountedRef.current) return
       if (!validation.valid) {
         setError(validation.reason)
         setIsLoadingFile(false)
@@ -149,7 +150,7 @@ export function useSplitPdf() {
           pageCount,
         })
         setRangeExpression(pageCount > 1 ? `1-${Math.min(3, pageCount)}` : '1')
-        setOutputFileName(`${stem}-extracted.pdf`)
+        setOutputFileName(sanitizeFileNameWithExt(`${stem}-extracted`, 'pdf'))
       } catch (err) {
         if (!isMountedRef.current) return
         setError(

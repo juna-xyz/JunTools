@@ -4,9 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0A0A0C" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <meta
       name="description"
-      content="JunTools — Koleksi utilitas web cepat, gratis, tanpa iklan, dan 100% lokal di browser. Konversi JPG/PNG ke PDF tanpa mengunggah file ke server."
+      content="JunTools — Koleksi utilitas web cepat, gratis, tanpa iklan, dan 100% lokal di browser untuk PDF, gambar, dan video tanpa mengunggah file ke server."
     />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,22 +21,6 @@
       rel="stylesheet"
     />
     <title>JunTools — Utilitas File 100% Lokal di Browser</title>
-    <script>
-      // Restore deep-linked SPA route redirected from GitHub Pages 404.html before React mounts
-      (function () {
-        try {
-          var redirect = window.sessionStorage.getItem('juntools:spa-redirect');
-          if (redirect) {
-            window.sessionStorage.removeItem('juntools:spa-redirect');
-            if (redirect.startsWith('/')) {
-              window.history.replaceState(null, '', redirect);
-            }
-          }
-        } catch (_err) {
-          // Ignore storage restrictions
-        }
-      })();
-    </script>
   </head>
   <body class="bg-[#0A0A0C] text-[#F4F4F5] antialiased selection:bg-[#38BDF8]/25 selection:text-[#F4F4F5]">
     <div id="root"></div>

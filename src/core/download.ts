@@ -1,5 +1,7 @@
 import { formatDateStamp } from './format'
 
+const WINDOWS_RESERVED_BASENAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
+
 export function getDefaultPdfFileName(date: Date = new Date()): string {
   return `juntools-${formatDateStamp(date)}.pdf`
 }
@@ -23,18 +25,16 @@ function stripControlChars(input: string): string {
 }
 
 /**
- * Sanitizes a filename and ensures it ends with the given extension (e.g. `pdf`, `zip`, `jpg`).
+ * Sanitizes a filename stem to remove path traversal (`..`), directory separators,
+ * control characters, illegal OS filename characters, and Windows reserved device names.
  */
-export function sanitizeFileNameWithExt(
-  rawName: string,
-  extension: string,
-  fallbackBase: string = `juntools-${formatDateStamp()}`,
-): string {
-  const cleanExt = extension.replace(/^\.+/, '').toLowerCase()
-  const extPattern = new RegExp(`\\.${cleanExt}$`, 'i')
-  const withoutExtension = rawName.trim().replace(extPattern, '')
+export function sanitizeFileStem(rawStem: string, fallbackStem: string = 'juntools-file'): string {
+  // Take only the final path segment if directory separators were provided
+  const baseSegment = rawStem.trim().split(/[/\\]+/).pop() ?? ''
 
-  const cleaned = stripControlChars(withoutExtension)
+  let cleaned = stripControlChars(baseSegment)
+    // Neutralize path traversal sequences and illegal filesystem characters
+    .replace(/\.{2,}/g, '-')
     .replace(/[<>:"/\\|?*]+/g, '-')
     .replace(/\s+/g, ' ')
     .replace(/-{2,}/g, '-')
@@ -42,11 +42,31 @@ export function sanitizeFileNameWithExt(
     .slice(0, 120)
 
   if (!cleaned) {
-    const safeFallback = fallbackBase.replace(extPattern, '')
-    return `${safeFallback}.${cleanExt}`
+    cleaned = fallbackStem
   }
 
-  return `${cleaned}.${cleanExt}`
+  if (WINDOWS_RESERVED_BASENAMES.test(cleaned)) {
+    cleaned = `juntools-${cleaned}`
+  }
+
+  return cleaned
+}
+
+/**
+ * Sanitizes a filename and ensures it ends with the given extension (e.g. `pdf`, `zip`, `jpg`).
+ */
+export function sanitizeFileNameWithExt(
+  rawName: string,
+  extension: string,
+  fallbackBase: string = `juntools-${formatDateStamp()}`,
+): string {
+  const cleanExt = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin'
+  const extPattern = new RegExp(`\\.${cleanExt}$`, 'i')
+  const withoutExtension = rawName.trim().replace(extPattern, '')
+  const fallbackStem = fallbackBase.replace(extPattern, '') || `juntools-${formatDateStamp()}`
+
+  const safeStem = sanitizeFileStem(withoutExtension, fallbackStem)
+  return `${safeStem}.${cleanExt}`
 }
 
 /**
@@ -64,8 +84,9 @@ export function sanitizePdfFileName(
  * Replaces the file extension on an existing filename cleanly (e.g. `photo.heic` -> `photo.jpg`).
  */
 export function swapFileExtension(originalName: string, newExtension: string): string {
-  const cleanExt = newExtension.replace(/^\.+/, '').toLowerCase()
-  const stripped = originalName.trim().replace(/\.[^.]+$/, '')
+  const cleanExt = newExtension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin'
+  const baseOnly = originalName.trim().split(/[/\\]+/).pop() ?? ''
+  const stripped = baseOnly.replace(/\.[^.]+$/, '')
   return sanitizeFileNameWithExt(stripped || 'juntools-output', cleanExt)
 }
 
@@ -78,7 +99,7 @@ export function downloadGenericBlob(blob: Blob, safeFileName: string): void {
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = safeFileName
-  anchor.rel = 'noopener'
+  anchor.rel = 'noopener noreferrer'
   anchor.style.display = 'none'
 
   document.body.appendChild(anchor)

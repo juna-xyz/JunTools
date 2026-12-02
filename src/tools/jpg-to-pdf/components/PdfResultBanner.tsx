@@ -63,7 +63,7 @@ export function PdfResultBanner({
             value={outputFileName}
             onChange={(event) => onChangeFileName(event.target.value)}
             aria-label="Edit nama file sebelum unduh"
-            className="flex-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-2 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none"
+            className="min-h-[44px] flex-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none sm:min-h-[36px]"
           />
 
           <div className="flex items-center gap-2">
@@ -72,7 +72,7 @@ export function PdfResultBanner({
               id="download-pdf-btn"
               onClick={onDownload}
               title={`Unduh ${safeFileName}`}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:flex-none"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               <span>Unduh PDF</span>
@@ -82,7 +82,7 @@ export function PdfResultBanner({
               type="button"
               id="result-clear-all-btn"
               onClick={onClearAll}
-              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 py-2 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] sm:min-h-[36px]"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               <span>Bersihkan</span>

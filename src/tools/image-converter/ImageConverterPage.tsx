@@ -113,7 +113,7 @@ export default function ImageConverterPage() {
             <button
               type="button"
               onClick={clearRejected}
-              className="rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F4F5]"
+              className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F4F5] sm:min-h-[28px] sm:px-2"
             >
               Tutup Semua
             </button>
@@ -132,7 +132,7 @@ export default function ImageConverterPage() {
                   type="button"
                   onClick={() => dismissRejected(entry.id)}
                   aria-label={`Tutup peringatan untuk ${entry.fileName}`}
-                  className="shrink-0 rounded p-1 text-[#71717A] hover:text-[#F4F4F5]"
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded text-[#71717A] hover:text-[#F4F4F5] sm:min-h-[28px] sm:min-w-[28px]"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -204,7 +204,7 @@ export default function ImageConverterPage() {
                 id="converter-download-zip-btn"
                 disabled={isZipping}
                 onClick={downloadAllZip}
-                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50 sm:min-h-[36px]"
               >
                 {isZipping ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
@@ -237,7 +237,7 @@ export default function ImageConverterPage() {
                   id="converter-clear-all-btn"
                   disabled={isProcessing}
                   onClick={clearAll}
-                  className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:opacity-40"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:min-h-[30px] sm:px-2"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                   <span>Hapus Semua</span>
@@ -334,7 +334,7 @@ export default function ImageConverterPage() {
                             type="button"
                             data-testid="converter-download-single"
                             onClick={() => downloadSingle(item)}
-                            className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-2.5 py-1.5 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24]"
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] sm:min-h-[32px] sm:px-2.5"
                           >
                             <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                             <span>Unduh</span>
@@ -346,9 +346,9 @@ export default function ImageConverterPage() {
                           disabled={isProcessing}
                           onClick={() => removeItem(item.id)}
                           aria-label={`Hapus ${item.name}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.08] bg-[#17191F] text-[#71717A] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:opacity-40"
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-white/[0.08] bg-[#17191F] text-[#71717A] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:h-8 sm:w-8"
                         >
-                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                          <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={1.5} aria-hidden="true" />
                         </button>
                       </div>
                     </li>
@@ -373,7 +373,7 @@ export default function ImageConverterPage() {
                   type="button"
                   aria-expanded={mobileSettingsOpen}
                   onClick={() => setMobileSettingsOpen((prev) => !prev)}
-                  className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left lg:hidden"
+                  className="flex min-h-[48px] w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left lg:hidden"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <SlidersHorizontal
@@ -413,7 +413,7 @@ export default function ImageConverterPage() {
                             id={`converter-format-${opt.label.toLowerCase()}`}
                             aria-pressed={active}
                             onClick={() => updateSettings({ outputMime: opt.value })}
-                            className={`rounded py-1.5 text-xs font-medium transition-colors ${
+                            className={`min-h-[44px] rounded text-xs font-medium transition-colors sm:min-h-[32px] ${
                               active
                                 ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.12]'
                                 : 'text-[#71717A] hover:text-[#A1A1AA]'
@@ -472,7 +472,7 @@ export default function ImageConverterPage() {
                             id={`converter-resize-${opt.value}`}
                             aria-pressed={active}
                             onClick={() => updateSettings({ resize: opt.value })}
-                            className={`rounded py-1.5 font-mono text-[11px] font-medium transition-colors ${
+                            className={`min-h-[44px] rounded font-mono text-[11px] font-medium transition-colors sm:min-h-[32px] ${
                               active
                                 ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.12]'
                                 : 'text-[#71717A] hover:text-[#A1A1AA]'
@@ -493,7 +493,7 @@ export default function ImageConverterPage() {
                     id="converter-start-btn"
                     disabled={isProcessing || isImporting || items.length === 0}
                     onClick={convertAll}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 py-2.5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A] sm:min-h-[40px]"
                   >
                     {isProcessing ? (
                       <>

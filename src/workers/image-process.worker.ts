@@ -1,3 +1,4 @@
+import { assertSafeImageDimensions } from '../core/limits'
 import type {
   ImageProcessOptions,
   ImageProcessTaskItem,
@@ -24,9 +25,7 @@ async function encodeSingleImage(
   try {
     const srcW = bitmap.width
     const srcH = bitmap.height
-    if (srcW <= 0 || srcH <= 0) {
-      throw new Error('Dimensi gambar tidak valid.')
-    }
+    assertSafeImageDimensions(srcW, srcH)
 
     const longest = Math.max(srcW, srcH)
     const scale =

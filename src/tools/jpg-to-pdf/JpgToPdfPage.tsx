@@ -109,7 +109,7 @@ export default function JpgToPdfPage() {
               type="button"
               id="clear-rejected-files-btn"
               onClick={clearRejectedFiles}
-              className="rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F4F5]"
+              className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F4F5] sm:min-h-[28px] sm:px-2"
             >
               Tutup Semua
             </button>
@@ -135,7 +135,7 @@ export default function JpgToPdfPage() {
                   type="button"
                   onClick={() => dismissRejectedFile(entry.id)}
                   aria-label={`Tutup peringatan untuk ${entry.fileName}`}
-                  className="shrink-0 rounded p-1 text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5]"
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5] sm:min-h-[28px] sm:min-w-[28px]"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -243,7 +243,7 @@ export default function JpgToPdfPage() {
                     id="sort-az-btn"
                     disabled={isConverting || items.length < 2}
                     onClick={() => sortByName('asc')}
-                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[30px] sm:px-2"
                   >
                     <ArrowDownAZ className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                     <span>A–Z</span>
@@ -254,7 +254,7 @@ export default function JpgToPdfPage() {
                     id="sort-za-btn"
                     disabled={isConverting || items.length < 2}
                     onClick={() => sortByName('desc')}
-                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[30px] sm:px-2"
                   >
                     <ArrowUpZA className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                     <span>Z–A</span>
@@ -265,7 +265,7 @@ export default function JpgToPdfPage() {
                     id="toolbar-clear-all-btn"
                     disabled={isConverting}
                     onClick={clearAll}
-                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2 py-1 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[30px] sm:px-2"
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                     <span>Hapus Semua</span>

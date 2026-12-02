@@ -1,3 +1,4 @@
+import { sanitizeFileStem } from '../core/download'
 import type {
   MergePdfInputItem,
   PdfToolsWorkerRequest,
@@ -20,7 +21,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 
 function formatPdfError(err: unknown, fallback: string): string {
   if (err instanceof Error) {
-    if (/encrypt/i.test(err.message)) {
+    if (/encrypt|password/i.test(err.message)) {
       return 'File PDF diproteksi kata sandi (terenkripsi) sehingga tidak dapat dibuka secara lokal.'
     }
     if (err.message) return err.message
@@ -32,10 +33,14 @@ async function handleInspect(jobId: string, file: File): Promise<void> {
   const { PDFDocument } = await import('pdf-lib')
   const raw = await file.arrayBuffer()
   const doc = await PDFDocument.load(raw)
+  const pageCount = doc.getPageCount()
+  if (pageCount <= 0) {
+    throw new Error('Dokumen PDF tidak memiliki halaman.')
+  }
   workerScope.postMessage({
     type: 'inspect-result',
     jobId,
-    pageCount: doc.getPageCount(),
+    pageCount,
   })
 }
 
@@ -197,8 +202,11 @@ async function handleSplitAll(jobId: string, file: File, baseName: string): Prom
   const raw = await file.arrayBuffer()
   const source = await PDFDocument.load(raw)
   const totalPages = source.getPageCount()
+  if (totalPages <= 0) {
+    throw new Error('Dokumen PDF tidak memiliki halaman untuk dipisahkan.')
+  }
   const padWidth = Math.max(2, String(totalPages).length)
-  const cleanStem = baseName.replace(/\.pdf$/i, '').trim() || 'document'
+  const cleanStem = sanitizeFileStem(baseName.replace(/\.pdf$/i, ''), 'document')
 
   const outputs: SplitPageOutput[] = []
   const transfers: Transferable[] = []
