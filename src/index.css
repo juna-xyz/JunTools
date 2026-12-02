@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-obsidian: #0B0F19;
+  --color-obsidian-elevated: #111827;
+  --color-obsidian-card: #131B2E;
+  --color-cyan-electric: #38BDF8;
+  --color-cyan-deep: #0EA5E9;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: #0B0F19;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: #0B0F19;
+    background-image:
+      radial-gradient(ellipse 80% 45% at 50% -10%, rgba(56, 189, 248, 0.11), transparent 68%),
+      radial-gradient(ellipse 45% 30% at 85% 15%, rgba(14, 165, 233, 0.05), transparent 65%);
+    background-attachment: scroll;
+    color: #F1F5F9;
+    overflow-x: hidden;
+  }
+
+  button:not(:disabled),
+  a[href],
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  /* Subtle dark scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0B0F19;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.22);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.38);
+  }
+}
+
+/* Primary frosted-glass containers (scoped to top-level shells to keep mobile scroll at 60fps) */
+.glass-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(19, 27, 46, 0.78) 0%,
+    rgba(13, 19, 34, 0.72) 100%
+  );
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 32px -16px rgba(2, 6, 23, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Lightweight surface without backdrop-blur for repeating grid cards (60fps mobile scroll) */
+.slate-card {
+  background: linear-gradient(
+    180deg,
+    rgba(19, 27, 46, 0.94) 0%,
+    rgba(14, 20, 35, 0.96) 100%
+  );
+  border: 1px solid rgba(148, 163, 184, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+/* Checkered subtle surface behind transparent PNG thumbnails */
+.checker-preview {
+  background-color: #0f172a;
+  background-image:
+    linear-gradient(45deg, rgba(148, 163, 184, 0.08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(148, 163, 184, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.08) 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

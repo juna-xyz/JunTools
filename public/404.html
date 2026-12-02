@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JunTools — Mengalihkan…</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background-color: #0b0f19;
+        color: #e2e8f0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        display: grid;
+        place-items: center;
+      }
+      a {
+        color: #38bdf8;
+      }
+    </style>
+    <script>
+      (function () {
+        var basePath = '__JUNTOOLS_BASE_PATH__';
+        if (basePath === '__JUNTOOLS_' + 'BASE_PATH__') {
+          basePath = '/';
+        }
+        var target = window.location.pathname + window.location.search + window.location.hash;
+        try {
+          window.sessionStorage.setItem('juntools:spa-redirect', target);
+        } catch (_err) {
+          // Ignore storage restrictions (e.g. strict private mode)
+        }
+        window.location.replace(basePath);
+      })();
+    </script>
+  </head>
+  <body>
+    <noscript>
+      <p>Mengalihkan ke <a href="./">JunTools</a>…</p>
+    </noscript>
+  </body>
+</html>
