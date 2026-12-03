@@ -1,8 +1,9 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 
 export type ToolStatus = 'active' | 'coming-soon'
-export type ToolCategory = 'PDF' | 'Gambar' | 'Video' | 'Arsip'
-export type ToolPhase = 'Fase 1' | 'Fase 2' | 'Fase 3'
+export type ToolCategory = 'PDF' | 'Gambar' | 'Video' | 'Arsip' | 'Jaringan'
+export type ToolSuiteId = 'junfiles' | 'junpicts' | 'junnet'
+export type ToolPhase = 'Fase 1' | 'Fase 2' | 'Fase 3' | 'Fase 4'
 export type ToolIconId =
   | 'file-image'
   | 'files'
@@ -12,12 +13,53 @@ export type ToolIconId =
   | 'refresh-cw'
   | 'video'
   | 'archive'
+  | 'activity'
+  | 'sliders'
+  | 'network'
+
+export interface ToolSuiteMeta {
+  id: ToolSuiteId
+  name: string
+  tagline: string
+  description: string
+  privacyNote: string
+}
+
+export const TOOL_SUITES: readonly ToolSuiteMeta[] = [
+  {
+    id: 'junfiles',
+    name: 'JunFiles',
+    tagline: 'Dokumen & Arsip',
+    description: 'Gabungkan, pisahkan, ekspor halaman PDF, dan kemas file/folder ke ZIP 100% lokal.',
+    privacyNote: '100% Lokal — nol unggah file',
+  },
+  {
+    id: 'junpicts',
+    name: 'JunPicts / JunVids',
+    tagline: 'Gambar & Video',
+    description: 'Konversi HEIC/WebP/AVIF, susun gambar ke PDF, serta kompres gambar dan video di browser.',
+    privacyNote: '100% Lokal — WASM & Canvas di perangkat',
+  },
+  {
+    id: 'junnet',
+    name: 'JunNet',
+    tagline: 'Jaringan, DNS & Privasi',
+    description:
+      'Speedtest & benchmark DoH nyata, generator skrip optimasi OS anti-injeksi, kalkulator CIDR, serta inspektor privasi.',
+    privacyNote: 'Zero Telemetry — koneksi langsung ke endpoint uji publik saat diizinkan',
+  },
+] as const
+
+export function getSuiteById(id: ToolSuiteId): ToolSuiteMeta {
+  return TOOL_SUITES.find((suite) => suite.id === id) ?? TOOL_SUITES[0]
+}
 
 export interface ToolRegistryEntry {
   id: string
   name: string
   shortName: string
   route: string
+  suite: ToolSuiteId
   category: ToolCategory
   status: ToolStatus
   phase: ToolPhase
@@ -30,50 +72,20 @@ export interface ToolRegistryEntry {
 }
 
 /**
- * Central Tool Registry for JunTools (`tools.junspace.dev`).
+ * Central Tool Registry for JunTools (`juna-xyz/JunTools`).
  *
- * All 8 active utilities are route-level code-split with `React.lazy`, while
- * heavy runtimes (`pdf-lib`, `pdfjs-dist`, `heic-to`, `fflate`, `@ffmpeg/ffmpeg`)
- * remain strictly isolated in lazy async chunks.
+ * All 11 active utilities across 3 sub-suites (`JunFiles`, `JunPicts / JunVids`, `JunNet`) are
+ * route-level code-split with `React.lazy`, keeping heavy runtimes (`pdf-lib`, `pdfjs-dist`,
+ * `heic-to`, `fflate`, `@ffmpeg/ffmpeg`) and JunNet diagnostics strictly isolated in async chunks.
  */
 export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
-  {
-    id: 'jpg-to-pdf',
-    name: 'Image to PDF',
-    shortName: 'Image to PDF',
-    route: '/jpg-to-pdf',
-    category: 'PDF',
-    status: 'active',
-    phase: 'Fase 1',
-    icon: 'file-image',
-    tagline: 'Gabungkan gambar JPG, PNG, WebP, & HEIC (iPhone) menjadi satu PDF siap kirim.',
-    description:
-      'Atur urutan halaman dengan drag-and-drop, putar gambar, atur margin & ukuran kertas (A4, Letter, Fit), serta kompres untuk LMS.',
-    highlights: ['JPG/PNG/WebP/HEIC', 'EXIF Auto-Fix', 'Preset LMS-Ready'],
-    keywords: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf', 'converter'],
-    component: lazy(() => import('../tools/jpg-to-pdf/JpgToPdfPage')),
-  },
-  {
-    id: 'image-converter',
-    name: 'Image Converter',
-    shortName: 'Image Converter',
-    route: '/image-converter',
-    category: 'Gambar',
-    status: 'active',
-    phase: 'Fase 2',
-    icon: 'refresh-cw',
-    tagline: 'Konversi HEIC, WebP, AVIF, BMP, GIF, PNG, & JPG ke JPG, PNG, atau WebP + ZIP.',
-    description:
-      'Dukungan foto iPhone (HEIC/HEIF), kontrol kualitas 50–100%, resize otomatis, dan unduh batch dalam satu arsip ZIP.',
-    highlights: ['HEIC/WebP/AVIF', 'Quality & Resize', 'Download .zip'],
-    keywords: ['heic', 'heif', 'webp', 'avif', 'bmp', 'gif', 'png', 'jpg', 'convert'],
-    component: lazy(() => import('../tools/image-converter/ImageConverterPage')),
-  },
+  // ── JunFiles — Dokumen & Arsip ────────────────────────────────────────────
   {
     id: 'merge-pdf',
     name: 'Merge PDF',
     shortName: 'Merge PDF',
     route: '/merge-pdf',
+    suite: 'junfiles',
     category: 'PDF',
     status: 'active',
     phase: 'Fase 1',
@@ -90,6 +102,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     name: 'Split & Extract PDF',
     shortName: 'Split PDF',
     route: '/split-pdf',
+    suite: 'junfiles',
     category: 'PDF',
     status: 'active',
     phase: 'Fase 1',
@@ -106,6 +119,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     name: 'PDF to Image',
     shortName: 'PDF to Image',
     route: '/pdf-to-image',
+    suite: 'junfiles',
     category: 'PDF',
     status: 'active',
     phase: 'Fase 2',
@@ -118,10 +132,64 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     component: lazy(() => import('../tools/pdf-to-image/PdfToImagePage')),
   },
   {
+    id: 'zip-compressor',
+    name: 'ZIP Compressor',
+    shortName: 'ZIP Compressor',
+    route: '/zip-compressor',
+    suite: 'junfiles',
+    category: 'Arsip',
+    status: 'active',
+    phase: 'Fase 3',
+    icon: 'archive',
+    tagline: 'Kemas & kompres segala jenis file maupun folder menjadi satu arsip ZIP lokal.',
+    description:
+      'Mendukung upload multi-file & folder bersarang, preset Smart DEFLATE, dan filter otomatis file sistem (.DS_Store, ._*, Thumbs.db).',
+    highlights: ['Semua Format & Folder', 'Smart DEFLATE', 'Anti Zip-Slip'],
+    keywords: ['zip', 'arsip', 'archive', 'compress', 'kompres', 'folder', 'dokumen', 'bundle'],
+    component: lazy(() => import('../tools/zip-compressor/ZipCompressorPage')),
+  },
+
+  // ── JunPicts / JunVids — Gambar & Video ───────────────────────────────────
+  {
+    id: 'jpg-to-pdf',
+    name: 'Image to PDF',
+    shortName: 'Image to PDF',
+    route: '/jpg-to-pdf',
+    suite: 'junpicts',
+    category: 'PDF',
+    status: 'active',
+    phase: 'Fase 1',
+    icon: 'file-image',
+    tagline: 'Gabungkan gambar JPG, PNG, WebP, & HEIC (iPhone) menjadi satu PDF siap kirim.',
+    description:
+      'Atur urutan halaman dengan drag-and-drop, putar gambar, atur margin & ukuran kertas (A4, Letter, Fit), serta kompres untuk LMS.',
+    highlights: ['JPG/PNG/WebP/HEIC', 'EXIF Auto-Fix', 'Preset LMS-Ready'],
+    keywords: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf', 'converter'],
+    component: lazy(() => import('../tools/jpg-to-pdf/JpgToPdfPage')),
+  },
+  {
+    id: 'image-converter',
+    name: 'Image Converter',
+    shortName: 'Image Converter',
+    route: '/image-converter',
+    suite: 'junpicts',
+    category: 'Gambar',
+    status: 'active',
+    phase: 'Fase 2',
+    icon: 'refresh-cw',
+    tagline: 'Konversi HEIC, WebP, AVIF, BMP, GIF, PNG, & JPG ke JPG, PNG, atau WebP + ZIP.',
+    description:
+      'Dukungan foto iPhone (HEIC/HEIF), kontrol kualitas 50–100%, resize otomatis, dan unduh batch dalam satu arsip ZIP.',
+    highlights: ['HEIC/WebP/AVIF', 'Quality & Resize', 'Download .zip'],
+    keywords: ['heic', 'heif', 'webp', 'avif', 'bmp', 'gif', 'png', 'jpg', 'convert'],
+    component: lazy(() => import('../tools/image-converter/ImageConverterPage')),
+  },
+  {
     id: 'image-compressor',
     name: 'Image Compressor',
     shortName: 'Image Compressor',
     route: '/image-compressor',
+    suite: 'junpicts',
     category: 'Gambar',
     status: 'active',
     phase: 'Fase 2',
@@ -138,6 +206,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     name: 'Video Compressor',
     shortName: 'Video Compressor',
     route: '/video-compressor',
+    suite: 'junpicts',
     category: 'Video',
     status: 'active',
     phase: 'Fase 3',
@@ -149,26 +218,67 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     keywords: ['video', 'compress', 'kompres', 'mp4', 'mov', 'webm', 'mkv', 'ffmpeg'],
     component: lazy(() => import('../tools/video-compressor/VideoCompressorPage')),
   },
+
+  // ── JunNet — Jaringan, DNS & Privasi ──────────────────────────────────────
   {
-    id: 'zip-compressor',
-    name: 'ZIP Compressor',
-    shortName: 'ZIP Compressor',
-    route: '/zip-compressor',
-    category: 'Arsip',
+    id: 'net-speedtest',
+    name: 'Real Speedtest & DoH',
+    shortName: 'Speedtest & DoH',
+    route: '/net-speedtest',
+    suite: 'junnet',
+    category: 'Jaringan',
     status: 'active',
-    phase: 'Fase 3',
-    icon: 'archive',
-    tagline: 'Kemas & kompres segala jenis file maupun folder menjadi satu arsip ZIP lokal.',
+    phase: 'Fase 4',
+    icon: 'activity',
+    tagline: 'Uji nyata ping, jitter, unduh/unggah via Cloudflare Speed & benchmark 5 resolver DoH.',
     description:
-      'Mendukung upload multi-file & folder bersarang, preset Smart DEFLATE, dan filter otomatis file sistem (.DS_Store, ._*, Thumbs.db).',
-    highlights: ['Semua Format & Folder', 'Smart DEFLATE', 'Anti Zip-Slip'],
-    keywords: ['zip', 'arsip', 'archive', 'compress', 'kompres', 'folder', 'dokumen', 'bundle'],
-    component: lazy(() => import('../tools/zip-compressor/ZipCompressorPage')),
+      'Pengukuran langsung tanpa angka palsu, grafik throughput real-time, serta perbandingan latensi Cloudflare, Quad9, Google, dan AdGuard.',
+    highlights: ['Real Ping & Jitter', 'Cloudflare Speed', 'DoH Benchmark'],
+    keywords: ['speedtest', 'ping', 'jitter', 'download', 'upload', 'doh', 'dns', 'latency', 'junnet'],
+    component: lazy(() => import('../tools/net-speedtest/NetSpeedtestPage')),
+  },
+  {
+    id: 'net-optimizer',
+    name: 'Network Optimizer',
+    shortName: 'Network Optimizer',
+    route: '/net-optimizer',
+    suite: 'junnet',
+    category: 'Jaringan',
+    status: 'active',
+    phase: 'Fase 4',
+    icon: 'sliders',
+    tagline: 'Preset DNS, kanal Wi-Fi, & MTU optimal + generator skrip OS (.ps1/.sh) anti-injeksi.',
+    description:
+      'Gabungkan profil perangkat, lingkungan, regulasi region, & hasil DoH untuk menyusun skrip Windows, macOS, Linux, Android, dan iOS yang aman.',
+    highlights: ['Preset Optimal', 'Power User Tuner', 'Skrip OS Tervalidasi'],
+    keywords: ['optimizer', 'dns', 'wifi', 'channel', 'mtu', 'powershell', 'nmcli', 'networksetup', 'junnet'],
+    component: lazy(() => import('../tools/net-optimizer/NetOptimizerPage')),
+  },
+  {
+    id: 'net-inspector',
+    name: 'CIDR & Privacy Inspector',
+    shortName: 'CIDR & Privacy',
+    route: '/net-inspector',
+    suite: 'junnet',
+    category: 'Jaringan',
+    status: 'active',
+    phase: 'Fase 4',
+    icon: 'network',
+    tagline: 'Kalkulator subnet/CIDR IPv4 real-time + inspeksi metadata koneksi, TLS, & WebRTC.',
+    description:
+      'Hitung network, broadcast, rentang host, wildcard, dan bit biner 32-bit serta audit jejak privasi yang diekspos browser Anda.',
+    highlights: ['IPv4 CIDR + Biner', 'WebRTC mDNS Check', 'TLS & Client Info'],
+    keywords: ['cidr', 'subnet', 'ipv4', 'netmask', 'wildcard', 'webrtc', 'privacy', 'tls', 'junnet'],
+    component: lazy(() => import('../tools/net-inspector/NetInspectorPage')),
   },
 ] as const
 
 export function getActiveTools(): readonly ToolRegistryEntry[] {
   return TOOL_REGISTRY.filter((tool) => tool.status === 'active' && Boolean(tool.component))
+}
+
+export function getToolsBySuite(suite: ToolSuiteId): readonly ToolRegistryEntry[] {
+  return TOOL_REGISTRY.filter((tool) => tool.suite === suite)
 }
 
 export function getToolByRoute(route: string): ToolRegistryEntry | undefined {

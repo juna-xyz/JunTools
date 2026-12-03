@@ -1,10 +1,11 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
-import { getToolByRoute } from '../../core/registry'
+import { getSuiteById, getToolByRoute } from '../../core/registry'
 
 export function Navbar() {
   const location = useLocation()
   const activeTool = getToolByRoute(location.pathname)
+  const activeSuite = activeTool ? getSuiteById(activeTool.suite) : null
   const isHome = location.pathname === '/'
 
   return (
@@ -19,8 +20,12 @@ export function Navbar() {
             JunTools
           </Link>
 
-          {activeTool && (
+          {activeTool && activeSuite && (
             <div className="hidden items-center gap-2 sm:flex">
+              <span className="text-[#71717A]" aria-hidden="true">
+                /
+              </span>
+              <span className="font-mono text-xs text-[#38BDF8]">{activeSuite.name}</span>
               <span className="text-[#71717A]" aria-hidden="true">
                 /
               </span>

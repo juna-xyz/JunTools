@@ -55,10 +55,10 @@ export default defineConfig({
       injectRegister: 'script',
       manifest: {
         id: resolvedBasePath,
-        name: 'JunTools — Utilitas File 100% Lokal',
+        name: 'JunTools — JunFiles, JunPicts & JunNet',
         short_name: 'JunTools',
         description:
-          'Koleksi utilitas PDF, gambar, video, dan arsip ZIP 100% lokal di browser tanpa iklan, tanpa batas, dan tanpa unggah ke server.',
+          'Ekosistem utilitas web privacy-first untuk PDF, arsip ZIP, gambar, video, serta diagnostik jaringan JunNet (speedtest, DoH, network optimizer, CIDR).',
         lang: 'id',
         theme_color: '#0A0A0C',
         background_color: '#0A0A0C',
