@@ -164,7 +164,7 @@ export default function JpgToPdfPage() {
             id="main-image-dropzone"
             onFilesSelected={addFiles}
             disabled={isConverting}
-            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+            accept="image/*,.heic,.heif"
             title="Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan Ctrl+V"
             subtitle="JPG · PNG · WebP · HEIC/HEIF (iPhone) · Tanpa batas jumlah file"
           />

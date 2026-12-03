@@ -17,6 +17,7 @@ export interface ImageQueueItem {
   naturalWidth: number
   naturalHeight: number
   rotation: RotationDegrees
+  needsMainThreadFallback?: boolean
 }
 
 export interface RejectedFileError {

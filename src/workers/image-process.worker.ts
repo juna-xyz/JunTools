@@ -1,4 +1,5 @@
-import { assertSafeImageDimensions } from '../core/limits'
+import { classifyImageDecodeError, safeCreateImageBitmap } from '../core/bitmap-utils'
+import { assertSafeImageDimensions, clampCanvasDimensions } from '../core/limits'
 import type {
   ImageProcessOptions,
   ImageProcessTaskItem,
@@ -20,7 +21,7 @@ async function encodeSingleImage(
   item: ImageProcessTaskItem,
   options: ImageProcessOptions,
 ): Promise<{ bytes: ArrayBuffer; mime: OutputImageMime; width: number; height: number }> {
-  const bitmap = await createImageBitmap(item.file, { imageOrientation: 'from-image' })
+  const bitmap = await safeCreateImageBitmap(item.file)
 
   try {
     const srcW = bitmap.width
@@ -33,8 +34,9 @@ async function encodeSingleImage(
         ? options.maxDimension / longest
         : 1
 
-    const targetW = Math.max(1, Math.round(srcW * scale))
-    const targetH = Math.max(1, Math.round(srcH * scale))
+    const rawTargetW = Math.max(1, Math.round(srcW * scale))
+    const rawTargetH = Math.max(1, Math.round(srcH * scale))
+    const { width: targetW, height: targetH } = clampCanvasDimensions(rawTargetW, rawTargetH)
 
     const canvas = new OffscreenCanvas(targetW, targetH)
     try {
@@ -132,14 +134,13 @@ async function handleProcess(
       )
     } catch (err) {
       failedCount += 1
-      const reason =
-        err instanceof Error && err.message ? err.message : 'Gagal mengonversi gambar.'
+      const classified = classifyImageDecodeError(err)
       workerScope.postMessage({
         type: 'item-error',
         jobId,
         id: item.id,
         fileName: item.fileName,
-        reason,
+        reason: classified.message,
       })
     }
   }

@@ -159,7 +159,7 @@ export default function ImageConverterPage() {
             id="converter-dropzone"
             onFilesSelected={addFiles}
             disabled={isProcessing}
-            accept="image/*,.heic,.heif,.webp,.avif,.bmp,.gif,.jpg,.jpeg,.png"
+            accept="image/*,.heic,.heif"
             title="Tarik gambar HEIC, WebP, AVIF, PNG, atau JPG ke sini, atau tempel dengan Ctrl+V"
             subtitle="HEIC · HEIF · WebP · AVIF · BMP · GIF · JPG · PNG"
             ariaLabel="Pilih atau tarik gambar untuk dikonversi"
@@ -249,7 +249,7 @@ export default function ImageConverterPage() {
                 compact
                 onFilesSelected={addFiles}
                 disabled={isProcessing}
-                accept="image/*,.heic,.heif,.webp,.avif,.bmp,.gif,.jpg,.jpeg,.png"
+                accept="image/*,.heic,.heif"
                 compactTitle="Tambah gambar"
                 compactHint="tarik ke sini, pilih file, atau tempel Ctrl+V"
               />

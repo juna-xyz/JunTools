@@ -1,11 +1,34 @@
 /**
  * Shared safety ceilings to prevent browser tab crashes from decompression bombs
- * (e.g., crafted 30,000×30,000 PNGs or giant poster PDFs at 3× render scale).
+ * (e.g., crafted 30,000×30,000 PNGs or giant poster PDFs at 3× render scale)
+ * and iOS Safari's strict ~16.7 MP / 4096px canvas backing-store ceiling.
  */
 export const MAX_IMAGE_EDGE = 16_384
 export const MAX_IMAGE_PIXELS = 64_000_000 // 64 MP
 export const MAX_PDF_RENDER_PIXELS = 36_000_000 // 36 MP per rendered PDF page canvas
 export const MAX_PAGE_RANGE_SELECTION = 10_000
+
+/** Conservative canvas ceiling for iOS Safari / WebKit mobile (safely under WebKit's 16.7 MP limit). */
+export const IOS_SAFE_CANVAS_EDGE = 4096
+export const IOS_SAFE_CANVAS_PIXELS = 16_000_000 // 16 MP
+
+/**
+ * Detects iOS Safari / iPadOS WebKit environments (works on both main thread and Web Workers).
+ */
+export function isIosOrWebKitMobile(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent || ''
+  if (/iPhone|iPad|iPod/i.test(ua)) return true
+  // iPadOS 13+ reports Macintosh in UA with multi-touch support
+  if (
+    /Macintosh/i.test(ua) &&
+    typeof navigator.maxTouchPoints === 'number' &&
+    navigator.maxTouchPoints > 1
+  ) {
+    return true
+  }
+  return false
+}
 
 export function assertSafeImageDimensions(width: number, height: number): void {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
@@ -13,13 +36,51 @@ export function assertSafeImageDimensions(width: number, height: number): void {
   }
   if (width > MAX_IMAGE_EDGE || height > MAX_IMAGE_EDGE) {
     throw new Error(
-      `Dimensi gambar terlalu ekstrem (${width}×${height} px, maks sisi ${MAX_IMAGE_EDGE.toLocaleString('id-ID')} px) untuk diproses aman di browser.`,
+      `Ukuran/resolusi gambar melebihi batas memori browser (${width}×${height} px, maks sisi ${MAX_IMAGE_EDGE.toLocaleString('id-ID')} px).`,
     )
   }
   if (width * height > MAX_IMAGE_PIXELS) {
     throw new Error(
-      `Resolusi gambar terlalu besar (${width}×${height} px, maks 64 MP) untuk diproses aman di memori browser.`,
+      `Ukuran/resolusi gambar melebihi batas memori browser (${width}×${height} px, maks 64 MP).`,
     )
+  }
+}
+
+/**
+ * Proportionally clamps canvas target dimensions so WebKit / iOS Safari never hits
+ * its strict canvas backing-store memory ceiling (~4096px / ~16.7 MP).
+ */
+export function clampCanvasDimensions(
+  width: number,
+  height: number,
+  forceIosSafe: boolean = false,
+): { width: number; height: number; wasClamped: boolean } {
+  const applyIosLimit = forceIosSafe || isIosOrWebKitMobile()
+  const maxEdge = applyIosLimit ? IOS_SAFE_CANVAS_EDGE : MAX_IMAGE_EDGE
+  const maxPixels = applyIosLimit ? IOS_SAFE_CANVAS_PIXELS : MAX_IMAGE_PIXELS
+
+  let scale = 1
+  const longest = Math.max(width, height)
+  if (longest > maxEdge) {
+    scale = Math.min(scale, maxEdge / longest)
+  }
+  const area = width * height
+  if (area * scale * scale > maxPixels) {
+    scale = Math.min(scale, Math.sqrt(maxPixels / area))
+  }
+
+  if (scale >= 1) {
+    return {
+      width: Math.max(1, Math.round(width)),
+      height: Math.max(1, Math.round(height)),
+      wasClamped: false,
+    }
+  }
+
+  return {
+    width: Math.max(1, Math.floor(width * scale)),
+    height: Math.max(1, Math.floor(height * scale)),
+    wasClamped: true,
   }
 }
 

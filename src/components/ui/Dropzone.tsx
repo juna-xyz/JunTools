@@ -19,7 +19,7 @@ interface DropzoneProps {
 
 export function Dropzone({
   onFilesSelected,
-  accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif',
+  accept = 'image/*,.heic,.heif',
   multiple = true,
   disabled = false,
   compact = false,

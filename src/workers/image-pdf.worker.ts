@@ -1,5 +1,6 @@
 import type { PDFDocument, PDFImage } from 'pdf-lib'
-import { assertSafeImageDimensions } from '../core/limits'
+import { classifyImageDecodeError, safeCreateImageBitmap } from '../core/bitmap-utils'
+import { assertSafeImageDimensions, clampCanvasDimensions } from '../core/limits'
 import type {
   CompressionPreset,
   MarginOption,
@@ -120,16 +121,16 @@ interface ProcessedImagePayload {
 }
 
 /**
- * Decodes via `createImageBitmap(..., { imageOrientation: 'from-image' })`,
+ * Decodes via `safeCreateImageBitmap` (`from-image` → no-options Safari fallback),
  * applies user rotation & optional downscale/JPEG compression on an `OffscreenCanvas`
- * (filling `#FFFFFF` behind transparent PNGs when exporting JPEG), and cleans up
- * bitmap & canvas memory immediately in `finally`.
+ * (clamped safely for iOS Safari canvas limits and filling `#FFFFFF` behind transparent PNGs),
+ * and cleans up bitmap & canvas memory immediately in `finally`.
  */
 async function renderNormalizedImage(
   item: WorkerImageInput,
   compression: CompressionPreset,
 ): Promise<ProcessedImagePayload> {
-  const bitmap = await createImageBitmap(item.file, { imageOrientation: 'from-image' })
+  const bitmap = await safeCreateImageBitmap(item.file)
 
   try {
     const srcWidth = bitmap.width
@@ -149,8 +150,12 @@ async function renderNormalizedImage(
     const longestSide = Math.max(rotatedWidth, rotatedHeight)
     const scale = longestSide > maxDimension ? maxDimension / longestSide : 1
 
-    const targetWidth = Math.max(1, Math.round(rotatedWidth * scale))
-    const targetHeight = Math.max(1, Math.round(rotatedHeight * scale))
+    const rawTargetWidth = Math.max(1, Math.round(rotatedWidth * scale))
+    const rawTargetHeight = Math.max(1, Math.round(rotatedHeight * scale))
+    const { width: targetWidth, height: targetHeight } = clampCanvasDimensions(
+      rawTargetWidth,
+      rawTargetHeight,
+    )
 
     const outputFormat: 'jpeg' | 'png' =
       isCompressedJpeg || item.mimeType === 'image/jpeg' ? 'jpeg' : 'png'
@@ -353,16 +358,13 @@ async function handleConvert(
       pageCount += 1
     } catch (err) {
       skippedCount += 1
-      const reason =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Gambar gagal diproses atau korup saat pembuatan PDF.'
+      const classified = classifyImageDecodeError(err)
       workerScope.postMessage({
         type: 'skipped-file',
         jobId,
         id: item.id,
         fileName: item.fileName,
-        reason,
+        reason: classified.message,
       })
     }
   }

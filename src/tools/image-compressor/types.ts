@@ -34,6 +34,7 @@ export interface CompressorQueueItem {
   naturalHeight: number
   output: CompressedOutput | null
   error: string | null
+  needsMainThreadFallback?: boolean
 }
 
 export interface CompressorRejectedFile {

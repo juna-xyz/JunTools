@@ -31,6 +31,7 @@ export interface ConverterQueueItem {
   naturalHeight: number
   output: ConverterItemOutput | null
   error: string | null
+  needsMainThreadFallback?: boolean
 }
 
 export interface ConverterRejectedFile {

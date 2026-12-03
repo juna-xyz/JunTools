@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { classifyImageDecodeError } from '../../../core/bitmap-utils'
 import {
   downloadGenericBlob,
   getDefaultStampedFileName,
   swapFileExtension,
 } from '../../../core/download'
 import { validateUniversalImageFile } from '../../../core/file-validator'
-import { decodeHeicToFile } from '../../../core/heic'
+import {
+  canUseImageWorker,
+  decodeHeicSafariSafe,
+  encodeImageOnMainThread,
+} from '../../../core/image-decoder'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { createZipBlob } from '../../../core/zip'
 import type {
@@ -71,6 +76,7 @@ export function useImageCompressor() {
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
+      activeJobIdRef.current = null
       if (workerRef.current) {
         workerRef.current.terminate()
         workerRef.current = null
@@ -115,8 +121,8 @@ export function useImageCompressor() {
         let thumbMime: string = validation.mimeType
 
         if (validation.mimeType === 'image/heic') {
-          decodableFile = await decodeHeicToFile(file, 'image/jpeg', 0.94)
-          thumbMime = 'image/jpeg'
+          decodableFile = await decodeHeicSafariSafe(file, 'image/jpeg', 0.94)
+          thumbMime = decodableFile.type || 'image/jpeg'
         }
 
         const thumb = await createDownscaledThumbnail(
@@ -124,6 +130,7 @@ export function useImageCompressor() {
           thumbMime,
           urlRegistryRef.current,
           320,
+          validation.formatLabel,
         )
 
         if (!isMountedRef.current) {
@@ -143,16 +150,18 @@ export function useImageCompressor() {
           naturalHeight: thumb.naturalHeight,
           output: null,
           error: null,
+          needsMainThreadFallback: thumb.usedMainThreadFallback,
         })
       } catch (err) {
+        const classified = classifyImageDecodeError(err, {
+          isHeic: validation.mimeType === 'image/heic',
+          formatLabel: validation.formatLabel,
+        })
         rejected.push({
           id: createId(),
           fileName: file.name || 'file-tanpa-nama',
           size: file.size,
-          reason:
-            err instanceof Error && err.message
-              ? err.message
-              : 'Gambar gagal didekode. File kemungkinan korup.',
+          reason: classified.message,
         })
       }
     }
@@ -208,6 +217,69 @@ export function useImageCompressor() {
     setProgress(null)
   }, [terminateWorker])
 
+  const runMainThreadBatch = useCallback(
+    async (
+      jobId: string,
+      tasks: ImageProcessTaskItem[],
+      quality: number,
+      maxDimension: number | null,
+    ) => {
+      try {
+        for (let i = 0; i < tasks.length; i += 1) {
+          if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+          const task = tasks[i]
+          setProgress({ current: i + 1, total: tasks.length, fileName: task.fileName })
+
+          await new Promise((resolve) => window.setTimeout(resolve, 0))
+          if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+
+          try {
+            const encoded = await encodeImageOnMainThread(task.file, {
+              outputMime: task.outputMime,
+              quality,
+              maxDimension,
+            })
+            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+            const ext = mimeToExt(encoded.mime)
+            setItems((prev) =>
+              prev.map((item) =>
+                item.id === task.id
+                  ? {
+                      ...item,
+                      error: null,
+                      output: {
+                        blob: encoded.blob,
+                        fileName: swapFileExtension(item.name, ext),
+                        mime: encoded.mime,
+                        size: encoded.blob.size,
+                        width: encoded.width,
+                        height: encoded.height,
+                      },
+                    }
+                  : item,
+              ),
+            )
+          } catch (err) {
+            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+            const classified = classifyImageDecodeError(err)
+            setItems((prev) =>
+              prev.map((item) =>
+                item.id === task.id ? { ...item, output: null, error: classified.message } : item,
+              ),
+            )
+          }
+        }
+      } finally {
+        if (isMountedRef.current && activeJobIdRef.current === jobId) {
+          activeJobIdRef.current = null
+          setIsCompressing(false)
+          setProgress(null)
+        }
+      }
+    },
+    [],
+  )
+
   const compressAll = useCallback(() => {
     if (items.length === 0 || isCompressing) return
 
@@ -229,10 +301,24 @@ export function useImageCompressor() {
 
     setProgress({ current: 0, total: tasks.length, fileName: '' })
 
-    const worker = new Worker(
-      new URL('../../../workers/image-process.worker.ts', import.meta.url),
-      { type: 'module' },
-    )
+    const shouldUseMainThread =
+      !canUseImageWorker() || items.some((item) => item.needsMainThreadFallback)
+
+    if (shouldUseMainThread) {
+      void runMainThreadBatch(jobId, tasks, resolved.quality, resolved.maxDimension)
+      return
+    }
+
+    let worker: Worker
+    try {
+      worker = new Worker(
+        new URL('../../../workers/image-process.worker.ts', import.meta.url),
+        { type: 'module' },
+      )
+    } catch {
+      void runMainThreadBatch(jobId, tasks, resolved.quality, resolved.maxDimension)
+      return
+    }
     workerRef.current = worker
 
     worker.onmessage = (event: MessageEvent<ImageProcessWorkerResponse>) => {
@@ -297,12 +383,13 @@ export function useImageCompressor() {
       }
     }
 
-    worker.onerror = (err: ErrorEvent) => {
-      if (!isMountedRef.current) return
-      setWorkerError(err.message || 'Worker mengalami kesalahan saat mengompresi gambar.')
-      setIsCompressing(false)
-      setProgress(null)
-      terminateWorker()
+    worker.onerror = () => {
+      if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+      if (workerRef.current) {
+        workerRef.current.terminate()
+        workerRef.current = null
+      }
+      void runMainThreadBatch(jobId, tasks, resolved.quality, resolved.maxDimension)
     }
 
     const request: ImageProcessWorkerRequest = {
@@ -315,7 +402,7 @@ export function useImageCompressor() {
       },
     }
     worker.postMessage(request)
-  }, [isCompressing, items, settings, terminateWorker])
+  }, [isCompressing, items, runMainThreadBatch, settings, terminateWorker])
 
   const downloadSingle = useCallback((item: CompressorQueueItem) => {
     if (!item.output) return

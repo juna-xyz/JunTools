@@ -168,7 +168,7 @@ export default function ImageCompressorPage() {
             id="compressor-dropzone"
             onFilesSelected={addFiles}
             disabled={isCompressing}
-            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+            accept="image/*,.heic,.heif"
             title="Tarik gambar JPG, PNG, WebP, atau HEIC untuk dikompresi, atau tempel Ctrl+V"
             subtitle="JPG · PNG · WebP · HEIC · Preset Balanced, LMS-Ready, & Custom"
             ariaLabel="Pilih atau tarik gambar untuk dikompresi"
@@ -271,7 +271,7 @@ export default function ImageCompressorPage() {
                 compact
                 onFilesSelected={addFiles}
                 disabled={isCompressing}
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                accept="image/*,.heic,.heif"
                 compactTitle="Tambah gambar"
                 compactHint="tarik ke sini, pilih file, atau tempel Ctrl+V"
               />

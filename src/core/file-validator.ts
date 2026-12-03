@@ -145,7 +145,7 @@ export function detectUniversalImageFromBytes(
   return null
 }
 
-async function readHeaderBytes(file: File, byteCount: number = 64): Promise<Uint8Array | null> {
+async function readHeaderBytes(file: File, byteCount: number = 128): Promise<Uint8Array | null> {
   try {
     const buffer = await file.slice(0, byteCount).arrayBuffer()
     return new Uint8Array(buffer)
@@ -164,7 +164,7 @@ export async function validateImageFile(
     return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat diproses.' }
   }
 
-  const headerBytes = await readHeaderBytes(file, 64)
+  const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
     return {
       valid: false,
@@ -200,13 +200,22 @@ export async function validateImageFile(
   return {
     valid: false,
     reason:
-      'Signature biner tidak cocok dengan JPG (FF D8 FF) atau PNG (89 50 4E 47). File rusak atau berekstensi palsu.',
+      'Format tidak didukung. Signature biner tidak cocok dengan JPG (FF D8 FF) atau PNG (89 50 4E 47).',
   }
+}
+
+function looksLikeHeicCandidate(file: File, headerBytes: Uint8Array): boolean {
+  const hasFtyp = headerBytes.length >= 12 && readAscii(headerBytes, 4, 4) === 'ftyp'
+  const extOrMime =
+    /\.(heic|heif)$/i.test(file.name) ||
+    file.type === 'image/heic' ||
+    file.type === 'image/heif'
+  return hasFtyp && extOrMime
 }
 
 /**
  * Validates images accepted by the upgraded Image-to-PDF converter:
- * JPG, PNG, WebP, and HEIC/HEIF (verified lazily via `heic-to`'s `isHeic`).
+ * JPG, PNG, WebP, and HEIC/HEIF (via ISO BMFF magic bytes or `heic-to/csp` `isHeic`).
  */
 export async function validatePdfImageFile(
   file: File,
@@ -215,7 +224,7 @@ export async function validatePdfImageFile(
     return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat diproses.' }
   }
 
-  const headerBytes = await readHeaderBytes(file, 64)
+  const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
     return {
       valid: false,
@@ -228,7 +237,8 @@ export async function validatePdfImageFile(
     if (
       detected.mimeType === 'image/jpeg' ||
       detected.mimeType === 'image/png' ||
-      detected.mimeType === 'image/webp'
+      detected.mimeType === 'image/webp' ||
+      detected.mimeType === 'image/heic'
     ) {
       return {
         valid: true,
@@ -237,22 +247,16 @@ export async function validatePdfImageFile(
       }
     }
 
-    if (detected.mimeType === 'image/heic') {
-      const confirmed = await verifyHeicFile(file)
-      if (confirmed) {
-        return { valid: true, mimeType: 'image/heic', formatLabel: 'HEIC' }
-      }
-      return {
-        valid: false,
-        reason: 'Header ISO BMFF terdeteksi tetapi file bukan HEIC/HEIF yang valid.',
-      }
-    }
-
     return {
       valid: false,
       detectedHint: detected.formatLabel,
-      reason: `Format asli terdeteksi sebagai ${detected.formatLabel} — hanya JPG, PNG, WebP, dan HEIC/HEIF yang didukung.`,
+      reason: `Format tidak didukung: terdeteksi sebagai ${detected.formatLabel} — hanya JPG, PNG, WebP, dan HEIC/HEIF yang didukung.`,
     }
+  }
+
+  // Secondary HEIC probe via `heic-to/csp` `isHeic()` for unusual ISO BMFF ftyp layouts
+  if (looksLikeHeicCandidate(file, headerBytes) && (await verifyHeicFile(file))) {
+    return { valid: true, mimeType: 'image/heic', formatLabel: 'HEIC' }
   }
 
   if (isPdfBytes(headerBytes)) {
@@ -266,7 +270,7 @@ export async function validatePdfImageFile(
   return {
     valid: false,
     reason:
-      'Signature biner tidak cocok dengan JPG, PNG, WebP, atau HEIC/HEIF. File rusak atau berekstensi palsu.',
+      'Format tidak didukung. Signature biner tidak cocok dengan JPG, PNG, WebP, atau HEIC/HEIF.',
   }
 }
 
@@ -281,7 +285,7 @@ export async function validateUniversalImageFile(
     return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat diproses.' }
   }
 
-  const headerBytes = await readHeaderBytes(file, 64)
+  const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
     return {
       valid: false,
@@ -291,20 +295,16 @@ export async function validateUniversalImageFile(
 
   const detected = detectUniversalImageFromBytes(headerBytes)
   if (detected) {
-    if (detected.mimeType === 'image/heic') {
-      const confirmed = await verifyHeicFile(file)
-      if (!confirmed) {
-        return {
-          valid: false,
-          reason: 'File berekstensi/header HEIF tetapi tidak valid untuk didekode sebagai HEIC.',
-        }
-      }
-    }
     return {
       valid: true,
       mimeType: detected.mimeType,
       formatLabel: detected.formatLabel,
     }
+  }
+
+  // Secondary HEIC probe via `heic-to/csp` `isHeic()` for unusual ISO BMFF ftyp layouts
+  if (looksLikeHeicCandidate(file, headerBytes) && (await verifyHeicFile(file))) {
+    return { valid: true, mimeType: 'image/heic', formatLabel: 'HEIC' }
   }
 
   if (isPdfBytes(headerBytes)) {
@@ -318,7 +318,7 @@ export async function validateUniversalImageFile(
   return {
     valid: false,
     reason:
-      'Signature biner tidak dikenali sebagai JPG, PNG, WebP, HEIC/HEIF, AVIF, BMP, atau GIF.',
+      'Format tidak didukung. Signature biner tidak dikenali sebagai JPG, PNG, WebP, HEIC/HEIF, AVIF, BMP, atau GIF.',
   }
 }
 

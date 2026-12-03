@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { classifyImageDecodeError } from '../../../core/bitmap-utils'
 import { downloadBlob, getDefaultPdfFileName } from '../../../core/download'
 import { validatePdfImageFile } from '../../../core/file-validator'
-import { decodeHeicToFile } from '../../../core/heic'
+import {
+  buildPdfOnMainThread,
+  canUseImageWorker,
+  decodeHeicSafariSafe,
+} from '../../../core/image-decoder'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import type {
   PdfConversionSettings,
@@ -61,6 +66,7 @@ export function useJpgToPdf() {
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
+      activeJobIdRef.current = null
       mediaQuery.removeEventListener('change', handleChange)
       if (workerRef.current) {
         workerRef.current.terminate()
@@ -108,7 +114,7 @@ export function useJpgToPdf() {
         let workerMime: WorkerPdfImageMime
 
         if (validation.mimeType === 'image/heic') {
-          workingFile = await decodeHeicToFile(file, 'image/jpeg', 0.94)
+          workingFile = await decodeHeicSafariSafe(file, 'image/jpeg', 0.94)
           workerMime = 'image/jpeg'
         } else {
           workerMime = validation.mimeType
@@ -119,6 +125,7 @@ export function useJpgToPdf() {
           workerMime,
           urlRegistryRef.current,
           320,
+          validation.formatLabel,
         )
 
         if (!isMountedRef.current) {
@@ -137,16 +144,18 @@ export function useJpgToPdf() {
           naturalWidth: thumb.naturalWidth,
           naturalHeight: thumb.naturalHeight,
           rotation: 0,
+          needsMainThreadFallback: thumb.usedMainThreadFallback,
         })
       } catch (err) {
+        const classified = classifyImageDecodeError(err, {
+          isHeic: validation.mimeType === 'image/heic',
+          formatLabel: validation.formatLabel,
+        })
         failures.push({
           id: createUniqueId(),
           fileName: file.name || 'file-tanpa-nama',
           size: file.size,
-          reason:
-            err instanceof Error && err.message
-              ? err.message
-              : 'Gambar gagal didekode. File kemungkinan korup.',
+          reason: classified.message,
         })
       }
     }
@@ -247,6 +256,63 @@ export function useJpgToPdf() {
     setOutputFileName(getDefaultPdfFileName())
   }, [terminateWorker])
 
+  const runMainThreadPdfBuild = useCallback(
+    async (
+      jobId: string,
+      workerItems: WorkerImageInput[],
+      snapshotInputSize: number,
+      currentSettings: PdfConversionSettings,
+    ) => {
+      try {
+        const built = await buildPdfOnMainThread(workerItems, currentSettings, {
+          isCancelled: () => !isMountedRef.current || activeJobIdRef.current !== jobId,
+          onProgress: (info) => {
+            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+            setProgress(info)
+          },
+          onSkippedFile: (info) => {
+            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+            setRejectedFiles((prev) => [
+              {
+                id: createUniqueId(),
+                fileName: info.fileName,
+                size: 0,
+                reason: `Dilewati saat konversi: ${info.reason}`,
+              },
+              ...prev,
+            ])
+          },
+        })
+
+        if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+        if (built) {
+          setResult({
+            blob: built.pdfBlob,
+            outputSize: built.pdfBlob.size,
+            inputSize: snapshotInputSize,
+            pageCount: built.pageCount,
+            skippedCount: built.skippedCount,
+            generatedAt: Date.now(),
+          })
+        }
+      } catch (err) {
+        if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+        setConversionError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Terjadi kesalahan saat membangun dokumen PDF.',
+        )
+      } finally {
+        if (isMountedRef.current && activeJobIdRef.current === jobId) {
+          activeJobIdRef.current = null
+          setIsConverting(false)
+          setProgress(null)
+        }
+      }
+    },
+    [],
+  )
+
   const convertToPdf = useCallback(() => {
     if (items.length === 0 || isConverting) return
 
@@ -274,9 +340,25 @@ export function useJpgToPdf() {
       stage: 'loading-engine',
     })
 
-    const worker = new Worker(new URL('../../../workers/image-pdf.worker.ts', import.meta.url), {
-      type: 'module',
-    })
+    // Automatically route through Safari-safe HTMLImageElement + <canvas> fallback if
+    // OffscreenCanvas/createImageBitmap is unsupported or any item needed Layer 3 at import.
+    const shouldUseMainThread =
+      !canUseImageWorker() || items.some((item) => item.needsMainThreadFallback)
+
+    if (shouldUseMainThread) {
+      void runMainThreadPdfBuild(jobId, workerItems, snapshotInputSize, settings)
+      return
+    }
+
+    let worker: Worker
+    try {
+      worker = new Worker(new URL('../../../workers/image-pdf.worker.ts', import.meta.url), {
+        type: 'module',
+      })
+    } catch {
+      void runMainThreadPdfBuild(jobId, workerItems, snapshotInputSize, settings)
+      return
+    }
     workerRef.current = worker
 
     worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
@@ -338,12 +420,14 @@ export function useJpgToPdf() {
       }
     }
 
-    worker.onerror = (event: ErrorEvent) => {
-      if (!isMountedRef.current) return
-      setConversionError(event.message || 'Web Worker mengalami kesalahan saat memproses PDF.')
-      setIsConverting(false)
-      setProgress(null)
-      terminateWorker()
+    worker.onerror = () => {
+      if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+      if (workerRef.current) {
+        workerRef.current.terminate()
+        workerRef.current = null
+      }
+      // Seamless Safari/WebKit fallback if Web Worker throws unexpectedly
+      void runMainThreadPdfBuild(jobId, workerItems, snapshotInputSize, settings)
     }
 
     const request: WorkerRequest = {
@@ -353,7 +437,7 @@ export function useJpgToPdf() {
       settings,
     }
     worker.postMessage(request)
-  }, [isConverting, items, settings, terminateWorker])
+  }, [isConverting, items, runMainThreadPdfBuild, settings, terminateWorker])
 
   const downloadResult = useCallback(() => {
     if (!result) return

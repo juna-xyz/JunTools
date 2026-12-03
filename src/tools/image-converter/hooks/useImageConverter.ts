@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { classifyImageDecodeError } from '../../../core/bitmap-utils'
 import {
   downloadGenericBlob,
   getDefaultStampedFileName,
   swapFileExtension,
 } from '../../../core/download'
 import { validateUniversalImageFile } from '../../../core/file-validator'
-import { decodeHeicToFile } from '../../../core/heic'
+import {
+  canUseImageWorker,
+  decodeHeicSafariSafe,
+  encodeImageOnMainThread,
+} from '../../../core/image-decoder'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { createZipBlob } from '../../../core/zip'
 import type {
@@ -65,6 +70,7 @@ export function useImageConverter() {
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
+      activeJobIdRef.current = null
       if (workerRef.current) {
         workerRef.current.terminate()
         workerRef.current = null
@@ -109,9 +115,9 @@ export function useImageConverter() {
         let thumbMime: string = validation.mimeType
 
         if (validation.mimeType === 'image/heic') {
-          // Decode HEIC to lossless PNG once so subsequent JPG/PNG/WebP conversions keep full fidelity
-          decodableFile = await decodeHeicToFile(file, 'image/png')
-          thumbMime = 'image/png'
+          // Decode HEIC via heic-to/csp with native Safari <img> fallback
+          decodableFile = await decodeHeicSafariSafe(file, 'image/png')
+          thumbMime = decodableFile.type || 'image/png'
         }
 
         const thumb = await createDownscaledThumbnail(
@@ -119,6 +125,7 @@ export function useImageConverter() {
           thumbMime,
           urlRegistryRef.current,
           320,
+          validation.formatLabel,
         )
 
         if (!isMountedRef.current) {
@@ -138,16 +145,18 @@ export function useImageConverter() {
           naturalHeight: thumb.naturalHeight,
           output: null,
           error: null,
+          needsMainThreadFallback: thumb.usedMainThreadFallback,
         })
       } catch (err) {
+        const classified = classifyImageDecodeError(err, {
+          isHeic: validation.mimeType === 'image/heic',
+          formatLabel: validation.formatLabel,
+        })
         rejected.push({
           id: createId(),
           fileName: file.name || 'file-tanpa-nama',
           size: file.size,
-          reason:
-            err instanceof Error && err.message
-              ? err.message
-              : 'Gambar tidak dapat didekode. File kemungkinan korup.',
+          reason: classified.message,
         })
       }
     }
@@ -204,6 +213,69 @@ export function useImageConverter() {
     setProgress(null)
   }, [terminateWorker])
 
+  const runMainThreadBatch = useCallback(
+    async (
+      jobId: string,
+      tasks: ImageProcessTaskItem[],
+      quality: number,
+      maxDimension: number | null,
+    ) => {
+      try {
+        for (let i = 0; i < tasks.length; i += 1) {
+          if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+          const task = tasks[i]
+          setProgress({ current: i + 1, total: tasks.length, fileName: task.fileName })
+
+          await new Promise((resolve) => window.setTimeout(resolve, 0))
+          if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+
+          try {
+            const encoded = await encodeImageOnMainThread(task.file, {
+              outputMime: task.outputMime,
+              quality,
+              maxDimension,
+            })
+            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+            const ext = mimeToExt(encoded.mime)
+            setItems((prev) =>
+              prev.map((item) =>
+                item.id === task.id
+                  ? {
+                      ...item,
+                      error: null,
+                      output: {
+                        blob: encoded.blob,
+                        fileName: swapFileExtension(item.name, ext),
+                        mime: encoded.mime,
+                        size: encoded.blob.size,
+                        width: encoded.width,
+                        height: encoded.height,
+                      },
+                    }
+                  : item,
+              ),
+            )
+          } catch (err) {
+            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+            const classified = classifyImageDecodeError(err)
+            setItems((prev) =>
+              prev.map((item) =>
+                item.id === task.id ? { ...item, output: null, error: classified.message } : item,
+              ),
+            )
+          }
+        }
+      } finally {
+        if (isMountedRef.current && activeJobIdRef.current === jobId) {
+          activeJobIdRef.current = null
+          setIsProcessing(false)
+          setProgress(null)
+        }
+      }
+    },
+    [],
+  )
+
   const convertAll = useCallback(() => {
     if (items.length === 0 || isProcessing) return
 
@@ -221,13 +293,29 @@ export function useImageConverter() {
       fileName: item.name,
       outputMime: settings.outputMime,
     }))
+    const quality = settings.qualityPercent / 100
+    const maxDimension = resizeToMaxDimension(settings.resize)
 
     setProgress({ current: 0, total: tasks.length, fileName: '' })
 
-    const worker = new Worker(
-      new URL('../../../workers/image-process.worker.ts', import.meta.url),
-      { type: 'module' },
-    )
+    const shouldUseMainThread =
+      !canUseImageWorker() || items.some((item) => item.needsMainThreadFallback)
+
+    if (shouldUseMainThread) {
+      void runMainThreadBatch(jobId, tasks, quality, maxDimension)
+      return
+    }
+
+    let worker: Worker
+    try {
+      worker = new Worker(
+        new URL('../../../workers/image-process.worker.ts', import.meta.url),
+        { type: 'module' },
+      )
+    } catch {
+      void runMainThreadBatch(jobId, tasks, quality, maxDimension)
+      return
+    }
     workerRef.current = worker
 
     worker.onmessage = (event: MessageEvent<ImageProcessWorkerResponse>) => {
@@ -292,12 +380,13 @@ export function useImageConverter() {
       }
     }
 
-    worker.onerror = (err: ErrorEvent) => {
-      if (!isMountedRef.current) return
-      setWorkerError(err.message || 'Worker mengalami kesalahan saat mengonversi gambar.')
-      setIsProcessing(false)
-      setProgress(null)
-      terminateWorker()
+    worker.onerror = () => {
+      if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+      if (workerRef.current) {
+        workerRef.current.terminate()
+        workerRef.current = null
+      }
+      void runMainThreadBatch(jobId, tasks, quality, maxDimension)
     }
 
     const request: ImageProcessWorkerRequest = {
@@ -305,12 +394,12 @@ export function useImageConverter() {
       jobId,
       items: tasks,
       options: {
-        quality: settings.qualityPercent / 100,
-        maxDimension: resizeToMaxDimension(settings.resize),
+        quality,
+        maxDimension,
       },
     }
     worker.postMessage(request)
-  }, [isProcessing, items, settings, terminateWorker])
+  }, [isProcessing, items, runMainThreadBatch, settings, terminateWorker])
 
   const downloadSingle = useCallback((item: ConverterQueueItem) => {
     if (!item.output) return

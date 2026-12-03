@@ -1,3 +1,5 @@
+import { ImageDecodeError } from './bitmap-utils'
+
 const HEIC_BRANDS = new Set([
   'heic',
   'heix',
@@ -23,7 +25,8 @@ function readAscii(bytes: Uint8Array, start: number, length: number): string {
 
 /**
  * Lightweight zero-dependency ISO BMFF `ftyp` magic-byte check for HEIC/HEIF containers.
- * Allows skipping dynamic `heic-to` import completely for non-HEIC files.
+ * Supports `ftypheic`, `ftypheix`, `ftypmif1`, `ftypmsf1`, `ftyphevc`, `ftypheif`, etc.
+ * Allows skipping dynamic `heic-to/csp` import completely for non-HEIC files.
  */
 export function isHeicMagicBytes(bytes: Uint8Array): boolean {
   if (bytes.length < 12) return false
@@ -44,13 +47,29 @@ export function isHeicMagicBytes(bytes: Uint8Array): boolean {
   return false
 }
 
+async function loadHeicCspModule() {
+  try {
+    return await import('heic-to/csp')
+  } catch (err) {
+    throw new ImageDecodeError(
+      'HEIC_DECODER_LOAD_FAILED',
+      'Gagal memuat decoder HEIC/WASM di browser. Periksa koneksi internet atau muat ulang halaman lalu coba lagi.',
+      err,
+    )
+  }
+}
+
 /**
  * Verifies a candidate HEIC/HEIF file using lazily imported `heic-to/csp` (`isHeic`),
  * which runs without `eval`/`new Function` under strict Content-Security-Policy.
  */
 export async function verifyHeicFile(file: File): Promise<boolean> {
-  const { isHeic } = await import('heic-to/csp')
-  return isHeic(file)
+  try {
+    const { isHeic } = await loadHeicCspModule()
+    return await isHeic(file)
+  } catch {
+    return false
+  }
 }
 
 function replaceExtension(fileName: string, newExt: string): string {
@@ -67,7 +86,7 @@ export async function decodeHeicToFile(
   targetMime: 'image/jpeg' | 'image/png' = 'image/jpeg',
   quality: number = 0.94,
 ): Promise<File> {
-  const { heicTo } = await import('heic-to/csp')
+  const { heicTo } = await loadHeicCspModule()
   const blob = await heicTo({
     blob: file,
     type: targetMime,
