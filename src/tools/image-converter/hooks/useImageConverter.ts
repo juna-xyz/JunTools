@@ -12,6 +12,7 @@ import {
   encodeImageOnMainThread,
 } from '../../../core/image-decoder'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
+import { filterMixedSystemJunk } from '../../../core/platform'
 import { createZipBlob } from '../../../core/zip'
 import type {
   ImageProcessTaskItem,
@@ -96,7 +97,9 @@ export function useImageConverter() {
     const valid: ConverterQueueItem[] = []
     const rejected: ConverterRejectedFile[] = []
 
-    for (const file of incoming) {
+    const filesToProcess = filterMixedSystemJunk(incoming)
+
+    for (const file of filesToProcess) {
       if (!isMountedRef.current) break
 
       const validation = await validateUniversalImageFile(file)

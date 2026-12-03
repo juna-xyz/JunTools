@@ -25,12 +25,15 @@ function stripControlChars(input: string): string {
 }
 
 /**
- * Sanitizes a filename stem to remove path traversal (`..`), directory separators,
- * control characters, illegal OS filename characters, and Windows reserved device names.
+ * Sanitizes a filename stem to normalize macOS Finder Unicode (NFD → NFC) and remove
+ * path traversal (`..`), directory separators, control characters, illegal OS filename
+ * characters, and Windows reserved device names.
  */
 export function sanitizeFileStem(rawStem: string, fallbackStem: string = 'juntools-file'): string {
+  // Normalize macOS Finder decomposed Unicode (NFD) to standard NFC first
+  const nfc = rawStem.normalize('NFC')
   // Take only the final path segment if directory separators were provided
-  const baseSegment = rawStem.trim().split(/[/\\]+/).pop() ?? ''
+  const baseSegment = nfc.trim().split(/[/\\]+/).pop() ?? ''
 
   let cleaned = stripControlChars(baseSegment)
     // Neutralize path traversal sequences and illegal filesystem characters
@@ -62,8 +65,8 @@ export function sanitizeFileNameWithExt(
 ): string {
   const cleanExt = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin'
   const extPattern = new RegExp(`\\.${cleanExt}$`, 'i')
-  const withoutExtension = rawName.trim().replace(extPattern, '')
-  const fallbackStem = fallbackBase.replace(extPattern, '') || `juntools-${formatDateStamp()}`
+  const withoutExtension = rawName.normalize('NFC').trim().replace(extPattern, '')
+  const fallbackStem = fallbackBase.normalize('NFC').replace(extPattern, '') || `juntools-${formatDateStamp()}`
 
   const safeStem = sanitizeFileStem(withoutExtension, fallbackStem)
   return `${safeStem}.${cleanExt}`
@@ -85,7 +88,7 @@ export function sanitizePdfFileName(
  */
 export function swapFileExtension(originalName: string, newExtension: string): string {
   const cleanExt = newExtension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin'
-  const baseOnly = originalName.trim().split(/[/\\]+/).pop() ?? ''
+  const baseOnly = originalName.normalize('NFC').trim().split(/[/\\]+/).pop() ?? ''
   const stripped = baseOnly.replace(/\.[^.]+$/, '')
   return sanitizeFileNameWithExt(stripped || 'juntools-output', cleanExt)
 }

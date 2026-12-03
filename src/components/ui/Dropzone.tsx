@@ -1,5 +1,6 @@
 import { Plus, Upload } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { getPasteShortcutLabel } from '../../core/platform'
 
 interface DropzoneProps {
   onFilesSelected: (files: File[]) => void
@@ -24,14 +25,19 @@ export function Dropzone({
   disabled = false,
   compact = false,
   id = 'file-dropzone',
-  title = 'Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan Ctrl+V',
+  title,
   dragTitle = 'Lepaskan file untuk menambahkan ke antrean',
   subtitle = 'JPG / PNG / WebP / HEIC · Multi-file tanpa batas · Validasi magic bytes',
   compactTitle = 'Tambah file',
-  compactHint = 'tarik ke sini, pilih file, atau tempel',
+  compactHint,
   buttonLabel = 'Pilih File',
   ariaLabel = 'Unggah atau tarik file ke area ini',
 }: DropzoneProps) {
+  const pasteShortcut = getPasteShortcutLabel()
+  const resolvedTitle =
+    title ??
+    `Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan ${pasteShortcut}`
+  const resolvedCompactHint = compactHint ?? `tarik ke sini, pilih file, atau tempel ${pasteShortcut}`
   const inputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
   const [isDraggingOver, setIsDraggingOver] = useState(false)
@@ -128,7 +134,8 @@ export function Dropzone({
         <div className="flex min-w-0 items-center gap-2.5 text-left">
           <Plus className="h-4 w-4 shrink-0 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
           <p className="truncate text-xs text-[#A1A1AA]">
-            <span className="font-medium text-[#F4F4F5]">{compactTitle}</span> — {compactHint}
+            <span className="font-medium text-[#F4F4F5]">{compactTitle}</span> —{' '}
+            {resolvedCompactHint}
           </p>
         </div>
         <span className="shrink-0 rounded-md border border-white/[0.12] bg-[#17191F] px-2.5 py-1 text-xs font-medium text-[#F4F4F5]">
@@ -207,7 +214,7 @@ export function Dropzone({
       />
 
       <p className="max-w-md text-sm font-medium text-[#F4F4F5] sm:text-base">
-        {isDraggingOver ? dragTitle : title}
+        {isDraggingOver ? dragTitle : resolvedTitle}
       </p>
 
       <p className="mt-1.5 font-mono text-xs text-[#71717A]">{subtitle}</p>

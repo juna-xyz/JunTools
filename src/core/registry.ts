@@ -1,7 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 
 export type ToolStatus = 'active' | 'coming-soon'
-export type ToolCategory = 'PDF' | 'Gambar' | 'Video'
+export type ToolCategory = 'PDF' | 'Gambar' | 'Video' | 'Arsip'
 export type ToolPhase = 'Fase 1' | 'Fase 2' | 'Fase 3'
 export type ToolIconId =
   | 'file-image'
@@ -11,6 +11,7 @@ export type ToolIconId =
   | 'images'
   | 'refresh-cw'
   | 'video'
+  | 'archive'
 
 export interface ToolRegistryEntry {
   id: string
@@ -31,7 +32,7 @@ export interface ToolRegistryEntry {
 /**
  * Central Tool Registry for JunTools (`tools.junspace.dev`).
  *
- * All 7 active utilities are route-level code-split with `React.lazy`, while
+ * All 8 active utilities are route-level code-split with `React.lazy`, while
  * heavy runtimes (`pdf-lib`, `pdfjs-dist`, `heic-to`, `fflate`, `@ffmpeg/ffmpeg`)
  * remain strictly isolated in lazy async chunks.
  */
@@ -147,6 +148,22 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     highlights: ['FFmpeg WASM', '720p / 480p / 1080p', '100% Lokal'],
     keywords: ['video', 'compress', 'kompres', 'mp4', 'mov', 'webm', 'mkv', 'ffmpeg'],
     component: lazy(() => import('../tools/video-compressor/VideoCompressorPage')),
+  },
+  {
+    id: 'zip-compressor',
+    name: 'ZIP Compressor',
+    shortName: 'ZIP Compressor',
+    route: '/zip-compressor',
+    category: 'Arsip',
+    status: 'active',
+    phase: 'Fase 3',
+    icon: 'archive',
+    tagline: 'Kemas & kompres segala jenis file maupun folder menjadi satu arsip ZIP lokal.',
+    description:
+      'Mendukung upload multi-file & folder bersarang, preset Smart DEFLATE, dan filter otomatis file sistem (.DS_Store, ._*, Thumbs.db).',
+    highlights: ['Semua Format & Folder', 'Smart DEFLATE', 'Anti Zip-Slip'],
+    keywords: ['zip', 'arsip', 'archive', 'compress', 'kompres', 'folder', 'dokumen', 'bundle'],
+    component: lazy(() => import('../tools/zip-compressor/ZipCompressorPage')),
   },
 ] as const
 

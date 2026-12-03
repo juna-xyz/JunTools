@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowRight,
   FileImage,
   Files,
@@ -26,10 +27,11 @@ const ICON_MAP: Record<ToolIconId, ComponentType<{ className?: string; strokeWid
   images: Images,
   'refresh-cw': RefreshCw,
   video: Video,
+  archive: Archive,
 }
 
 type CategoryFilter = 'Semua' | ToolCategory
-const CATEGORY_FILTERS: readonly CategoryFilter[] = ['Semua', 'PDF', 'Gambar', 'Video']
+const CATEGORY_FILTERS: readonly CategoryFilter[] = ['Semua', 'PDF', 'Gambar', 'Video', 'Arsip']
 
 function handleTactileMouseMove(event: MouseEvent<HTMLAnchorElement>) {
   const rect = event.currentTarget.getBoundingClientRect()
@@ -143,8 +145,8 @@ export function LandingPage() {
           Utilitas file lokal di browser.
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-zinc-400">
-          Konversi, kompres, gabungkan, dan pisahkan PDF, gambar, serta video langsung di perangkat
-          Anda tanpa iklan, tanpa batas file, dan tanpa unggah ke server.
+          Konversi, kompres, gabungkan, pisahkan, dan arsipkan PDF, gambar, video, serta file/folder
+          ZIP langsung di perangkat Anda tanpa iklan, tanpa batas file, dan tanpa unggah ke server.
         </p>
         <div className="pt-0.5">
           <PrivacyBadge />

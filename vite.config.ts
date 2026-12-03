@@ -58,7 +58,7 @@ export default defineConfig({
         name: 'JunTools — Utilitas File 100% Lokal',
         short_name: 'JunTools',
         description:
-          'Koleksi utilitas PDF, gambar, dan video 100% lokal di browser tanpa iklan, tanpa batas, dan tanpa unggah ke server.',
+          'Koleksi utilitas PDF, gambar, video, dan arsip ZIP 100% lokal di browser tanpa iklan, tanpa batas, dan tanpa unggah ke server.',
         lang: 'id',
         theme_color: '#0A0A0C',
         background_color: '#0A0A0C',

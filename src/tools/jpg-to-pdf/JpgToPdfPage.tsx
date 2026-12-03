@@ -13,6 +13,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
+import { getPasteShortcutLabel } from '../../core/platform'
 import { useWakeLock } from '../../core/useWakeLock'
 import { ImageGrid } from './components/ImageGrid'
 import { PdfResultBanner } from './components/PdfResultBanner'
@@ -168,7 +169,7 @@ export default function JpgToPdfPage() {
             onFilesSelected={addFiles}
             disabled={isConverting}
             accept="image/*,.heic,.heif"
-            title="Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan Ctrl+V"
+            title={`Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan ${getPasteShortcutLabel()}`}
             subtitle="JPG · PNG · WebP · HEIC/HEIF (iPhone) · Tanpa batas jumlah file"
           />
           <div className="flex justify-center">

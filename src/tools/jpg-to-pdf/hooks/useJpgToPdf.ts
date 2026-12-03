@@ -8,6 +8,7 @@ import {
   decodeHeicSafariSafe,
 } from '../../../core/image-decoder'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
+import { filterMixedSystemJunk } from '../../../core/platform'
 import type {
   PdfConversionSettings,
   RotationDegrees,
@@ -94,8 +95,10 @@ export function useJpgToPdf() {
     const validItems: ImageQueueItem[] = []
     const failures: RejectedFileError[] = []
 
+    const filesToProcess = filterMixedSystemJunk(incomingFiles)
+
     // Process incoming files sequentially to keep memory usage predictable on mobile devices
-    for (const file of incomingFiles) {
+    for (const file of filesToProcess) {
       if (!isMountedRef.current) break
 
       const validation = await validatePdfImageFile(file)

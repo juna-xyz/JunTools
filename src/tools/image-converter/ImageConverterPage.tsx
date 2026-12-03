@@ -17,6 +17,7 @@ import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { compareByteSizes, formatBytes } from '../../core/format'
+import { getPasteShortcutLabel } from '../../core/platform'
 import { useWakeLock } from '../../core/useWakeLock'
 import type { OutputImageMime } from '../../workers/image-process.types'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
@@ -164,7 +165,7 @@ export default function ImageConverterPage() {
             onFilesSelected={addFiles}
             disabled={isProcessing}
             accept="image/*,.heic,.heif"
-            title="Tarik gambar HEIC, WebP, AVIF, PNG, atau JPG ke sini, atau tempel dengan Ctrl+V"
+            title={`Tarik gambar HEIC, WebP, AVIF, PNG, atau JPG ke sini, atau tempel dengan ${getPasteShortcutLabel()}`}
             subtitle="HEIC · HEIF · WebP · AVIF · BMP · GIF · JPG · PNG"
             ariaLabel="Pilih atau tarik gambar untuk dikonversi"
           />
@@ -256,7 +257,7 @@ export default function ImageConverterPage() {
                 disabled={isProcessing}
                 accept="image/*,.heic,.heif"
                 compactTitle="Tambah gambar"
-                compactHint="tarik ke sini, pilih file, atau tempel Ctrl+V"
+                compactHint={`tarik ke sini, pilih file, atau tempel ${getPasteShortcutLabel()}`}
               />
 
               <ul data-testid="converter-item-list" className="space-y-2">

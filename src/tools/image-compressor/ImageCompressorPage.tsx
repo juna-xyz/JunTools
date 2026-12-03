@@ -17,6 +17,7 @@ import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
+import { getPasteShortcutLabel } from '../../core/platform'
 import { useWakeLock } from '../../core/useWakeLock'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
 import { useImageCompressor } from './hooks/useImageCompressor'
@@ -173,7 +174,7 @@ export default function ImageCompressorPage() {
             onFilesSelected={addFiles}
             disabled={isCompressing}
             accept="image/*,.heic,.heif"
-            title="Tarik gambar JPG, PNG, WebP, atau HEIC untuk dikompresi, atau tempel Ctrl+V"
+            title={`Tarik gambar JPG, PNG, WebP, atau HEIC untuk dikompresi, atau tempel ${getPasteShortcutLabel()}`}
             subtitle="JPG · PNG · WebP · HEIC · Preset Balanced, LMS-Ready, & Custom"
             ariaLabel="Pilih atau tarik gambar untuk dikompresi"
           />
@@ -278,7 +279,7 @@ export default function ImageCompressorPage() {
                 disabled={isCompressing}
                 accept="image/*,.heic,.heif"
                 compactTitle="Tambah gambar"
-                compactHint="tarik ke sini, pilih file, atau tempel Ctrl+V"
+                compactHint={`tarik ke sini, pilih file, atau tempel ${getPasteShortcutLabel()}`}
               />
 
               <ul data-testid="compressor-item-list" className="space-y-2">

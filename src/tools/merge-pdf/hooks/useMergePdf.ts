@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadBlob, getDefaultStampedFileName } from '../../../core/download'
 import { validatePdfFile } from '../../../core/file-validator'
+import { filterMixedSystemJunk } from '../../../core/platform'
 import type {
   PdfToolsWorkerRequest,
   PdfToolsWorkerResponse,
@@ -108,7 +109,9 @@ export function useMergePdf() {
       const valid: MergePdfQueueItem[] = []
       const rejected: MergePdfRejectedFile[] = []
 
-      for (const file of incoming) {
+      const filesToProcess = filterMixedSystemJunk(incoming)
+
+      for (const file of filesToProcess) {
         if (!isMountedRef.current) break
 
         const validation = await validatePdfFile(file)
