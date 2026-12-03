@@ -16,9 +16,12 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
+import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { sanitizeFileNameWithExt } from '../../core/download'
 import { compareByteSizes, formatBytes } from '../../core/format'
+import { useWakeLock } from '../../core/useWakeLock'
 import { useVideoCompressor } from './hooks/useVideoCompressor'
 import { VIDEO_PRESETS, type VideoCompressionPreset } from './types'
 
@@ -58,6 +61,7 @@ export default function VideoCompressorPage() {
   } = useVideoCompressor()
 
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
+  const wakeLockActive = useWakeLock(isCompressing)
 
   useEffect(() => {
     document.title = 'Video Compressor (FFmpeg WASM) — JunTools'
@@ -182,6 +186,7 @@ export default function VideoCompressorPage() {
                 sublabel={`${video.name} · ${activePreset.label}${settings.muteAudio ? ' · Tanpa Audio' : ''}`}
                 indeterminate={progressPercent === 0}
               />
+              <WakeLockNotice active={wakeLockActive} />
             </div>
           )}
 
@@ -283,15 +288,23 @@ export default function VideoCompressorPage() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      id="video-download-btn"
-                      onClick={downloadResult}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px]"
-                    >
-                      <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                      <span>Unduh MP4</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        id="video-download-btn"
+                        onClick={downloadResult}
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
+                      >
+                        <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Unduh MP4</span>
+                      </button>
+
+                      <ShareFileButton
+                        id="video-share-btn"
+                        blob={result.blob}
+                        fileName={sanitizedPreview}
+                      />
+                    </div>
                   </div>
 
                   <div className="bg-[#0A0A0C] p-3">

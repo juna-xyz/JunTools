@@ -12,6 +12,7 @@ import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { sanitizePdfFileName } from '../../core/download'
 import { formatBytes } from '../../core/format'
@@ -186,19 +187,30 @@ export default function SplitPdfPage() {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  id="split-download-btn"
-                  onClick={downloadResult}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px]"
-                >
-                  {result.kind === 'zip' ? (
-                    <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  ) : (
-                    <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  )}
-                  <span>{result.kind === 'zip' ? 'Unduh ZIP' : 'Unduh PDF'}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    id="split-download-btn"
+                    onClick={downloadResult}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
+                  >
+                    {result.kind === 'zip' ? (
+                      <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                    <span>{result.kind === 'zip' ? 'Unduh ZIP' : 'Unduh PDF'}</span>
+                  </button>
+                  <ShareFileButton
+                    id="split-share-btn"
+                    blob={result.blob}
+                    fileName={
+                      result.kind === 'pdf'
+                        ? sanitizePdfFileName(outputFileName || result.fileName)
+                        : result.fileName
+                    }
+                  />
+                </div>
               </div>
             </div>
           )}

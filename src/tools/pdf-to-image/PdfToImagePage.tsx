@@ -14,8 +14,11 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
+import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
+import { useWakeLock } from '../../core/useWakeLock'
 import { usePdfToImage } from './hooks/usePdfToImage'
 import type { PdfImageOutputFormat, PdfRenderScale } from './types'
 
@@ -53,6 +56,7 @@ export default function PdfToImagePage() {
   } = usePdfToImage()
 
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
+  const wakeLockActive = useWakeLock(isRendering || isZipping)
 
   useEffect(() => {
     document.title = 'PDF to Image — JunTools'
@@ -125,6 +129,7 @@ export default function PdfToImagePage() {
                 label={`Merender halaman ${progress.current} dari ${progress.total}...`}
                 sublabel={`Halaman PDF #${progress.pageNumber} · Skala ${settings.scale}x (${formatLabel})`}
               />
+              <WakeLockNotice active={wakeLockActive} />
             </div>
           )}
 
@@ -229,15 +234,23 @@ export default function PdfToImagePage() {
                           <span>{formatBytes(item.size)}</span>
                         </p>
 
-                        <button
-                          type="button"
-                          data-testid="pdf2img-download-single"
-                          onClick={() => downloadSingle(item)}
-                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.10] bg-[#17191F] px-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/[0.20] sm:min-h-[32px]"
-                        >
-                          <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                          <span>Unduh</span>
-                        </button>
+                        <div className="flex flex-col gap-1.5">
+                          <button
+                            type="button"
+                            data-testid="pdf2img-download-single"
+                            onClick={() => downloadSingle(item)}
+                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.10] bg-[#17191F] px-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/[0.20] sm:min-h-[32px]"
+                          >
+                            <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                            <span>Unduh</span>
+                          </button>
+                          <ShareFileButton
+                            compact
+                            blob={item.blob}
+                            fileName={item.fileName}
+                            label="Bagikan"
+                          />
+                        </div>
                       </div>
                     </article>
                   ))}

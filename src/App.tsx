@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react'
-import { Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { Suspense, type ReactNode } from 'react'
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { ErrorBoundary } from './components/layout/ErrorBoundary'
 import { Layout } from './components/layout/Layout'
 import { getActiveTools } from './core/registry'
 import { LandingPage } from './pages/LandingPage'
@@ -15,24 +16,63 @@ function RouteLoadingFallback() {
   )
 }
 
+function ToolRouteBoundary({ children }: { children: ReactNode }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  return (
+    <ErrorBoundary
+      key={location.pathname}
+      scope="tool"
+      onNavigateHome={() => void navigate('/')}
+    >
+      <Suspense fallback={<RouteLoadingFallback />}>{children}</Suspense>
+    </ErrorBoundary>
+  )
+}
+
 export function App() {
   const activeTools = getActiveTools()
 
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <Layout>
-        <Suspense fallback={<RouteLoadingFallback />}>
+    <ErrorBoundary scope="app">
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <Layout>
           <Routes>
-            <Route path="/" element={<LandingPage />} />
+            <Route
+              path="/"
+              element={
+                <ToolRouteBoundary>
+                  <LandingPage />
+                </ToolRouteBoundary>
+              }
+            />
             {activeTools.map((tool) => {
               const ToolComponent = tool.component!
-              return <Route key={tool.id} path={tool.route} element={<ToolComponent />} />
+              return (
+                <Route
+                  key={tool.id}
+                  path={tool.route}
+                  element={
+                    <ToolRouteBoundary>
+                      <ToolComponent />
+                    </ToolRouteBoundary>
+                  }
+                />
+              )
             })}
-            <Route path="*" element={<NotFoundPage />} />
+            <Route
+              path="*"
+              element={
+                <ToolRouteBoundary>
+                  <NotFoundPage />
+                </ToolRouteBoundary>
+              }
+            />
           </Routes>
-        </Suspense>
-      </Layout>
-    </BrowserRouter>
+        </Layout>
+      </BrowserRouter>
+    </ErrorBoundary>
   )
 }
 

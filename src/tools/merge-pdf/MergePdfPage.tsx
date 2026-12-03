@@ -15,6 +15,7 @@ import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { sanitizePdfFileName } from '../../core/download'
 import { formatBytes } from '../../core/format'
@@ -174,7 +175,7 @@ export default function MergePdfPage() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     id="merge-download-btn"
@@ -184,6 +185,11 @@ export default function MergePdfPage() {
                     <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     <span>Unduh PDF</span>
                   </button>
+                  <ShareFileButton
+                    id="merge-share-btn"
+                    blob={result.blob}
+                    fileName={sanitizedPreview}
+                  />
                   <button
                     type="button"
                     onClick={clearAll}

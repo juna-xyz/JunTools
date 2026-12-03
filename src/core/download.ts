@@ -90,8 +90,11 @@ export function swapFileExtension(originalName: string, newExtension: string): s
   return sanitizeFileNameWithExt(stripped || 'juntools-output', cleanExt)
 }
 
+/** Minimum safe delay before revoking Blob download URLs so iOS Safari never aborts downloads mid-transfer. */
+export const DOWNLOAD_REVOKE_DELAY_MS = 30_000
+
 /**
- * Triggers a browser file download from a Blob with an explicit filename and deferred URL cleanup.
+ * Triggers a browser file download from a Blob with an explicit filename and iOS-safe deferred URL cleanup (30s).
  */
 export function downloadGenericBlob(blob: Blob, safeFileName: string): void {
   const url = URL.createObjectURL(blob)
@@ -108,7 +111,7 @@ export function downloadGenericBlob(blob: Blob, safeFileName: string): void {
 
   window.setTimeout(() => {
     URL.revokeObjectURL(url)
-  }, 10_000)
+  }, DOWNLOAD_REVOKE_DELAY_MS)
 }
 
 /**
@@ -116,4 +119,68 @@ export function downloadGenericBlob(blob: Blob, safeFileName: string): void {
  */
 export function downloadBlob(blob: Blob, fileName: string): void {
   downloadGenericBlob(blob, sanitizePdfFileName(fileName))
+}
+
+/**
+ * Checks whether the current browser supports sharing a specific file Blob via Web Share API Level 2
+ * (`navigator.canShare({ files: [file] })`), e.g. iOS Safari & Android Chrome native Save/Share sheet.
+ */
+export function canShareBlobFile(blob: Blob, safeFileName: string): boolean {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.share !== 'function' ||
+    typeof navigator.canShare !== 'function' ||
+    typeof File !== 'function'
+  ) {
+    return false
+  }
+
+  try {
+    const file = new File([blob], safeFileName, {
+      type: blob.type || 'application/octet-stream',
+    })
+    return navigator.canShare({ files: [file] })
+  } catch {
+    return false
+  }
+}
+
+export type ShareFileOutcome = 'shared' | 'cancelled' | 'unsupported'
+
+/**
+ * Invokes the native OS Share/Save sheet (`navigator.share({ files })`) for a generated Blob.
+ * Gracefully handles user cancellation (`AbortError`) without surfacing errors.
+ */
+export async function shareBlobFile(
+  blob: Blob,
+  safeFileName: string,
+  title?: string,
+): Promise<ShareFileOutcome> {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.share !== 'function' ||
+    typeof navigator.canShare !== 'function' ||
+    typeof File !== 'function'
+  ) {
+    return 'unsupported'
+  }
+
+  try {
+    const file = new File([blob], safeFileName, {
+      type: blob.type || 'application/octet-stream',
+    })
+    if (!navigator.canShare({ files: [file] })) {
+      return 'unsupported'
+    }
+    await navigator.share({
+      files: [file],
+      title: title || safeFileName,
+    })
+    return 'shared'
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return 'cancelled'
+    }
+    return 'unsupported'
+  }
 }

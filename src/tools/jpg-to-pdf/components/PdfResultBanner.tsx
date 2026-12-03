@@ -1,4 +1,5 @@
 import { Check, Download, RotateCcw } from 'lucide-react'
+import { ShareFileButton } from '../../../components/ui/ShareFileButton'
 import { sanitizePdfFileName } from '../../../core/download'
 import { compareByteSizes, formatBytes } from '../../../core/format'
 import type { PdfOutputResult } from '../types'
@@ -66,7 +67,7 @@ export function PdfResultBanner({
             className="min-h-[44px] flex-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none sm:min-h-[36px]"
           />
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               id="download-pdf-btn"
@@ -77,6 +78,8 @@ export function PdfResultBanner({
               <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               <span>Unduh PDF</span>
             </button>
+
+            <ShareFileButton id="share-pdf-btn" blob={result.blob} fileName={safeFileName} />
 
             <button
               type="button"

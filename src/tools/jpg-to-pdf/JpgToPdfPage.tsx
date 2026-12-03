@@ -11,7 +11,9 @@ import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
+import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
+import { useWakeLock } from '../../core/useWakeLock'
 import { ImageGrid } from './components/ImageGrid'
 import { PdfResultBanner } from './components/PdfResultBanner'
 import { PdfSettingsPanel } from './components/PdfSettingsPanel'
@@ -49,6 +51,7 @@ export default function JpgToPdfPage() {
     downloadResult,
   } = useJpgToPdf()
 
+  const wakeLockActive = useWakeLock(isConverting)
   useClipboardPaste(addFiles, !isConverting)
 
   useEffect(() => {
@@ -201,6 +204,7 @@ export default function JpgToPdfPage() {
                   progress.stage === 'loading-engine' || progress.stage === 'saving-pdf'
                 }
               />
+              <WakeLockNotice active={wakeLockActive} />
             </div>
           )}
 

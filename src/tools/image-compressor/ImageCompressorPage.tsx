@@ -13,8 +13,11 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
+import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
+import { useWakeLock } from '../../core/useWakeLock'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
 import { useImageCompressor } from './hooks/useImageCompressor'
 import type { CompressorFormatStrategy, CompressorPreset } from './types'
@@ -75,6 +78,7 @@ export default function ImageCompressorPage() {
   } = useImageCompressor()
 
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
+  const wakeLockActive = useWakeLock(isCompressing || isZipping)
 
   useClipboardPaste(addFiles, !isCompressing)
 
@@ -187,10 +191,11 @@ export default function ImageCompressorPage() {
                 label={`Mengompresi ${progress.current} dari ${progress.total}...`}
                 sublabel={progress.fileName || 'Memproses di Web Worker'}
               />
+              <WakeLockNotice active={wakeLockActive} />
             </div>
           )}
 
-          {completedItems.length > 0 && (
+          {completedItems.length > 0 && !isCompressing && (
             <div
               data-testid="compressor-summary-banner"
               className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4 sm:flex-row sm:items-center"
@@ -350,17 +355,25 @@ export default function ImageCompressorPage() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center justify-end gap-1.5">
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                         {item.output && (
-                          <button
-                            type="button"
-                            data-testid="compressor-download-single"
-                            onClick={() => downloadSingle(item)}
-                            className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.24] sm:min-h-[32px] sm:px-2.5"
-                          >
-                            <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                            <span>Unduh</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              data-testid="compressor-download-single"
+                              onClick={() => downloadSingle(item)}
+                              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.24] sm:min-h-[32px] sm:px-2.5"
+                            >
+                              <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                              <span>Unduh</span>
+                            </button>
+                            <ShareFileButton
+                              compact
+                              blob={item.output.blob}
+                              fileName={item.output.fileName}
+                              label="Bagikan"
+                            />
+                          </>
                         )}
 
                         <button
