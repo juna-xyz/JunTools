@@ -57,7 +57,7 @@ export const TOOL_SUITES: readonly ToolSuiteMeta[] = [
     tagline: 'Jaringan, DNS & Privasi',
     description:
       'Speedtest & benchmark DoH nyata, generator skrip optimasi OS anti-injeksi, kalkulator CIDR, serta inspektor privasi.',
-    privacyNote: 'Zero Telemetry — koneksi langsung ke endpoint uji publik saat diizinkan',
+    privacyNote: 'Zero Telemetry — endpoint uji publik opt-in',
   },
 ] as const
 
@@ -259,7 +259,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     status: 'active',
     phase: 'Fase 5',
     icon: 'film',
-    tagline: 'Upscale video MP4/MOV/WebM/MKV hingga 4K dengan 3 level FFmpeg WASM (hqdn3d, Lanczos, CAS).',
+    tagline: 'Upscale video MP4/MOV/WebM/MKV ke 4K via 3 level FFmpeg (hqdn3d, Lanczos, CAS).',
     description:
       'Multi-threaded FFmpeg WebAssembly lokal dengan 3 level peningkatan detail progresif, batas aman RAM perangkat, tombol batal, dan komparasi Before/After.',
     highlights: ['3 Level FFmpeg', 'Lanczos + Detail', 'Multi-Thread WASM'],

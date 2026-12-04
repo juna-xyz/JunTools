@@ -12,7 +12,11 @@ export const DOH_TIMED_SAMPLES = 3
 const DOH_QUERY_NAME = 'example.com'
 const DOH_TIMEOUT_MS = 6_000
 
-export type DohStatus = 'ok' | 'opaque' | 'error'
+export type DohStatus = 'ok' | 'opaque' | 'unsupported' | 'error'
+
+function isCrossOriginIsolatedEnv(): boolean {
+  return typeof self !== 'undefined' && self.crossOriginIsolated === true
+}
 
 export interface DohResult {
   resolverId: ResolverId
@@ -120,6 +124,7 @@ async function timedQuery(
       // headers AND we are not failing under strict abort/timeout.
       if (
         !resolver.corsReadable &&
+        !isCrossOriginIsolatedEnv() &&
         corsErr instanceof TypeError &&
         !linked.aborted
       ) {
@@ -136,7 +141,7 @@ async function timedQuery(
           const ms = performance.now() - opaqueStart
           return { ms, rcode: null, answerCount: null, opaque: true }
         } catch (opaqueErr) {
-          if (typeof self !== 'undefined' && self.crossOriginIsolated === true) {
+          if (isCrossOriginIsolatedEnv()) {
             throw new Error(
               'Resolver tidak menyertakan header CORS/CORP untuk mode crossOriginIsolated (tetap tersedia di Network Optimizer).',
             )
@@ -175,6 +180,13 @@ export async function benchmarkResolver(
     minMs: null,
     rcode: null,
     answerCount: null,
+  }
+  if (isCrossOriginIsolatedEnv() && !resolver.corsReadable) {
+    return {
+      ...base,
+      status: 'unsupported',
+      error: 'Endpoint tanpa header CORS/CORP konsisten di mode COEP — IP/DoT tetap tersedia di Network Optimizer.',
+    }
   }
   try {
     // Warm-up: establishes TLS + HTTP/2 connection so it is not counted against the resolver

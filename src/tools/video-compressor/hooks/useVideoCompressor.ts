@@ -41,6 +41,7 @@ export function useVideoCompressor() {
   const [progressPercent, setProgressPercent] = useState(0)
   const [statusLabel, setStatusLabel] = useState('')
   const [result, setResult] = useState<VideoCompressionResult | null>(null)
+  const [settingsDirty, setSettingsDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
 
@@ -146,6 +147,7 @@ export function useVideoCompressor() {
       resultPreviewUrlRef.current = null
     }
     setResult(null)
+    setSettingsDirty(false)
 
     if (videoPreviewUrlRef.current) {
       urlRegistryRef.current.revoke(videoPreviewUrlRef.current)
@@ -181,9 +183,13 @@ export function useVideoCompressor() {
     })
   }, [])
 
-  const updateSettings = useCallback((partial: Partial<VideoCompressorSettings>) => {
-    setSettings((prev) => ({ ...prev, ...partial }))
-  }, [])
+  const updateSettings = useCallback(
+    (partial: Partial<VideoCompressorSettings>) => {
+      if (result) setSettingsDirty(true)
+      setSettings((prev) => ({ ...prev, ...partial }))
+    },
+    [result],
+  )
 
   const cancelCompression = useCallback(() => {
     if (!isCompressingRef.current) return
@@ -208,6 +214,7 @@ export function useVideoCompressor() {
     urlRegistryRef.current.revokeAll()
     setVideo(null)
     setResult(null)
+    setSettingsDirty(false)
     setError(null)
     setOutputFileName('')
     setIsCompressing(false)
@@ -221,6 +228,7 @@ export function useVideoCompressor() {
     cancelledRef.current = false
     isCompressingRef.current = true
     setError(null)
+    setSettingsDirty(false)
 
     if (resultPreviewUrlRef.current) {
       urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
@@ -374,6 +382,7 @@ export function useVideoCompressor() {
     progressPercent,
     statusLabel,
     result,
+    hasStaleResult: Boolean(result && settingsDirty),
     error,
     isMobileViewport,
     showSoftWarning,

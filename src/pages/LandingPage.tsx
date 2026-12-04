@@ -274,10 +274,10 @@ export function LandingPage() {
                 type="search"
                 id="catalog-search-input"
                 aria-label="Cari utilitas JunTools"
-                placeholder="Cari tool (mis. PDF, upscale, speedtest)…"
+                placeholder="Cari tool (PDF, upscale, DNS)…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#111216] pr-11 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#38BDF8] focus:outline-none sm:min-h-[32px] sm:w-64 sm:pr-8"
+                className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#111216] pr-11 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#38BDF8] focus:outline-none sm:min-h-[32px] sm:w-72 sm:pr-8"
               />
               {searchQuery && (
                 <button
@@ -328,7 +328,7 @@ export function LandingPage() {
                 data-testid={`suite-section-${suite.id}`}
                 className="space-y-3.5"
               >
-                <div className="flex flex-col justify-between gap-1.5 border-l-2 border-white/[0.12] pl-3 sm:flex-row sm:items-end">
+                <div className="flex flex-col justify-between gap-1.5 border-l-2 border-white/[0.12] pl-3 sm:flex-row sm:items-end sm:gap-6">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[11px] text-zinc-500">{indexNum}</span>
@@ -339,7 +339,7 @@ export function LandingPage() {
                     </div>
                     <p className="mt-0.5 text-xs text-zinc-400">{suite.description}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-zinc-500">
+                  <span className="shrink-0 font-mono text-[11px] text-zinc-500 sm:text-right">
                     {tools.length} tools · {suite.privacyNote}
                   </span>
                 </div>

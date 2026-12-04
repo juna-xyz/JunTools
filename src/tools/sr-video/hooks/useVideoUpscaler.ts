@@ -55,6 +55,7 @@ export function useVideoUpscaler() {
   const [progressPercent, setProgressPercent] = useState(0)
   const [statusLabel, setStatusLabel] = useState('')
   const [result, setResult] = useState<VideoSrResult | null>(null)
+  const [settingsDirty, setSettingsDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
 
@@ -170,6 +171,7 @@ export function useVideoUpscaler() {
         resultPreviewUrlRef.current = null
       }
       setResult(null)
+      setSettingsDirty(false)
 
       if (videoPreviewUrlRef.current) {
         urlRegistryRef.current.revoke(videoPreviewUrlRef.current)
@@ -209,6 +211,7 @@ export function useVideoUpscaler() {
 
   const updateSettings = useCallback(
     (partial: Partial<VideoSrSettings>) => {
+      if (result) setSettingsDirty(true)
       setSettings((prev) => {
         const next = { ...prev, ...partial }
         if (video && partial.level !== undefined) {
@@ -219,7 +222,7 @@ export function useVideoUpscaler() {
         return next
       })
     },
-    [video],
+    [result, video],
   )
 
   const targetEstimate = useMemo(
@@ -256,6 +259,7 @@ export function useVideoUpscaler() {
     urlRegistryRef.current.revokeAll()
     setVideo(null)
     setResult(null)
+    setSettingsDirty(false)
     setError(null)
     setOutputFileName('')
     setIsProcessing(false)
@@ -269,6 +273,7 @@ export function useVideoUpscaler() {
     cancelledRef.current = false
     isProcessingRef.current = true
     setError(null)
+    setSettingsDirty(false)
 
     if (resultPreviewUrlRef.current) {
       urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
@@ -442,6 +447,7 @@ export function useVideoUpscaler() {
     progressPercent,
     statusLabel,
     result,
+    hasStaleResult: Boolean(result && settingsDirty),
     error,
     isMobileViewport,
     showSoftWarning,

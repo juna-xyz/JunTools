@@ -41,6 +41,7 @@ export default function PdfToImagePage() {
     parsedRange,
     targetPageNumbers,
     renderedPages,
+    hasStaleResult,
     totalRenderedBytes,
     isLoadingPdf,
     isRendering,
@@ -64,6 +65,7 @@ export default function PdfToImagePage() {
   }, [])
 
   const canRender = Boolean(pdfInfo && !isRendering && targetPageNumbers.length > 0)
+  const canDownloadMobile = renderedPages.length > 0 && !isRendering && !hasStaleResult
   const formatLabel = settings.format === 'image/png' ? 'PNG' : 'JPG'
   const mobileSummaryText = `${formatLabel} · ${settings.scale}x · ${
     settings.selectionMode === 'all' ? 'Semua' : settings.rangeExpression || 'Rentang'
@@ -479,15 +481,13 @@ export default function PdfToImagePage() {
           <StickyMobileBar
             summary={`${targetPageNumbers.length} halaman · ${formatLabel} ${settings.scale}x`}
             subsummary={
-              renderedPages.length > 0 && !isRendering
+              canDownloadMobile
                 ? `Selesai (${formatBytes(totalRenderedBytes)})`
                 : pdfInfo.name
             }
-            actionLabel={
-              renderedPages.length > 0 && !isRendering ? 'Unduh ZIP' : `Render ${formatLabel}`
-            }
-            onAction={renderedPages.length > 0 && !isRendering ? downloadAllZip : renderPages}
-            disabled={renderedPages.length > 0 && !isRendering ? isZipping : !canRender}
+            actionLabel={canDownloadMobile ? 'Unduh ZIP' : `Render ${formatLabel}`}
+            onAction={canDownloadMobile ? downloadAllZip : renderPages}
+            disabled={canDownloadMobile ? isZipping : !canRender}
             isLoading={isRendering || isZipping}
             loadingLabel={isZipping ? 'ZIP…' : 'Render…'}
             onCancel={isRendering ? cancelRender : undefined}
