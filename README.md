@@ -13,7 +13,7 @@
 [![FFmpeg.wasm](https://img.shields.io/badge/Video-FFmpeg.wasm_MT-007808?style=flat-square)](https://ffmpegwasm.netlify.app/)
 [![PWA](https://img.shields.io/badge/PWA-Offline_Ready-34D399?style=flat-square)](#-dukungan-lintas-platform--reliabilitas-harian)
 
-**🌐 Live App (Vercel):** [https://juntools.vercel.app](https://juntools.vercel.app)
+**🌐 Live App (Vercel):** [https://juntools.vercel.app](https://juntools.vercel.app) *(rencana custom domain: `tools.junspace.dev`)*
 
 **JunTools** dibangun dengan pendekatan *functional minimalism* (desktop & mobile-first ergonomics) dan kejujuran teknis penuh (*zero fake/mocked hardware, AI, or network claims*). Seluruh utilitas dokumen, arsip, gambar, video, dan Super Resolution (**JunFiles**, **JunPicts / JunVids**, & **JunSR**) berjalan **100% lokal di browser** tanpa pernah mengunggah file ke server mana pun, sementara suite diagnostik jaringan (**JunNet**) hanya menghubungi endpoint pengujian publik secara langsung saat Anda menyetujuinya — tanpa telemetri dan tanpa backend JunTools.
 
@@ -50,7 +50,7 @@
 
 | Utilitas | Rute | Kemampuan Utama |
 | :--- | :--- | :--- |
-| **Real Speedtest & DoH** | `/net-speedtest` | Uji nyata **Ping (median RTT, 20 sampel)**, **Jitter**, serta **Download** dan **Upload** dengan jendela sampling lebih panjang (`14 detik/fase`, irisan `250 ms` untuk streaming download, membuang sampel TCP slow-start awal saat `≥ 4` sampel) guna menampilkan **Average (hero utama)** bersama **Max** & **Min** di bawahnya, grafik SVG real-time + garis rata-rata, dan **DoH Latency Benchmark** (RFC 8484) untuk Cloudflare `1.1.1.1`/`1.1.1.2`, Quad9, Google, dan AdGuard. |
+| **Real Speedtest & DoH** | `/net-speedtest` | Uji nyata **Ping (median RTT, 20 sampel)**, **Jitter**, serta **Download** dan **Upload** dengan jendela sampling lebih panjang (`14 detik/fase`, irisan `250 ms` untuk streaming download, membuang sampel TCP slow-start awal saat `≥ 4` sampel) guna menampilkan **Average (hero utama)** bersama **Max** & **Min** di bawahnya, grafik SVG real-time + garis rata-rata, dan **DoH Latency Benchmark** (RFC 8484 CORS) untuk Cloudflare `1.1.1.1`/`1.1.1.2` & Google `8.8.8.8` (Quad9 HTTP/3 & AdGuard dilewati bersih di mode `COEP` dan tetap tersedia di Network Optimizer). |
 | **Network Optimizer** | `/net-optimizer` | Catatan jujur batas *browser sandbox*, tombol 1-klik **Preset Optimal** (menggabungkan profil OS/perangkat lokal, profil lingkungan, regulasi kanal Wi-Fi region, serta hasil benchmark DoH/speedtest nyata), **Power User Manual Tuner**, dan **Generator Skrip OS Nyata** (`.ps1` Windows, `.sh` macOS/Linux, Private DNS Android, `.mobileconfig` iOS) dengan **validasi ketat anti-command-injection**. |
 | **CIDR & Privacy Inspector** | `/net-inspector` | Kalkulator subnet/CIDR IPv4 real-time (network, broadcast, rentang host, usable/total alamat, subnet/wildcard mask, `/31`, `/32`, bit biner 32-bit) + **Client Connection & Privacy Inspector** (HTTPS/Secure Context, Network Information API, Client Hints, opt-in kandidat lokal **WebRTC mDNS** 0 STUN, dan opt-in trace TLS/HTTP). |
 
@@ -64,8 +64,8 @@ Pada **JunTools v2.0**, hosting produksi bermigrasi dari **GitHub Pages** ke **V
    - GitHub Pages tidak menyediakan kontrol atas HTTP response headers `Cross-Origin-Opener-Policy: same-origin` dan `Cross-Origin-Embedder-Policy: require-corp`. Tanpa kedua header tersebut, browser modern menonaktifkan `SharedArrayBuffer` dan `self.crossOriginIsolated` tetap `false`, memaksa FFmpeg WebAssembly berjalan di mode *single-thread*.
    - Di Vercel (`vercel.json`), kedua header dipasang di seluruh rute sehingga `self.crossOriginIsolated === true` aktif secara native — membuka jalur **multi-threaded `@ffmpeg/core-mt`** untuk **Video Compressor** dan **Video Upscaler (JunSR)** sambil tetap menjaga **runtime fallback otomatis ke `@ffmpeg/core` single-threaded** bila browser pengguna membatasi `SharedArrayBuffer`.
 2. **HTTP-Level Security Headers & Sinkronisasi COEP**:
-   - `Content-Security-Policy` kini dikirim di level HTTP header melalui `vercel.json` (mendukung direktif `frame-ancestors 'none'` dan `X-Frame-Options: DENY` yang tidak bisa dieksekusi di `<meta>` HTML), ditambah `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, dan `Permissions-Policy`.
-   - Seluruh aset eksternal (`fonts.googleapis.com` dengan `crossorigin="anonymous"`) dan request `JunNet` (`mode: 'cors'`) diselaraskan agar kompatibel penuh dengan kebijakan `COEP: require-corp`.
+   - `Content-Security-Policy` kini dikirim di level HTTP header melalui `vercel.json` (mendukung direktif `frame-ancestors 'none'` dan `X-Frame-Options: DENY` yang tidak bisa dieksekusi di `<meta>` HTML), ditambah `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, dan `Permissions-Policy` bebas direktif usang (*zero console warnings*).
+   - Seluruh aset eksternal (`fonts.googleapis.com` dengan `crossorigin="anonymous"`) dan request `JunNet` (`mode: 'cors'`, melewati probe non-CORS saat `crossOriginIsolated`) diselaraskan agar kompatibel penuh dengan kebijakan `COEP: require-corp`.
 3. **Native SPA Rewrites Tanpa Trik `404.html`**:
    - Vercel melayani fallback SPA (`/((?!assets/|icons/|sw.js|...).*) → /index.html`) langsung di edge dengan status `200 OK`, menggantikan file `public/404.html` dan trik `sessionStorage` redirect yang sebelumnya diperlukan di GitHub Pages.
 4. **Root `/` PWA & Custom Domain `tools.junspace.dev`**:
@@ -87,7 +87,8 @@ Seluruh 13 utilitas terdaftar deklaratif di `src/core/registry.ts` menggunakan `
 
 ```text
 JunTools/
-├── .github/workflows/deploy.yml       # CI verification (tsc, oxlint, vite build)
+├── AGENTS.md                          # Aturan workflow dev → main → Vercel & standar proyek
+├── .github/workflows/ci.yml           # CI verification (tsc, oxlint, vite build)
 ├── vercel.json                        # Konfigurasi Vercel: COOP/COEP, HTTP CSP, Cache-Control, SPA rewrites
 ├── public/
 │   ├── favicon.svg
@@ -152,6 +153,7 @@ JunTools/
 - **Upgrade `JunNet` Speedtest (`/net-speedtest`)**: Memperpanjang sampling uji (20 sampel ping, 14 detik/fase download & upload, irisan 250 ms) dan merombak kartu metrik agar menampilkan **Average** sebagai angka hero utama bersama **Max** & **Min** di bawahnya.
 - **Upgrade UI/UX Global**: Pembaruan tipografi & *surface polish* (`.surface-panel` specular edge, `ToolHeader` terpadu di 13 tool, ikon & *highlights* kartu landing, pencarian instan katalog, & slider kustom) dengan tetap mempertahankan tema gelap *functional minimalism*.
 - **Migrasi Vercel & Multi-Threaded FFmpeg**: Menambahkan `vercel.json` (`COOP: same-origin`, `COEP: require-corp`, HTTP-level CSP, SPA rewrites), mengaktifkan `@ffmpeg/core-mt` dengan runtime fallback ke `@ffmpeg/core`, menyelaraskan Vite `base: '/'` & Workbox PWA, serta menghapus `public/404.html` warisan GitHub Pages.
+- **Hardening QA & Ergonomi Mobile**: Membersihkan `Permissions-Policy` (`0 console warnings`), penanganan DoH bebas blokir COEP & toleransi latensi Speedtest, perbaikan tap target `≥ 44×44px` & re-run `StickyMobileBar`, dokumentasi workflow `AGENTS.md`, serta perapihan `.github/workflows/ci.yml`.
 
 ### `v1.5` — Restrukturisasi 3 Sub-Suite & Peluncuran Suite `JunNet`
 - **Arsitektur 3 Sub-Suite**: Mengelompokkan katalog ke **JunFiles**, **JunPicts / JunVids**, dan **JunNet** dengan *suite switcher tabs* dan *breadcrumb* sub-suite di navbar.
@@ -194,6 +196,12 @@ npm run lint          # Oxlint
 npm run build         # Production build (base '/')
 npm run preview       # Pratinjau build produksi dengan header COOP/COEP
 ```
+
+### Workflow Rilis (`dev` → `main` → Vercel)
+
+1. Kembangkan & uji perubahan di branch `dev` (`npx tsc --noEmit`, `npm run lint`, `npm run build`).
+2. Merge & push `dev` ke `main` untuk sinkronisasi repositori serta pengecekan GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+3. Deploy & verifikasi live URL Vercel ([https://juntools.vercel.app](https://juntools.vercel.app)) dengan `self.crossOriginIsolated === true` (lihat [`AGENTS.md`](AGENTS.md)).
 
 ---
 
