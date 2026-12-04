@@ -12,6 +12,9 @@ export const DOH_TIMED_SAMPLES = 3
 const DOH_QUERY_NAME = 'example.com'
 const DOH_TIMEOUT_MS = 6_000
 
+export const COEP_RESTRICTED_MESSAGE =
+  'Resolver tidak menyertakan header CORS/CORP untuk mode crossOriginIsolated, namun tetap tersedia di Network Optimizer.'
+
 export type DohStatus = 'ok' | 'opaque' | 'unsupported' | 'error'
 
 function isCrossOriginIsolatedEnv(): boolean {
@@ -29,6 +32,14 @@ export interface DohResult {
   rcode: number | null
   answerCount: number | null
   error?: string
+}
+
+export function isCoepRestrictedDohResult(result: DohResult): boolean {
+  if (result.status === 'unsupported') return true
+  if (result.status === 'error' && typeof result.error === 'string') {
+    return /CORS\/CORP/i.test(result.error) && /crossOriginIsolated|COEP/i.test(result.error)
+  }
+  return false
 }
 
 /** Encodes a minimal DNS query message for `name` / type A (RFC 1035 §4). */
@@ -142,9 +153,7 @@ async function timedQuery(
           return { ms, rcode: null, answerCount: null, opaque: true }
         } catch (opaqueErr) {
           if (isCrossOriginIsolatedEnv()) {
-            throw new Error(
-              'Resolver tidak menyertakan header CORS/CORP untuk mode crossOriginIsolated (tetap tersedia di Network Optimizer).',
-            )
+            throw new Error(COEP_RESTRICTED_MESSAGE)
           }
           throw opaqueErr
         }
@@ -185,7 +194,7 @@ export async function benchmarkResolver(
     return {
       ...base,
       status: 'unsupported',
-      error: 'Endpoint tanpa header CORS/CORP konsisten di mode COEP — IP/DoT tetap tersedia di Network Optimizer.',
+      error: COEP_RESTRICTED_MESSAGE,
     }
   }
   try {

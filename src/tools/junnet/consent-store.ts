@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import type { DohResult } from '../../core/net/doh'
+import {
+  COEP_RESTRICTED_MESSAGE,
+  isCoepRestrictedDohResult,
+  type DohResult,
+} from '../../core/net/doh'
 import {
   inferRegionFromCoordinates,
   inferRegionFromTimeZone,
@@ -77,6 +81,21 @@ function normalizeStoredSpeedtest(raw: SpeedtestResult | null | undefined): Spee
   }
 }
 
+function normalizeStoredDohResults(raw: unknown): DohResult[] | null {
+  if (!Array.isArray(raw)) return null
+  return raw.map((entry) => {
+    const item = entry as DohResult
+    if (isCoepRestrictedDohResult(item)) {
+      return {
+        ...item,
+        status: 'unsupported',
+        error: COEP_RESTRICTED_MESSAGE,
+      }
+    }
+    return item
+  })
+}
+
 function loadMetricsSnapshot(): JunNetMetricsSnapshot {
   if (typeof window === 'undefined') {
     return { speedtest: null, dohResults: null, updatedAt: null }
@@ -87,7 +106,7 @@ function loadMetricsSnapshot(): JunNetMetricsSnapshot {
     const parsed = JSON.parse(raw) as Partial<JunNetMetricsSnapshot>
     return {
       speedtest: normalizeStoredSpeedtest(parsed.speedtest),
-      dohResults: Array.isArray(parsed.dohResults) ? parsed.dohResults : null,
+      dohResults: normalizeStoredDohResults(parsed.dohResults),
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : null,
     }
   } catch {

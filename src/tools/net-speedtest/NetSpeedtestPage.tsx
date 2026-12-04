@@ -5,19 +5,28 @@ import {
   ArrowRight,
   ArrowUp,
   CheckCircle2,
+  Info,
   Play,
   RefreshCw,
   Square,
   Zap,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import {
+  type FocusEvent as ReactFocusEvent,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Link } from 'react-router'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
 import {
   benchmarkAllResolvers,
+  COEP_RESTRICTED_MESSAGE,
   DOH_TIMED_SAMPLES,
+  isCoepRestrictedDohResult,
   pickFastestResolver,
   type DohResult,
 } from '../../core/net/doh'
@@ -347,6 +356,150 @@ function SpeedTelemetryCard({
           </p>
         </div>
       </div>
+    </div>
+  )
+}
+
+function CoepStatusBadge({
+  resolverId,
+  resolverName,
+  explanation,
+}: {
+  resolverId: string
+  resolverName: string
+  explanation: string
+}) {
+  const [pinned, setPinned] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const pointerDownInsideRef = useRef(false)
+  const popoverId = `doh-coep-popover-${resolverId}`
+  const isOpen = pinned || hovered || focused
+
+  useEffect(() => {
+    if (!isOpen) return
+
+    const handleDocumentPointerDown = (event: PointerEvent) => {
+      if (!containerRef.current?.contains(event.target as Node | null)) {
+        setPinned(false)
+        setHovered(false)
+        setFocused(false)
+      }
+    }
+
+    const handleDocumentKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPinned(false)
+        setHovered(false)
+        setFocused(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', handleDocumentPointerDown)
+    document.addEventListener('keydown', handleDocumentKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handleDocumentPointerDown)
+      document.removeEventListener('keydown', handleDocumentKeyDown)
+    }
+  }, [isOpen])
+
+  const handlePointerEnter = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse') {
+      setHovered(true)
+    }
+  }
+
+  const handlePointerLeave = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse') {
+      setHovered(false)
+    }
+  }
+
+  const handleButtonPointerDown = () => {
+    pointerDownInsideRef.current = true
+  }
+
+  const handleButtonPointerCancel = () => {
+    pointerDownInsideRef.current = false
+  }
+
+  const handleButtonFocus = () => {
+    if (!pointerDownInsideRef.current) {
+      setFocused(true)
+    }
+  }
+
+  const handleWrapperBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
+    pointerDownInsideRef.current = false
+    if (!containerRef.current?.contains(event.relatedTarget as Node | null)) {
+      setFocused(false)
+      setPinned(false)
+    }
+  }
+
+  const handleToggleClick = () => {
+    pointerDownInsideRef.current = false
+    if (pinned) {
+      setPinned(false)
+      setHovered(false)
+      setFocused(false)
+    } else {
+      setPinned(true)
+    }
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative inline-flex items-center gap-1"
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+      onBlur={handleWrapperBlur}
+    >
+      <span
+        data-testid={`doh-coep-badge-${resolverId}`}
+        className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap text-amber-300"
+      >
+        CORS Terbatas
+      </span>
+      <button
+        type="button"
+        id={`doh-coep-info-${resolverId}`}
+        data-testid={`doh-coep-info-${resolverId}`}
+        aria-label={`Penjelasan status ${resolverName}: CORS Terbatas`}
+        aria-expanded={isOpen}
+        aria-describedby={isOpen ? popoverId : undefined}
+        onPointerDown={handleButtonPointerDown}
+        onPointerCancel={handleButtonPointerCancel}
+        onFocus={handleButtonFocus}
+        onClick={handleToggleClick}
+        className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]/60 sm:h-7 sm:w-7 ${
+          isOpen
+            ? 'bg-amber-500/15 text-amber-200'
+            : 'text-[#A1A1AA] hover:bg-white/[0.06] hover:text-amber-200'
+        }`}
+      >
+        <Info className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={1.75} aria-hidden="true" />
+      </button>
+
+      {isOpen && (
+        <div
+          id={popoverId}
+          role="tooltip"
+          data-testid={`doh-coep-popover-${resolverId}`}
+          className="absolute bottom-full left-0 z-30 w-72 max-w-[calc(100vw-5rem)] pb-2 sm:left-auto sm:right-0"
+        >
+          <div className="rounded-lg border border-white/[0.12] bg-[#17191F] p-3 text-left shadow-xl shadow-black/60">
+            <p className="font-mono text-[10px] font-semibold tracking-wide text-amber-300 uppercase">
+              CORS Terbatas (COEP)
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-[#E4E4E7]">
+              {explanation}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -701,7 +854,7 @@ export default function NetSpeedtestPage() {
               <p className="text-xs text-[#A1A1AA]">Benchmark DoH dihentikan sebelum semua resolver selesai.</p>
             )}
 
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-[#0A0A0C]">
+            <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0A0A0C]">
               {PUBLIC_RESOLVERS.map((resolver) => {
                 const entry = dohResults.find((r) => r.resolverId === resolver.id)
                 const isFastest = fastestDoh?.resolverId === resolver.id
@@ -733,15 +886,12 @@ export default function NetSpeedtestPage() {
 
                     <div className="flex items-center justify-between gap-4 sm:justify-end">
                       {entry ? (
-                        entry.status === 'unsupported' ? (
-                          <div className="space-y-0.5 sm:text-right">
-                            <span className="inline-flex items-center rounded border border-white/[0.10] bg-[#17191F] px-2 py-0.5 font-mono text-[10px] font-medium text-[#A1A1AA]">
-                              Mode COEP · Tersedia di Optimizer
-                            </span>
-                            <p className="font-mono text-[10px] text-[#71717A]">
-                              CORS tidak konsisten saat crossOriginIsolated
-                            </p>
-                          </div>
+                        isCoepRestrictedDohResult(entry) ? (
+                          <CoepStatusBadge
+                            resolverId={resolver.id}
+                            resolverName={resolver.name}
+                            explanation={COEP_RESTRICTED_MESSAGE}
+                          />
                         ) : entry.status === 'error' ? (
                           <span className="text-xs text-red-300">{entry.error}</span>
                         ) : (
