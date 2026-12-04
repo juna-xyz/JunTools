@@ -54,6 +54,7 @@ export default function VideoUpscalerPage() {
     progressPercent,
     statusLabel,
     result,
+    hasStaleResult,
     error,
     isMobileViewport,
     showSoftWarning,
@@ -82,6 +83,7 @@ export default function VideoUpscalerPage() {
   const activeLevelSpec = VIDEO_SR_LEVELS[settings.level]
   const sanitizedPreview = sanitizeFileNameWithExt(outputFileName || 'video-sr', 'mp4')
   const isMultiThread = runtimeInfo.mode === 'multi-thread'
+  const canDownloadMobile = Boolean(result && !isProcessing && !hasStaleResult)
 
   const handleStartUpscale = () => {
     setIsSyncedPlaying(false)
@@ -757,12 +759,12 @@ export default function VideoUpscalerPage() {
                 : formatBytes(video.size)
             }
             subsummary={
-              result
+              canDownloadMobile && result
                 ? `Selesai · ${formatBytes(result.outputSize)}`
                 : activeLevelSpec.name
             }
-            actionLabel={result && !isProcessing ? 'Unduh MP4' : `Upscale ${activeLevelSpec.badge}`}
-            onAction={result && !isProcessing ? downloadResult : handleStartUpscale}
+            actionLabel={canDownloadMobile ? 'Unduh MP4' : `Upscale ${activeLevelSpec.badge}`}
+            onAction={canDownloadMobile ? downloadResult : handleStartUpscale}
             disabled={false}
             isLoading={isProcessing}
             loadingLabel={`${progressPercent}%`}

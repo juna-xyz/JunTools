@@ -44,6 +44,7 @@ export function usePdfToImage() {
   const [pdfInfo, setPdfInfo] = useState<LoadedPdfInfo | null>(null)
   const [settings, setSettings] = useState<PdfToImageSettings>(DEFAULT_PDF_TO_IMAGE_SETTINGS)
   const [renderedPages, setRenderedPages] = useState<RenderedPageItem[]>([])
+  const [settingsDirty, setSettingsDirty] = useState(false)
   const [isLoadingPdf, setIsLoadingPdf] = useState(false)
   const [isRendering, setIsRendering] = useState(false)
   const [isZipping, setIsZipping] = useState(false)
@@ -103,6 +104,7 @@ export function usePdfToImage() {
       setIsLoadingPdf(true)
       setError(null)
       setRenderedPages([])
+      setSettingsDirty(false)
 
       const validation = await validatePdfFile(file)
       if (!isMountedRef.current) return
@@ -179,9 +181,13 @@ export function usePdfToImage() {
     return parsedRange?.valid ? parsedRange.pages : []
   }, [parsedRange, pdfInfo, settings.selectionMode])
 
-  const updateSettings = useCallback((partial: Partial<PdfToImageSettings>) => {
-    setSettings((prev) => ({ ...prev, ...partial }))
-  }, [])
+  const updateSettings = useCallback(
+    (partial: Partial<PdfToImageSettings>) => {
+      if (renderedPages.length > 0) setSettingsDirty(true)
+      setSettings((prev) => ({ ...prev, ...partial }))
+    },
+    [renderedPages.length],
+  )
 
   const cancelRender = useCallback(() => {
     if (!isRendering) return
@@ -204,6 +210,7 @@ export function usePdfToImage() {
     urlRegistryRef.current.revokeAll()
     setPdfInfo(null)
     setRenderedPages([])
+    setSettingsDirty(false)
     setError(null)
     setIsRendering(false)
     setProgress(null)
@@ -222,6 +229,7 @@ export function usePdfToImage() {
     cancelledRef.current = false
     urlRegistryRef.current.revokeAll()
     setRenderedPages([])
+    setSettingsDirty(false)
     setError(null)
     setIsRendering(true)
 
@@ -359,6 +367,7 @@ export function usePdfToImage() {
     parsedRange,
     targetPageNumbers,
     renderedPages,
+    hasStaleResult: renderedPages.length > 0 && settingsDirty,
     totalRenderedBytes,
     isLoadingPdf,
     isRendering,

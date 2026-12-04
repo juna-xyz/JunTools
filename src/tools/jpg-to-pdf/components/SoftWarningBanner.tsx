@@ -56,14 +56,14 @@ export function SoftWarningBanner({
           <button
             type="button"
             onClick={() => onSelectCompression('balanced')}
-            className="rounded-md border border-white/[0.12] bg-[#17191F] px-2.5 py-1 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24]"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.12] bg-[#17191F] px-3 py-1 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] sm:min-h-[30px] sm:px-2.5"
           >
             Seimbang
           </button>
           <button
             type="button"
             onClick={() => onSelectCompression('small')}
-            className="rounded-md bg-[#F4F4F5] px-2.5 py-1 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white"
+            className="inline-flex min-h-[44px] items-center rounded-md bg-[#F4F4F5] px-3 py-1 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[30px] sm:px-2.5"
           >
             Kecil / LMS
           </button>

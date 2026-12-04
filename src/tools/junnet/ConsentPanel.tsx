@@ -48,7 +48,7 @@ export function JunNetSubNav() {
               aria-current={active ? 'page' : undefined}
               className={`inline-flex min-h-[44px] items-center gap-1.5 rounded px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-[32px] ${
                 active
-                  ? 'bg-[#17191F] text-[#F4F4F5]'
+                  ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.10]'
                   : 'text-[#71717A] hover:text-[#A1A1AA]'
               }`}
             >

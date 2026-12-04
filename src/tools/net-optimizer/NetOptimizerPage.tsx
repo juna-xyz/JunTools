@@ -390,7 +390,7 @@ export default function NetOptimizerPage() {
                     {!metrics.dohResults && (
                       <Link
                         to="/net-speedtest"
-                        className="font-mono text-[11px] text-[#38BDF8] hover:underline"
+                        className="inline-flex min-h-[44px] items-center font-mono text-[11px] text-[#38BDF8] hover:underline sm:min-h-0"
                       >
                         Jalankan Uji DoH untuk DNS tercepat →
                       </Link>
@@ -751,33 +751,31 @@ export default function NetOptimizerPage() {
             </div>
 
             {/* OS Tabs */}
-            <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
-              <div
-                role="tablist"
-                aria-label="Pilih target sistem operasi"
-                className="inline-flex min-w-max items-center rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5"
-              >
-                {OS_TABS.map((tab) => {
-                  const active = activeOsTab === tab.id
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      data-testid={`os-tab-${tab.id}`}
-                      onClick={() => setActiveOsTab(tab.id)}
-                      className={`min-h-[44px] shrink-0 rounded px-3.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-[32px] ${
-                        active
-                          ? 'bg-[#17191F] text-[#F4F4F5]'
-                          : 'text-[#71717A] hover:text-[#A1A1AA]'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  )
-                })}
-              </div>
+            <div
+              role="tablist"
+              aria-label="Pilih target sistem operasi"
+              className="flex flex-wrap gap-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-1 sm:inline-flex sm:flex-nowrap sm:gap-0 sm:p-0.5"
+            >
+              {OS_TABS.map((tab) => {
+                const active = activeOsTab === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-testid={`os-tab-${tab.id}`}
+                    onClick={() => setActiveOsTab(tab.id)}
+                    className={`min-h-[44px] shrink-0 rounded px-3 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-[32px] sm:px-3.5 ${
+                      active
+                        ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.10]'
+                        : 'text-[#71717A] hover:text-[#A1A1AA]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                )
+              })}
             </div>
 
             {/* Interface input for Desktop OS tabs */}

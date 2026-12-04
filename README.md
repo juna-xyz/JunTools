@@ -4,13 +4,16 @@
 
 [![Release](https://img.shields.io/badge/Release-v2.0-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
 [![Suites](https://img.shields.io/badge/Suites-4_Sub--Suites_(13_Tools)-38BDF8?style=flat-square)](#-4-sub-suite--13-utilitas-aktif)
-[![Hosting](https://img.shields.io/badge/Deploy-Vercel_(COOP%2FCOEP)-000000?style=flat-square&logo=vercel&logoColor=white)](#-migrasi-deployment-github-pages--vercel-toolsjunspacedev)
+[![Hosting](https://img.shields.io/badge/Deploy-Vercel_(COOP%2FCOEP)-000000?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app)
+[![Live App](https://img.shields.io/badge/Live-juntools.vercel.app-34D399?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=0A0A0C)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38BDF8?style=flat-square&logo=tailwindcss&logoColor=0A0A0C)](https://tailwindcss.com/)
 [![FFmpeg.wasm](https://img.shields.io/badge/Video-FFmpeg.wasm_MT-007808?style=flat-square)](https://ffmpegwasm.netlify.app/)
 [![PWA](https://img.shields.io/badge/PWA-Offline_Ready-34D399?style=flat-square)](#-dukungan-lintas-platform--reliabilitas-harian)
+
+**🌐 Live App (Vercel):** [https://juntools.vercel.app](https://juntools.vercel.app)
 
 **JunTools** dibangun dengan pendekatan *functional minimalism* (desktop & mobile-first ergonomics) dan kejujuran teknis penuh (*zero fake/mocked hardware, AI, or network claims*). Seluruh utilitas dokumen, arsip, gambar, video, dan Super Resolution (**JunFiles**, **JunPicts / JunVids**, & **JunSR**) berjalan **100% lokal di browser** tanpa pernah mengunggah file ke server mana pun, sementara suite diagnostik jaringan (**JunNet**) hanya menghubungi endpoint pengujian publik secara langsung saat Anda menyetujuinya — tanpa telemetri dan tanpa backend JunTools.
 
@@ -55,7 +58,7 @@
 
 ## 🌐 Migrasi Deployment: GitHub Pages → Vercel (`tools.junspace.dev`)
 
-Pada **JunTools v2.0**, hosting produksi bermigrasi dari **GitHub Pages** ke **Vercel** (`vercel.json`) untuk menyelesaikan keterbatasan infrastruktur statis GitHub Pages sekaligus meningkatkan performa & keamanan:
+Pada **JunTools v2.0**, hosting produksi bermigrasi dari **GitHub Pages** ke **Vercel** (`vercel.json`) — saat ini aktif di **[https://juntools.vercel.app](https://juntools.vercel.app)** (`self.crossOriginIsolated === true` terverifikasi, bersiap untuk custom domain `tools.junspace.dev`) — untuk menyelesaikan keterbatasan infrastruktur statis GitHub Pages sekaligus meningkatkan performa & keamanan:
 
 1. **Custom HTTP Headers `COOP` & `COEP` untuk `SharedArrayBuffer`**:
    - GitHub Pages tidak menyediakan kontrol atas HTTP response headers `Cross-Origin-Opener-Policy: same-origin` dan `Cross-Origin-Embedder-Policy: require-corp`. Tanpa kedua header tersebut, browser modern menonaktifkan `SharedArrayBuffer` dan `self.crossOriginIsolated` tetap `false`, memaksa FFmpeg WebAssembly berjalan di mode *single-thread*.

@@ -58,6 +58,7 @@ export default function ImageUpscalerPage() {
     isProcessing,
     progress,
     result,
+    hasStaleResult,
     error,
     isMobileViewport,
     loadFiles,
@@ -80,6 +81,7 @@ export default function ImageUpscalerPage() {
 
   const activeLevelSpec = IMAGE_SR_LEVELS[settings.level]
   const isLosslessPng = settings.outputMime === 'image/png'
+  const canDownloadMobile = Boolean(result && !isProcessing && !hasStaleResult)
   const sanitizedPreview = sanitizeFileNameWithExt(
     outputFileName || 'upscaled',
     mimeExt(settings.outputMime),
@@ -618,12 +620,12 @@ export default function ImageUpscalerPage() {
                 : `${image.naturalWidth}×${image.naturalHeight}`
             }
             subsummary={
-              result
+              canDownloadMobile && result
                 ? `Selesai · ${formatBytes(result.outputSize)}`
                 : `${activeLevelSpec.badge} · ${settings.scale}×`
             }
-            actionLabel={result && !isProcessing ? 'Unduh Hasil' : `Upscale ${settings.scale}×`}
-            onAction={result && !isProcessing ? downloadResult : startUpscale}
+            actionLabel={canDownloadMobile ? 'Unduh Hasil' : `Upscale ${settings.scale}×`}
+            onAction={canDownloadMobile ? downloadResult : startUpscale}
             disabled={isImporting}
             isLoading={isProcessing}
             loadingLabel={`${progress?.percent ?? 0}%`}

@@ -49,6 +49,7 @@ export default function VideoCompressorPage() {
     progressPercent,
     statusLabel,
     result,
+    hasStaleResult,
     error,
     isMobileViewport,
     showSoftWarning,
@@ -73,6 +74,7 @@ export default function VideoCompressorPage() {
   const comparison = result ? compareByteSizes(result.inputSize, result.outputSize) : null
   const sanitizedPreview = sanitizeFileNameWithExt(outputFileName || 'video-compressed', 'mp4')
   const isMultiThread = runtimeInfo.mode === 'multi-thread'
+  const canDownloadMobile = Boolean(result && !isCompressing && !hasStaleResult)
 
   return (
     <div className={`space-y-6 ${video ? 'pb-24 md:pb-0' : ''}`}>
@@ -515,10 +517,10 @@ export default function VideoCompressorPage() {
           </div>
 
           <StickyMobileBar
-            summary={result ? formatBytes(result.outputSize) : formatBytes(video.size)}
-            subsummary={result ? `Hemat · ${activePreset.label}` : activePreset.label}
-            actionLabel={result && !isCompressing ? 'Unduh MP4' : 'Kompres Video'}
-            onAction={result && !isCompressing ? downloadResult : compressVideo}
+            summary={canDownloadMobile && result ? formatBytes(result.outputSize) : formatBytes(video.size)}
+            subsummary={canDownloadMobile && result ? `Hemat · ${activePreset.label}` : activePreset.label}
+            actionLabel={canDownloadMobile ? 'Unduh MP4' : 'Kompres Video'}
+            onAction={canDownloadMobile ? downloadResult : compressVideo}
             disabled={false}
             isLoading={isCompressing}
             loadingLabel={`${progressPercent}%`}

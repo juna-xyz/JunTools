@@ -183,7 +183,7 @@ export function BeforeAfterSlider({
               aria-valuenow={Math.round(splitPercent)}
               onKeyDown={handleSliderKeyDown}
               style={{ left: `${splitPercent}%` }}
-              className="group absolute inset-y-0 -translate-x-1/2 cursor-ew-resize focus:outline-none"
+              className="group absolute inset-y-0 w-11 -translate-x-1/2 cursor-ew-resize focus:outline-none"
             >
               <div className="mx-auto h-full w-px bg-white/80 shadow-[0_0_8px_rgba(0,0,0,0.9)]" />
               <div className="absolute top-1/2 left-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-[#0A0A0C]/90 text-[#F4F4F5] shadow-md transition-colors group-hover:border-[#38BDF8] group-focus-visible:outline-2 group-focus-visible:outline-[#38BDF8]">

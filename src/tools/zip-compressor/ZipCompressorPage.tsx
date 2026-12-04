@@ -709,7 +709,7 @@ export default function ZipCompressorPage() {
               <div className="border-t border-white/[0.06] pt-3.5">
                 <label
                   htmlFor="zip-ignore-system-checkbox"
-                  className="flex cursor-pointer items-start gap-2.5"
+                  className="flex min-h-[44px] cursor-pointer items-center gap-2.5 sm:min-h-0 sm:items-start"
                 >
                   <input
                     id="zip-ignore-system-checkbox"

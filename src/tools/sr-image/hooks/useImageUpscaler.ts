@@ -139,6 +139,7 @@ export function useImageUpscaler() {
   const [isProcessing, setIsProcessing] = useState(false)
   const [progress, setProgress] = useState<{ percent: number; stageLabel: string } | null>(null)
   const [result, setResult] = useState<ImageSrResult | null>(null)
+  const [settingsDirty, setSettingsDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
 
@@ -231,6 +232,7 @@ export function useImageUpscaler() {
           resultPreviewUrlRef.current = null
         }
         setResult(null)
+        setSettingsDirty(false)
 
         if (sourcePreviewUrlRef.current) {
           urlRegistryRef.current.revoke(sourcePreviewUrlRef.current)
@@ -282,6 +284,7 @@ export function useImageUpscaler() {
     (level: ImageSrLevelId) => {
       const spec = IMAGE_SR_LEVELS[level]
       const nextScale = isMobileViewport ? spec.defaultScaleMobile : spec.defaultScaleDesktop
+      if (result) setSettingsDirty(true)
       setSettings((prev) => {
         const updated = { ...prev, level, scale: nextScale }
         if (image) {
@@ -293,11 +296,12 @@ export function useImageUpscaler() {
         return updated
       })
     },
-    [image, isMobileViewport],
+    [image, isMobileViewport, result],
   )
 
   const updateSettings = useCallback(
     (partial: Partial<ImageSrSettings>) => {
+      if (result) setSettingsDirty(true)
       setSettings((prev) => {
         const next = { ...prev, ...partial }
         if (image && (partial.scale !== undefined || partial.outputMime !== undefined)) {
@@ -309,7 +313,7 @@ export function useImageUpscaler() {
         return next
       })
     },
-    [image],
+    [image, result],
   )
 
   const targetEstimate = useMemo(() => {
@@ -340,6 +344,7 @@ export function useImageUpscaler() {
     urlRegistryRef.current.revokeAll()
     setImage(null)
     setResult(null)
+    setSettingsDirty(false)
     setError(null)
     setOutputFileName('')
     setIsProcessing(false)
@@ -460,6 +465,7 @@ export function useImageUpscaler() {
 
     terminateWorker()
     setError(null)
+    setSettingsDirty(false)
     setIsProcessing(true)
 
     if (resultPreviewUrlRef.current) {
@@ -597,6 +603,7 @@ export function useImageUpscaler() {
     isProcessing,
     progress,
     result,
+    hasStaleResult: Boolean(result && settingsDirty),
     error,
     isMobileViewport,
     loadFiles,

@@ -733,7 +733,16 @@ export default function NetSpeedtestPage() {
 
                     <div className="flex items-center justify-between gap-4 sm:justify-end">
                       {entry ? (
-                        entry.status === 'error' ? (
+                        entry.status === 'unsupported' ? (
+                          <div className="space-y-0.5 sm:text-right">
+                            <span className="inline-flex items-center rounded border border-white/[0.10] bg-[#17191F] px-2 py-0.5 font-mono text-[10px] font-medium text-[#A1A1AA]">
+                              Mode COEP · Tersedia di Optimizer
+                            </span>
+                            <p className="font-mono text-[10px] text-[#71717A]">
+                              CORS tidak konsisten saat crossOriginIsolated
+                            </p>
+                          </div>
+                        ) : entry.status === 'error' ? (
                           <span className="text-xs text-red-300">{entry.error}</span>
                         ) : (
                           <div className="text-right">
@@ -767,10 +776,11 @@ export default function NetSpeedtestPage() {
 
             <div className="flex flex-col justify-between gap-3 pt-1 text-xs text-[#A1A1AA] sm:flex-row sm:items-center">
               <p className="text-[11px] text-[#71717A]">
-                Catatan kejujuran: Semua kueri DoH mencoba mode <span className="font-mono">CORS</span> terlebih
-                dahulu. Untuk resolver tanpa header CORS/CORP konsisten (AdGuard / Quad9 HTTP/3),
-                mode <span className="font-mono">COEP: require-corp</span> dapat membatasi respons
-                opaque — namun seluruh IP/DoT resolver tersebut tetap dapat dipilih di Network Optimizer.
+                Catatan kejujuran: Semua kueri DoH diuji langsung melalui mode{' '}
+                <span className="font-mono">CORS</span>. Di lingkungan{' '}
+                <span className="font-mono">COEP: require-corp</span>, resolver tanpa header
+                CORS/CORP konsisten (AdGuard / Quad9 HTTP/3) dilewati agar tidak memicu blokir
+                COEP — sementara seluruh IP/DoT tetap dapat dipilih di Network Optimizer.
               </p>
 
               <Link
