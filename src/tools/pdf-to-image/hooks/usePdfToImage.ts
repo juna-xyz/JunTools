@@ -17,7 +17,7 @@ import {
   type RenderedPageItem,
 } from '../types'
 
-// Bind PDF.js worker URL resolved through Vite so subpath hosting (/JunTools/) works seamlessly
+// Bind PDF.js worker URL resolved through Vite so bundled asset paths work seamlessly
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
 function canvasToBlob(
