@@ -156,6 +156,7 @@ export interface CloudflareTraceInfo {
  */
 export async function fetchConnectionTrace(signal?: AbortSignal): Promise<CloudflareTraceInfo> {
   const response = await fetch('https://speed.cloudflare.com/cdn-cgi/trace', {
+    mode: 'cors',
     cache: 'no-store',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',

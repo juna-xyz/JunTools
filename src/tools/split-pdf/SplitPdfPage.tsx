@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -41,7 +42,7 @@ export default function SplitPdfPage() {
   } = useSplitPdf()
 
   useEffect(() => {
-    document.title = 'Split & Extract PDF — JunTools'
+    document.title = 'Split & Extract PDF — JunFiles | JunTools'
   }, [])
 
   const applyOddPages = () => {
@@ -66,23 +67,19 @@ export default function SplitPdfPage() {
 
   return (
     <div className={`space-y-6 ${pdf ? 'pb-24 md:pb-0' : ''}`}>
-      <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            Split &amp; Extract PDF
-          </h1>
-          <p className="text-xs text-[#A1A1AA] sm:text-sm">
-            Ekstrak rentang halaman tertentu atau pecah seluruh halaman PDF menjadi file terpisah
-            (.zip).
-          </p>
-        </div>
-
-        {pdf && (
-          <div className="hidden sm:block">
-            <PrivacyBadge variant="compact" />
-          </div>
-        )}
-      </header>
+      <ToolHeader
+        suiteName="JunFiles"
+        categoryLabel="PDF"
+        title="Split & Extract PDF"
+        description="Ekstrak rentang halaman tertentu atau pecah seluruh halaman PDF menjadi file terpisah (.zip)."
+        rightSlot={
+          pdf ? (
+            <div className="hidden sm:block">
+              <PrivacyBadge variant="compact" />
+            </div>
+          ) : undefined
+        }
+      />
 
       {error && (
         <div

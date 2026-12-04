@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { calculateIpv4Cidr } from '../../core/net/cidr'
 import { collectDeviceProfile } from '../../core/net/device-profile'
 import {
@@ -186,23 +187,13 @@ export default function NetInspectorPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <header className="animate-enter-up flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 font-mono text-[11px] text-[#38BDF8]">
-            <span>JunNet</span>
-            <span className="text-[#71717A]">/</span>
-            <span className="text-[#A1A1AA]">Subnet &amp; Privacy Diagnostics</span>
-          </div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            Subnet / CIDR Calculator &amp; Client Privacy Inspector
-          </h1>
-          <p className="max-w-2xl text-sm text-[#A1A1AA]">
-            Kalkulator IPv4 CIDR real-time lengkap dengan representasi biner 32-bit, serta inspeksi
-            transparan atas metadata koneksi &amp; jejak privasi yang diekspos browser Anda.
-          </p>
-        </div>
-        <JunNetSubNav />
-      </header>
+      <ToolHeader
+        suiteName="JunNet"
+        categoryLabel="Subnet & Privacy Diagnostics"
+        title="Subnet / CIDR Calculator & Client Privacy Inspector"
+        description="Kalkulator IPv4 CIDR real-time lengkap dengan representasi biner 32-bit, serta inspeksi transparan atas metadata koneksi & jejak privasi yang diekspos browser Anda."
+        rightSlot={<JunNetSubNav />}
+      />
 
       {!consent.granted ? (
         <ConsentPanel toolPurpose="Subnet/CIDR Calculator berjalan 100% offline di memori. Privacy Inspector membaca metadata lokal browser (UA, timezone, Network Info API) dan menyediakan uji opt-in WebRTC lokal serta verifikasi TLS." />

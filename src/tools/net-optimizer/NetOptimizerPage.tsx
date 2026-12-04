@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { downloadGenericBlob, sanitizeFileNameWithExt } from '../../core/download'
 import { collectDeviceProfile, type DetectedOs } from '../../core/net/device-profile'
 import {
@@ -237,23 +238,13 @@ export default function NetOptimizerPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <header className="animate-enter-up flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 font-mono text-[11px] text-[#38BDF8]">
-            <span>JunNet</span>
-            <span className="text-[#71717A]">/</span>
-            <span className="text-[#A1A1AA]">Optimizer &amp; OS Scripts</span>
-          </div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            Network Optimizer &amp; Real OS Script Generator
-          </h1>
-          <p className="max-w-2xl text-sm text-[#A1A1AA]">
-            Rekomendasi DNS, band/kanal Wi-Fi, dan MTU yang jujur sesuai perangkat &amp; regulasi
-            region, lengkap dengan generator skrip OS tervalidasi anti-injeksi.
-          </p>
-        </div>
-        <JunNetSubNav />
-      </header>
+      <ToolHeader
+        suiteName="JunNet"
+        categoryLabel="Optimizer & OS Scripts"
+        title="Network Optimizer & Real OS Script Generator"
+        description="Rekomendasi DNS, band/kanal Wi-Fi, dan MTU yang jujur sesuai perangkat & regulasi region, lengkap dengan generator skrip OS tervalidasi anti-injeksi."
+        rightSlot={<JunNetSubNav />}
+      />
 
       {/* Honest Browser Sandbox Notice */}
       <aside

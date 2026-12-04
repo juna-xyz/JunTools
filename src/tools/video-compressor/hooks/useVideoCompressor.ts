@@ -5,9 +5,11 @@ import { validateVideoFile } from '../../../core/file-validator'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import {
   getFfmpegInstance,
+  getFfmpegRuntimeInfo,
   isFfmpegLoaded,
   terminateFfmpegInstance,
-} from '../ffmpeg-engine'
+  type FfmpegRuntimeInfo,
+} from '../../../core/ffmpeg-engine'
 import {
   DEFAULT_VIDEO_SETTINGS,
   VIDEO_PRESETS,
@@ -30,6 +32,7 @@ export function useVideoCompressor() {
   const [engineState, setEngineState] = useState<EngineLoadState>(() =>
     isFfmpegLoaded() ? 'ready' : 'loading',
   )
+  const [runtimeInfo, setRuntimeInfo] = useState<FfmpegRuntimeInfo>(() => getFfmpegRuntimeInfo())
   const [engineError, setEngineError] = useState<string | null>(null)
   const [video, setVideo] = useState<LoadedVideoInfo | null>(null)
   const [settings, setSettings] = useState<VideoCompressorSettings>(DEFAULT_VIDEO_SETTINGS)
@@ -51,6 +54,7 @@ export function useVideoCompressor() {
   const ensureEngineReady = useCallback(async () => {
     if (isFfmpegLoaded()) {
       setEngineState('ready')
+      setRuntimeInfo(getFfmpegRuntimeInfo())
       setEngineError(null)
       return getFfmpegInstance()
     }
@@ -60,6 +64,7 @@ export function useVideoCompressor() {
     try {
       const instance = await getFfmpegInstance()
       if (isMountedRef.current) {
+        setRuntimeInfo(getFfmpegRuntimeInfo())
         setEngineState('ready')
       }
       return instance
@@ -84,11 +89,12 @@ export function useVideoCompressor() {
     }
     mediaQuery.addEventListener('change', handleMediaChange)
 
-    // Pre-warm FFmpeg single-threaded engine asynchronously on route mount
+    // Pre-warm FFmpeg engine (multi-thread with automatic single-thread fallback) on route mount
     if (!isFfmpegLoaded()) {
       getFfmpegInstance()
         .then(() => {
           if (isMountedRef.current) {
+            setRuntimeInfo(getFfmpegRuntimeInfo())
             setEngineState('ready')
           }
         })
@@ -358,6 +364,7 @@ export function useVideoCompressor() {
 
   return {
     engineState,
+    runtimeInfo,
     engineError,
     video,
     settings,

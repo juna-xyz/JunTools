@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -47,7 +48,7 @@ export default function MergePdfPage() {
   } = useMergePdf()
 
   useEffect(() => {
-    document.title = 'Merge PDF — JunTools'
+    document.title = 'Merge PDF — JunFiles | JunTools'
   }, [])
 
   const hasItems = items.length > 0
@@ -55,23 +56,19 @@ export default function MergePdfPage() {
 
   return (
     <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
-      <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            Merge PDF
-          </h1>
-          <p className="text-xs text-[#A1A1AA] sm:text-sm">
-            Susun urutan dan gabungkan beberapa dokumen PDF menjadi satu file secara lokal di
-            browser.
-          </p>
-        </div>
-
-        {hasItems && (
-          <div className="hidden sm:block">
-            <PrivacyBadge variant="compact" />
-          </div>
-        )}
-      </header>
+      <ToolHeader
+        suiteName="JunFiles"
+        categoryLabel="PDF"
+        title="Merge PDF"
+        description="Susun urutan dan gabungkan beberapa dokumen PDF menjadi satu file secara lokal di browser."
+        rightSlot={
+          hasItems ? (
+            <div className="hidden sm:block">
+              <PrivacyBadge variant="compact" />
+            </div>
+          ) : undefined
+        }
+      />
 
       {rejectedFiles.length > 0 && (
         <section

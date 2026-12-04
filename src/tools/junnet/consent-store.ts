@@ -66,6 +66,17 @@ function loadConsentState(): JunNetConsentState {
   }
 }
 
+function normalizeStoredSpeedtest(raw: SpeedtestResult | null | undefined): SpeedtestResult | null {
+  if (!raw) return null
+  return {
+    ...raw,
+    downloadStats: raw.downloadStats ?? null,
+    uploadStats: raw.uploadStats ?? null,
+    downloadDurationMs: typeof raw.downloadDurationMs === 'number' ? raw.downloadDurationMs : 0,
+    uploadDurationMs: typeof raw.uploadDurationMs === 'number' ? raw.uploadDurationMs : 0,
+  }
+}
+
 function loadMetricsSnapshot(): JunNetMetricsSnapshot {
   if (typeof window === 'undefined') {
     return { speedtest: null, dohResults: null, updatedAt: null }
@@ -75,7 +86,7 @@ function loadMetricsSnapshot(): JunNetMetricsSnapshot {
     if (!raw) return { speedtest: null, dohResults: null, updatedAt: null }
     const parsed = JSON.parse(raw) as Partial<JunNetMetricsSnapshot>
     return {
-      speedtest: parsed.speedtest ?? null,
+      speedtest: normalizeStoredSpeedtest(parsed.speedtest),
       dohResults: Array.isArray(parsed.dohResults) ? parsed.dohResults : null,
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : null,
     }

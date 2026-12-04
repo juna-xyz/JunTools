@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -38,6 +39,7 @@ function formatDuration(seconds: number | null): string {
 export default function VideoCompressorPage() {
   const {
     engineState,
+    runtimeInfo,
     engineError,
     video,
     settings,
@@ -64,64 +66,68 @@ export default function VideoCompressorPage() {
   const wakeLockActive = useWakeLock(isCompressing)
 
   useEffect(() => {
-    document.title = 'Video Compressor (FFmpeg WASM) — JunTools'
+    document.title = 'Video Compressor (FFmpeg WASM) — JunPicts / JunVids | JunTools'
   }, [])
 
   const activePreset = VIDEO_PRESETS[settings.preset]
   const comparison = result ? compareByteSizes(result.inputSize, result.outputSize) : null
   const sanitizedPreview = sanitizeFileNameWithExt(outputFileName || 'video-compressed', 'mp4')
+  const isMultiThread = runtimeInfo.mode === 'multi-thread'
 
   return (
     <div className={`space-y-6 ${video ? 'pb-24 md:pb-0' : ''}`}>
-      <header className="flex flex-col gap-2 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-50 sm:text-2xl">
-            Video Compressor
-          </h1>
-          <p className="text-xs text-zinc-400 sm:text-sm">
-            Kompres video MP4, MOV, WebM, &amp; MKV ke MP4 (H.264) langsung di browser dengan FFmpeg
-            WebAssembly.
-          </p>
-        </div>
-
-        {/* Transparent FFmpeg Engine Status Indicator */}
-        <div
-          data-testid="ffmpeg-engine-status"
-          className="inline-flex items-center gap-2 self-start rounded-md border border-white/[0.08] bg-[#111216] px-2.5 py-1.5 font-mono text-[11px] sm:self-auto"
-        >
-          {engineState === 'loading' && (
-            <>
-              <Loader2 className="h-3 w-3 animate-spin text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
-              <span className="text-zinc-300">Memuat FFmpeg WASM (~31 MB, auto-cache)…</span>
-            </>
-          )}
-          {engineState === 'ready' && (
-            <>
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-              <span className="text-zinc-400">FFmpeg single-thread siap</span>
-            </>
-          )}
-          {engineState === 'idle' && (
-            <>
-              <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" aria-hidden="true" />
-              <span className="text-zinc-500">FFmpeg siap dimuat ulang</span>
-            </>
-          )}
-          {engineState === 'error' && (
-            <>
-              <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-hidden="true" />
-              <span className="text-red-400">Gagal memuat engine</span>
-              <button
-                type="button"
-                onClick={() => void ensureEngineReady()}
-                className="underline text-zinc-200 hover:text-white"
-              >
-                Coba lagi
-              </button>
-            </>
-          )}
-        </div>
-      </header>
+      <ToolHeader
+        suiteName="JunPicts / JunVids"
+        categoryLabel="Video · FFmpeg WASM"
+        title="Video Compressor"
+        description="Kompres video MP4, MOV, WebM, & MKV ke MP4 (H.264) langsung di browser dengan FFmpeg WebAssembly."
+        rightSlot={
+          <div
+            data-testid="ffmpeg-engine-status"
+            title={runtimeInfo.fallbackReason ?? 'SharedArrayBuffer aktif (COOP/COEP)'}
+            className="inline-flex items-center gap-2 self-start rounded-md border border-white/[0.08] bg-[#111216] px-2.5 py-1.5 font-mono text-[11px] sm:self-auto"
+          >
+            {engineState === 'loading' && (
+              <>
+                <Loader2 className="h-3 w-3 animate-spin text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
+                <span className="text-zinc-300">
+                  Memuat FFmpeg {isMultiThread ? 'Multi-Thread' : 'WASM'} (~32 MB, auto-cache)…
+                </span>
+              </>
+            )}
+            {engineState === 'ready' && (
+              <>
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${isMultiThread ? 'bg-[#38BDF8]' : 'bg-emerald-400'}`}
+                  aria-hidden="true"
+                />
+                <span className="text-zinc-300">
+                  {isMultiThread ? 'FFmpeg Multi-Thread siap' : 'FFmpeg Single-Thread (fallback)'}
+                </span>
+              </>
+            )}
+            {engineState === 'idle' && (
+              <>
+                <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" aria-hidden="true" />
+                <span className="text-zinc-500">FFmpeg siap dimuat ulang</span>
+              </>
+            )}
+            {engineState === 'error' && (
+              <>
+                <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-hidden="true" />
+                <span className="text-red-400">Gagal memuat engine</span>
+                <button
+                  type="button"
+                  onClick={() => void ensureEngineReady()}
+                  className="inline-flex min-h-[44px] items-center px-1.5 text-zinc-200 underline hover:text-white sm:min-h-0 sm:px-0"
+                >
+                  Coba lagi
+                </button>
+              </>
+            )}
+          </div>
+        }
+      />
 
       {(error || engineError) && (
         <div
@@ -168,10 +174,11 @@ export default function VideoCompressorPage() {
                   {isMobileViewport ? '50 MB di mobile' : '100 MB di desktop'})
                 </p>
                 <p className="text-zinc-400">
-                  Kompresi tetap bisa dilanjutkan, namun karena berjalan 100% lokal (single-thread
-                  WebAssembly), proses dapat memakan waktu lebih lama dan memakai RAM browser yang
-                  tinggi. Disarankan memakai preset <span className="text-zinc-100">Ringan</span>{' '}
-                  atau <span className="text-zinc-100">Ekstra Kecil</span>.
+                  Kompresi tetap bisa dilanjutkan, namun karena berjalan 100% lokal (
+                  {isMultiThread ? 'multi-thread' : 'single-thread'} WebAssembly), proses dapat
+                  memakan waktu lebih lama dan memakai RAM browser yang tinggi. Disarankan memakai
+                  preset <span className="text-zinc-100">Ringan</span> atau{' '}
+                  <span className="text-zinc-100">Ekstra Kecil</span>.
                 </p>
               </div>
             </div>

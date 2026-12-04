@@ -23,6 +23,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
@@ -216,18 +217,19 @@ export default function ZipCompressorPage() {
       />
 
       {/* Minimal Header */}
-      <header className="animate-enter-up flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            Universal File to ZIP Compressor
-          </h1>
-          <p className="text-sm text-[#A1A1AA]">
-            Kemas &amp; kompres berbagai file maupun folder ke satu arsip{' '}
-            <span className="font-mono text-xs text-[#F4F4F5]">.zip</span> 100% lokal di browser.
-          </p>
-        </div>
-        {hasAnyItems && <PrivacyBadge />}
-      </header>
+      <ToolHeader
+        suiteName="JunFiles"
+        categoryLabel="Arsip"
+        title="Universal File to ZIP Compressor"
+        description="Kemas & kompres berbagai file maupun folder ke satu arsip .zip 100% lokal di browser."
+        rightSlot={
+          hasAnyItems ? (
+            <div className="hidden sm:block">
+              <PrivacyBadge variant="compact" />
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* Worker Error Banner */}
       {workerError && (

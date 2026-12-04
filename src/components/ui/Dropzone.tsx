@@ -113,12 +113,12 @@ export function Dropzone({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`flex items-center justify-between gap-3 rounded-lg border border-dashed px-3.5 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
+        className={`flex min-h-[48px] items-center justify-between gap-3 rounded-lg border border-dashed px-3.5 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[44px] ${
           disabled
             ? 'cursor-not-allowed border-white/[0.06] bg-[#111216] opacity-50'
             : isDraggingOver
               ? 'border-[#38BDF8] bg-[#17191F]'
-              : 'border-white/[0.12] bg-[#111216] hover:border-white/[0.22] hover:bg-[#17191F]'
+              : 'border-white/[0.12] bg-[#111216] hover:border-white/[0.24] hover:bg-[#17191F]'
         }`}
       >
         <input
@@ -165,7 +165,7 @@ export function Dropzone({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`group relative flex min-h-[296px] flex-col items-center justify-center rounded-lg border border-dashed px-6 py-12 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[330px] sm:px-10 ${
+      className={`group relative flex min-h-[296px] flex-col items-center justify-center rounded-lg border border-dashed px-6 py-12 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[330px] sm:px-10 ${
         disabled
           ? 'cursor-not-allowed border-white/[0.06] bg-[#111216] opacity-50'
           : isDraggingOver
@@ -203,15 +203,17 @@ export function Dropzone({
         className="sr-only"
       />
 
-      <Upload
-        className={`mb-4 h-6 w-6 transition-all duration-200 ${
-          isDraggingOver
-            ? '-translate-y-1 text-[#38BDF8]'
-            : 'text-[#A1A1AA] group-hover:-translate-y-0.5 group-hover:text-[#F4F4F5]'
-        }`}
-        strokeWidth={1.5}
-        aria-hidden="true"
-      />
+      <span className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-lg border border-white/[0.08] bg-[#17191F] transition-colors group-hover:border-white/[0.18]">
+        <Upload
+          className={`h-5 w-5 transition-transform duration-200 ${
+            isDraggingOver
+              ? '-translate-y-0.5 text-[#38BDF8]'
+              : 'text-[#A1A1AA] group-hover:-translate-y-0.5 group-hover:text-[#F4F4F5]'
+          }`}
+          strokeWidth={1.5}
+          aria-hidden="true"
+        />
+      </span>
 
       <p className="max-w-md text-sm font-medium text-[#F4F4F5] sm:text-base">
         {isDraggingOver ? dragTitle : resolvedTitle}
@@ -219,7 +221,7 @@ export function Dropzone({
 
       <p className="mt-1.5 font-mono text-xs text-[#71717A]">{subtitle}</p>
 
-      <span className="mt-6 inline-flex items-center rounded-md bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition-colors group-hover:bg-white">
+      <span className="mt-6 inline-flex min-h-[44px] items-center rounded-md bg-[#F4F4F5] px-5 text-xs font-semibold text-[#0A0A0C] transition-colors group-hover:bg-white sm:min-h-[36px] sm:px-4">
         {buttonLabel}
       </span>
     </div>

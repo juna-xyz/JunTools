@@ -1,7 +1,9 @@
 import {
   Activity,
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   CheckCircle2,
   Play,
   RefreshCw,
@@ -10,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
 import {
@@ -24,6 +27,8 @@ import {
   PING_SAMPLES,
   runSpeedtest,
   SpeedtestError,
+  SPEEDTEST_STAGE_BUDGET_MS,
+  type SpeedMetricStats,
   type SpeedtestPhase,
   type SpeedtestResult,
   type ThroughputSample,
@@ -41,23 +46,28 @@ import {
   useJunNetMetrics,
 } from '../junnet/consent-store'
 
-function formatMetric(value: number | null, digits: number = 1): string {
-  if (value === null || !Number.isFinite(value)) return '—'
+function formatMetric(value: number | null | undefined, digits: number = 1): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   return value.toFixed(digits)
 }
 
 function ThroughputChart({
   samples,
   phase,
+  downloadAvg,
+  uploadAvg,
 }: {
   samples: readonly ThroughputSample[]
   phase: SpeedtestPhase
+  downloadAvg: number | null
+  uploadAvg: number | null
 }) {
   const width = 640
-  const height = 160
-  const padX = 12
+  const height = 180
+  const padLeft = 36
+  const padRight = 12
   const padY = 16
-  const innerW = width - padX * 2
+  const innerW = width - padLeft - padRight
   const innerH = height - padY * 2
 
   const dlSamples = samples.filter((s) => s.phase === 'download')
@@ -66,33 +76,61 @@ function ThroughputChart({
   const rawMax = allMb.length ? Math.max(...allMb) : 10
   const yMax = Math.max(10, Math.ceil(rawMax * 1.15))
 
-  const buildPath = (pts: readonly ThroughputSample[]): string => {
-    if (!pts.length) return ''
+  const toCoords = (pts: readonly ThroughputSample[]): Array<{ x: number; y: number }> => {
+    if (!pts.length) return []
     if (pts.length === 1) {
-      const y = padY + innerH - (pts[0].mbps / yMax) * innerH
-      return `M ${padX} ${y.toFixed(1)} L ${(padX + innerW).toFixed(1)} ${y.toFixed(1)}`
+      const y = padY + innerH - Math.min(1, pts[0].mbps / yMax) * innerH
+      return [
+        { x: padLeft, y },
+        { x: padLeft + innerW, y },
+      ]
     }
     const maxT = Math.max(pts[pts.length - 1].t, 1)
-    return pts
-      .map((pt, idx) => {
-        const x = padX + (pt.t / maxT) * innerW
-        const y = padY + innerH - Math.min(1, pt.mbps / yMax) * innerH
-        return `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`
-      })
+    return pts.map((pt) => ({
+      x: padLeft + (pt.t / maxT) * innerW,
+      y: padY + innerH - Math.min(1, pt.mbps / yMax) * innerH,
+    }))
+  }
+
+  const buildLinePath = (coords: ReadonlyArray<{ x: number; y: number }>): string => {
+    if (!coords.length) return ''
+    return coords
+      .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
       .join(' ')
   }
 
-  const dlPath = buildPath(dlSamples)
-  const ulPath = buildPath(ulSamples)
+  const buildAreaPath = (coords: ReadonlyArray<{ x: number; y: number }>): string => {
+    if (coords.length < 2) return ''
+    const baseY = (padY + innerH).toFixed(1)
+    const first = coords[0]
+    const last = coords[coords.length - 1]
+    return `${buildLinePath(coords)} L ${last.x.toFixed(1)} ${baseY} L ${first.x.toFixed(1)} ${baseY} Z`
+  }
+
+  const dlCoords = toCoords(dlSamples)
+  const ulCoords = toCoords(ulSamples)
+  const dlPath = buildLinePath(dlCoords)
+  const ulPath = buildLinePath(ulCoords)
+  const dlArea = buildAreaPath(dlCoords)
+  const ulArea = buildAreaPath(ulCoords)
   const latest = samples.length ? samples[samples.length - 1] : null
+
+  const dlAvgY =
+    downloadAvg !== null && Number.isFinite(downloadAvg)
+      ? padY + innerH - Math.min(1, downloadAvg / yMax) * innerH
+      : null
+  const ulAvgY =
+    uploadAvg !== null && Number.isFinite(uploadAvg)
+      ? padY + innerH - Math.min(1, uploadAvg / yMax) * innerH
+      : null
 
   return (
     <div
       data-testid="speedtest-graph"
-      className="rounded-lg border border-white/[0.08] bg-[#111216] p-4"
+      className="surface-panel rounded-lg p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <span className="font-medium text-[#F4F4F5]">Grafik Throughput Real-Time</span>
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#A1A1AA]">
             <span className="h-2 w-2 rounded-full bg-[#38BDF8]" aria-hidden="true" />
@@ -108,8 +146,8 @@ function ThroughputChart({
           {latest
             ? `${latest.phase === 'download' ? 'DL' : 'UL'} terkini: ${latest.mbps.toFixed(1)} Mbps · skala 0–${yMax} Mbps`
             : phase === 'latency'
-              ? 'Mengukur latensi & jitter…'
-              : 'Menunggu sampel pengukuran'}
+              ? `Mengukur latensi & jitter (${PING_SAMPLES} sampel)…`
+              : `Jendela sampling ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} dtk/fase`}
         </span>
       </div>
 
@@ -117,22 +155,76 @@ function ThroughputChart({
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label="Grafik throughput download dan upload dalam Mbps"
-        className="h-40 w-full overflow-visible"
+        className="h-44 w-full overflow-visible"
       >
-        {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+        {[0, 0.5, 1].map((ratio) => {
+          const y = padY + innerH * ratio
+          const tickVal = Math.round(yMax * (1 - ratio))
+          return (
+            <g key={ratio}>
+              <line
+                x1={padLeft}
+                x2={width - padRight}
+                y1={y}
+                y2={y}
+                stroke="rgba(255,255,255,0.06)"
+                strokeWidth="1"
+              />
+              <text
+                x={padLeft - 6}
+                y={y + 3}
+                textAnchor="end"
+                fill="#71717A"
+                fontSize="9.5"
+                fontFamily="JetBrains Mono, monospace"
+              >
+                {tickVal}
+              </text>
+            </g>
+          )
+        })}
+
+        {[0.25, 0.75].map((ratio) => {
           const y = padY + innerH * ratio
           return (
             <line
               key={ratio}
-              x1={padX}
-              x2={width - padX}
+              x1={padLeft}
+              x2={width - padRight}
               y1={y}
               y2={y}
-              stroke="rgba(255,255,255,0.06)"
+              stroke="rgba(255,255,255,0.035)"
               strokeWidth="1"
             />
           )
         })}
+
+        {dlAvgY !== null && (
+          <line
+            x1={padLeft}
+            x2={width - padRight}
+            y1={dlAvgY}
+            y2={dlAvgY}
+            stroke="rgba(56,189,248,0.45)"
+            strokeWidth="1"
+            strokeDasharray="4 4"
+          />
+        )}
+
+        {ulAvgY !== null && (
+          <line
+            x1={padLeft}
+            x2={width - padRight}
+            y1={ulAvgY}
+            y2={ulAvgY}
+            stroke="rgba(52,211,153,0.45)"
+            strokeWidth="1"
+            strokeDasharray="4 4"
+          />
+        )}
+
+        {dlArea && <path d={dlArea} fill="rgba(56,189,248,0.08)" />}
+        {ulArea && <path d={ulArea} fill="rgba(52,211,153,0.08)" />}
 
         {dlPath && (
           <path
@@ -162,14 +254,111 @@ function ThroughputChart({
   )
 }
 
+function SpeedTelemetryCard({
+  direction,
+  stats,
+  fallbackAvg,
+  durationMs,
+  isMeasuring,
+}: {
+  direction: 'download' | 'upload'
+  stats: SpeedMetricStats | null
+  fallbackAvg: number | null
+  durationMs: number
+  isMeasuring: boolean
+}) {
+  const isDownload = direction === 'download'
+  const averageValue = stats ? stats.averageMbps : fallbackAvg
+  const maxValue = stats ? stats.maxMbps : null
+  const minValue = stats ? stats.minMbps : null
+  const sampleLabel =
+    stats && stats.sampleCount > 0
+      ? `${stats.sampleCount} sampel${durationMs > 0 ? ` · ${(durationMs / 1000).toFixed(1)} dtk` : ''}`
+      : isMeasuring
+        ? 'Mengumpulkan sampel…'
+        : 'Menunggu uji'
+
+  return (
+    <div
+      data-testid={`speed-card-${direction}`}
+      className="surface-panel flex flex-col justify-between rounded-lg p-5"
+    >
+      {/* Top label + sampling badge */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex h-6 w-6 items-center justify-center rounded-md border ${
+              isDownload
+                ? 'border-[#38BDF8]/25 bg-[#38BDF8]/10 text-[#38BDF8]'
+                : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+            }`}
+          >
+            {isDownload ? (
+              <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </span>
+          <span className="font-mono text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
+            {isDownload ? 'Download' : 'Upload'}
+          </span>
+        </div>
+
+        <span className="rounded border border-white/[0.06] bg-[#0A0A0C] px-2 py-0.5 font-mono text-[10px] tabular-nums text-[#71717A]">
+          {sampleLabel}
+        </span>
+      </div>
+
+      {/* Hero Center Metric: Average */}
+      <div className="my-5 text-center">
+        <p className="font-mono text-[10px] tracking-[0.14em] text-[#71717A] uppercase">
+          Average Speed
+        </p>
+        <p
+          data-testid={`metric-${direction}`}
+          className="mt-1.5 font-mono text-4xl font-semibold tracking-tight tabular-nums text-[#F4F4F5] sm:text-5xl"
+        >
+          {formatMetric(averageValue, 2)}
+          <span className="ml-1.5 text-sm font-normal text-[#71717A] sm:text-base">Mbps</span>
+        </p>
+      </div>
+
+      {/* Secondary Row Below: Max & Min */}
+      <div className="grid grid-cols-2 divide-x divide-white/[0.06] rounded-md border border-white/[0.06] bg-[#0A0A0C] py-2.5">
+        <div className="px-3 text-center">
+          <p className="font-mono text-[10px] tracking-wider text-[#71717A] uppercase">Max</p>
+          <p
+            data-testid={`metric-${direction}-max`}
+            className="mt-0.5 font-mono text-sm font-medium tabular-nums text-[#E4E4E7] sm:text-base"
+          >
+            {formatMetric(maxValue, 2)}
+            <span className="ml-1 text-[11px] font-normal text-[#71717A]">Mbps</span>
+          </p>
+        </div>
+
+        <div className="px-3 text-center">
+          <p className="font-mono text-[10px] tracking-wider text-[#71717A] uppercase">Min</p>
+          <p
+            data-testid={`metric-${direction}-min`}
+            className="mt-0.5 font-mono text-sm font-medium tabular-nums text-[#A1A1AA] sm:text-base"
+          >
+            {formatMetric(minValue, 2)}
+            <span className="ml-1 text-[11px] font-normal text-[#71717A]">Mbps</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function phaseLabel(phase: SpeedtestPhase, pingCount: number): string {
   switch (phase) {
     case 'latency':
-      return `Mengukur ping & jitter (${pingCount}/${PING_SAMPLES})…`
+      return `Mengukur ping & jitter (${pingCount}/${PING_SAMPLES} sampel)…`
     case 'download':
-      return 'Mengukur kecepatan unduh (download)…'
+      return `Mengukur download (sampling hingga ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} detik)…`
     case 'upload':
-      return 'Mengukur kecepatan unggah (upload)…'
+      return `Mengukur upload (sampling hingga ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} detik)…`
     case 'done':
       return 'Pengujian selesai.'
     case 'stopped':
@@ -177,7 +366,7 @@ function phaseLabel(phase: SpeedtestPhase, pingCount: number): string {
     case 'error':
       return 'Pengujian gagal.'
     default:
-      return 'Siap menjalankan pengujian nyata ke Cloudflare Speed.'
+      return `Siap mengukur ping (${PING_SAMPLES}×), download, dan upload nyata ke Cloudflare Speed.`
   }
 }
 
@@ -298,25 +487,13 @@ export default function NetSpeedtestPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <header className="animate-enter-up flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 font-mono text-[11px] text-[#38BDF8]">
-            <span>JunNet</span>
-            <span className="text-[#71717A]">/</span>
-            <span className="text-[#A1A1AA]">Real Network Benchmark</span>
-          </div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            Real Speedtest &amp; DoH Latency Benchmark
-          </h1>
-          <p className="max-w-2xl text-sm text-[#A1A1AA]">
-            Pengukuran nyata ping, jitter, unduh, unggah via{' '}
-            <span className="font-mono text-xs text-[#F4F4F5]">speed.cloudflare.com</span> serta
-            benchmark latensi DNS-over-HTTPS (RFC 8484) langsung dari browser Anda.
-          </p>
-        </div>
-        <JunNetSubNav />
-      </header>
+      <ToolHeader
+        suiteName="JunNet"
+        categoryLabel="Real Network Benchmark"
+        title="Real Speedtest & DoH Latency Benchmark"
+        description="Pengukuran nyata ping, jitter, unduh, unggah (Average, Max, & Min) via speed.cloudflare.com dengan durasi sampling diperpanjang serta benchmark latensi DNS-over-HTTPS (RFC 8484)."
+        rightSlot={<JunNetSubNav />}
+      />
 
       {!consent.granted ? (
         <ConsentPanel toolPurpose="Uji kecepatan dan latensi DNS mengirim permintaan langsung dari browser Anda ke server pengujian publik (Cloudflare, Quad9, Google, AdGuard). Hasil dihitung lokal dan tidak dikirim ke server JunTools." />
@@ -328,7 +505,7 @@ export default function NetSpeedtestPage() {
           {/* Section 1: Real Speedtest */}
           <section
             aria-labelledby="speedtest-section-heading"
-            className="space-y-4 rounded-lg border border-white/[0.08] bg-[#111216]/70 p-4 sm:p-5"
+            className="surface-panel space-y-4 rounded-lg p-4 sm:p-5"
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -394,93 +571,89 @@ export default function NetSpeedtestPage() {
               </div>
             )}
 
-            {/* 4 Metric Cards */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
-                <p className="font-mono text-[11px] uppercase tracking-wide text-[#71717A]">
-                  Ping (Median RTT)
+            {/* Tier 1: Primary Download & Upload Hero Telemetry Cards (Average hero + Max / Min below) */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <SpeedTelemetryCard
+                direction="download"
+                stats={result.downloadStats}
+                fallbackAvg={result.downloadMbps}
+                durationMs={result.downloadDurationMs}
+                isMeasuring={phase === 'download'}
+              />
+              <SpeedTelemetryCard
+                direction="upload"
+                stats={result.uploadStats}
+                fallbackAvg={result.uploadMbps}
+                durationMs={result.uploadDurationMs}
+                isMeasuring={phase === 'upload'}
+              />
+            </div>
+
+            {/* Tier 2: Secondary Latency & Connection Strip */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-white/[0.08] bg-[#0A0A0C] px-4 py-3">
+                <p className="font-mono text-[10px] tracking-wide text-[#71717A] uppercase">
+                  Ping (Median · {PING_SAMPLES} sampel)
                 </p>
                 <p
                   data-testid="metric-ping"
-                  className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#F4F4F5]"
+                  className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#F4F4F5]"
                 >
                   {formatMetric(result.pingMs, 1)}
                   <span className="ml-1 text-xs font-normal text-[#71717A]">ms</span>
                 </p>
               </div>
 
-              <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
-                <p className="font-mono text-[11px] uppercase tracking-wide text-[#71717A]">
-                  Jitter
+              <div className="rounded-lg border border-white/[0.08] bg-[#0A0A0C] px-4 py-3">
+                <p className="font-mono text-[10px] tracking-wide text-[#71717A] uppercase">
+                  Jitter (Variasi RTT)
                 </p>
                 <p
                   data-testid="metric-jitter"
-                  className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#F4F4F5]"
+                  className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#F4F4F5]"
                 >
                   {formatMetric(result.jitterMs, 1)}
                   <span className="ml-1 text-xs font-normal text-[#71717A]">ms</span>
                 </p>
               </div>
 
-              <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
-                <p className="font-mono text-[11px] uppercase tracking-wide text-[#38BDF8]">
-                  Download (P90)
+              <div className="col-span-2 rounded-lg border border-white/[0.08] bg-[#0A0A0C] px-4 py-3 sm:col-span-1">
+                <p className="font-mono text-[10px] tracking-wide text-[#71717A] uppercase">
+                  Edge &amp; Payload Uji
                 </p>
-                <p
-                  data-testid="metric-download"
-                  className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#F4F4F5]"
-                >
-                  {formatMetric(result.downloadMbps, 2)}
-                  <span className="ml-1 text-xs font-normal text-[#71717A]">Mbps</span>
+                <p className="mt-1 truncate font-mono text-sm font-medium text-[#F4F4F5]">
+                  {result.server.colo
+                    ? `${result.server.colo}${result.server.city ? ` (${result.server.city})` : ''}`
+                    : '—'}
                 </p>
-              </div>
-
-              <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
-                <p className="font-mono text-[11px] uppercase tracking-wide text-emerald-400">
-                  Upload (P90)
-                </p>
-                <p
-                  data-testid="metric-upload"
-                  className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#F4F4F5]"
-                >
-                  {formatMetric(result.uploadMbps, 2)}
-                  <span className="ml-1 text-xs font-normal text-[#71717A]">Mbps</span>
+                <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#71717A]">
+                  {result.downloadedBytes > 0
+                    ? `↓ ${formatBytes(result.downloadedBytes)} / ↑ ${formatBytes(result.uploadedBytes)}`
+                    : 'Menunggu pengukuran'}
                 </p>
               </div>
             </div>
 
-            <ThroughputChart samples={samples} phase={phase} />
+            <ThroughputChart
+              samples={samples}
+              phase={phase}
+              downloadAvg={result.downloadStats?.averageMbps ?? result.downloadMbps}
+              uploadAvg={result.uploadStats?.averageMbps ?? result.uploadMbps}
+            />
 
-            {/* Server metadata + Methodology footnote */}
-            <div className="flex flex-col justify-between gap-2 text-[11px] text-[#71717A] sm:flex-row sm:items-center">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
-                <span>
-                  Edge:{' '}
-                  <span className="text-[#A1A1AA]">
-                    {result.server.colo
-                      ? `${result.server.colo}${result.server.city ? ` (${result.server.city}, ${result.server.country ?? ''})` : result.server.country ? ` (${result.server.country})` : ''}`
-                      : '—'}
-                  </span>
-                </span>
-                {result.downloadedBytes > 0 && (
-                  <span>
-                    Data terpakai:{' '}
-                    <span className="text-[#A1A1AA]">
-                      ↓ {formatBytes(result.downloadedBytes)} / ↑ {formatBytes(result.uploadedBytes)}
-                    </span>
-                  </span>
-                )}
-              </div>
-              <span>
-                Ping dikoreksi dengan header <span className="font-mono">Server-Timing</span>; payload dibatasi waktu &amp; kuota.
-              </span>
-            </div>
+            <p className="text-[11px] text-[#71717A]">
+              Metodologi: Ping dikoreksi header <span className="font-mono">Server-Timing</span>;
+              Download &amp; Upload dihitung dari jendela sampling hingga{' '}
+              {Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} detik/fase (membuang sampel TCP
+              slow-start pertama saat ≥ 4 sampel tersedia) untuk menampilkan Average, Max, dan Min
+              Mbps.
+            </p>
           </section>
 
           {/* Section 2: Real DoH DNS Latency Benchmark */}
           <section
             aria-labelledby="doh-section-heading"
-            className="space-y-4 rounded-lg border border-white/[0.08] bg-[#111216]/70 p-4 sm:p-5"
+            className="surface-panel space-y-4 rounded-lg p-4 sm:p-5"
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -528,7 +701,7 @@ export default function NetSpeedtestPage() {
               <p className="text-xs text-[#A1A1AA]">Benchmark DoH dihentikan sebelum semua resolver selesai.</p>
             )}
 
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
+            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-[#0A0A0C]">
               {PUBLIC_RESOLVERS.map((resolver) => {
                 const entry = dohResults.find((r) => r.resolverId === resolver.id)
                 const isFastest = fastestDoh?.resolverId === resolver.id
@@ -594,11 +767,10 @@ export default function NetSpeedtestPage() {
 
             <div className="flex flex-col justify-between gap-3 pt-1 text-xs text-[#A1A1AA] sm:flex-row sm:items-center">
               <p className="text-[11px] text-[#71717A]">
-                Catatan kejujuran: AdGuard DNS tidak mengirim header{' '}
-                <span className="font-mono">Access-Control-Allow-Origin</span>, dan frontend HTTP/3
-                (QUIC) Quad9 juga tidak menyertakannya secara konsisten — sehingga keduanya diukur
-                secara jujur lewat round-trip HTTPS (<span className="font-mono">no-cors</span>) tanpa
-                memverifikasi isi jawaban DNS.
+                Catatan kejujuran: Semua kueri DoH mencoba mode <span className="font-mono">CORS</span> terlebih
+                dahulu. Untuk resolver tanpa header CORS/CORP konsisten (AdGuard / Quad9 HTTP/3),
+                mode <span className="font-mono">COEP: require-corp</span> dapat membatasi respons
+                opaque — namun seluruh IP/DoT resolver tersebut tetap dapat dipilih di Network Optimizer.
               </p>
 
               <Link

@@ -2,31 +2,31 @@
  * Real browser speed test against Cloudflare's public measurement endpoints
  * (`speed.cloudflare.com/__down` & `__up`, CORS `*`, Timing-Allow-Origin `*`).
  *
- * Methodology (kept intentionally transparent so the numbers can be audited):
- * - **Latency**: 1 warm-up + N `__down?bytes=0` requests on a warm HTTP/2 connection. Each
+ * Methodology (v2 — extended sampling & Average / Max / Min telemetry):
+ * - **Latency**: 1 warm-up + 20 `__down?bytes=0` requests on a warm HTTP/2 connection. Each
  *   sample is "fetch → response headers" minus the server processing time that Cloudflare
  *   reports in the `Server-Timing` header (largest `dur`, conservative). Result = median.
  * - **Jitter**: mean absolute difference between consecutive latency samples (RFC 3550 style).
- * - **Download**: progressively larger payloads (100 kB → 25 MB) streamed through a
- *   `ReadableStream` reader. Per-request throughput is `bytes × 8 / transfer time` (first
- *   byte → last byte). Final value = 90th percentile of requests ≥ 1 MB, like Cloudflare's own
- *   speed test. Bounded by a time budget and a data cap to protect mobile quotas.
- * - **Upload**: progressively larger random (incompressible) payloads POSTed to `__up`. Fetch
- *   exposes no upload progress, so throughput is `bytes × 8 / (elapsed − 1 RTT)`.
+ * - **Download**: progressively larger payloads (250 kB → 10 MB) streamed over a 14s sampling
+ *   window (`LIVE_SAMPLE_INTERVAL_MS = 250ms` slices). Drops the initial TCP slow-start sample
+ *   when ≥ 4 slices exist and reports arithmetic Average (primary), Max, and Min Mbps.
+ * - **Upload**: progressively sized incompressible random payloads POSTed to `__up` across
+ *   a 14s sampling window, computing per-chunk throughput corrected by 1 RTT and reporting
+ *   Average (primary), Max, and Min Mbps.
  */
 
 const ENDPOINT = 'https://speed.cloudflare.com'
 
-export const PING_SAMPLES = 12
-const DOWNLOAD_SIZES = [100_000, 1_000_000, 2_000_000, 5_000_000] as const
-const UPLOAD_SIZES = [100_000, 1_000_000, 2_000_000, 5_000_000] as const
-const MAX_STAGE_CHUNKS = 6
-const STAGE_BUDGET_MS = 8_000
-const DOWNLOAD_DATA_CAP = 25_000_000
-const UPLOAD_DATA_CAP = 15_000_000
+export const PING_SAMPLES = 20
+export const SPEEDTEST_STAGE_BUDGET_MS = 14_000
+const DOWNLOAD_SIZES = [250_000, 1_000_000, 2_500_000, 5_000_000, 10_000_000] as const
+const UPLOAD_SIZES = [250_000, 1_000_000, 2_000_000, 4_000_000, 6_000_000] as const
+const MAX_STAGE_CHUNKS = 24
+const DOWNLOAD_DATA_CAP = 120_000_000
+const UPLOAD_DATA_CAP = 60_000_000
 const REQUEST_TIMEOUT_MS = 15_000
-const MIN_PARTIAL_MS = 500
-const LIVE_SAMPLE_INTERVAL_MS = 200
+const MIN_PARTIAL_MS = 400
+const LIVE_SAMPLE_INTERVAL_MS = 250
 
 export type SpeedtestPhase = 'idle' | 'latency' | 'download' | 'upload' | 'done' | 'error' | 'stopped'
 
@@ -35,6 +35,13 @@ export interface ThroughputSample {
   /** ms since phase start */
   t: number
   mbps: number
+}
+
+export interface SpeedMetricStats {
+  averageMbps: number
+  maxMbps: number
+  minMbps: number
+  sampleCount: number
 }
 
 export interface SpeedtestServerInfo {
@@ -48,8 +55,14 @@ export interface SpeedtestResult {
   pingMs: number | null
   jitterMs: number | null
   pingSamplesMs: number[]
+  /** Primary download speed (equals `downloadStats.averageMbps`). */
   downloadMbps: number | null
+  /** Primary upload speed (equals `uploadStats.averageMbps`). */
   uploadMbps: number | null
+  downloadStats: SpeedMetricStats | null
+  uploadStats: SpeedMetricStats | null
+  downloadDurationMs: number
+  uploadDurationMs: number
   downloadedBytes: number
   uploadedBytes: number
   server: SpeedtestServerInfo
@@ -93,6 +106,33 @@ export function computeJitter(samples: readonly number[]): number {
   return total / (samples.length - 1)
 }
 
+/**
+ * Computes Average, Max, and Min throughput statistics from raw Mbps samples.
+ * Drops the single initial TCP slow-start sample whenever ≥ 4 samples exist.
+ */
+export function computeSpeedStats(samples: readonly number[]): SpeedMetricStats | null {
+  const valid = samples.filter((value) => Number.isFinite(value) && value > 0)
+  if (valid.length === 0) return null
+
+  const scored = valid.length >= 4 ? valid.slice(1) : valid
+  let sum = 0
+  let maxMbps = -Infinity
+  let minMbps = Infinity
+
+  for (const v of scored) {
+    sum += v
+    if (v > maxMbps) maxMbps = v
+    if (v < minMbps) minMbps = v
+  }
+
+  return {
+    averageMbps: sum / scored.length,
+    maxMbps,
+    minMbps,
+    sampleCount: scored.length,
+  }
+}
+
 /** Parses `Server-Timing: name;dur=3, other;dur=25` and returns the largest duration (ms). */
 export function parseServerTimingMs(header: string | null): number {
   if (!header) return 0
@@ -112,14 +152,17 @@ function mapFetchError(error: unknown, signal: AbortSignal, timedOut: boolean = 
   if (error instanceof SpeedtestError) return error
   if (signal.aborted) return abortError()
   if (timedOut || (error instanceof DOMException && error.name === 'TimeoutError')) {
-    return new SpeedtestError('timeout', 'Server pengujian tidak merespons tepat waktu. Koneksi sangat lambat atau tidak stabil.')
+    return new SpeedtestError(
+      'timeout',
+      'Server pengujian tidak merespons tepat waktu. Koneksi sangat lambat atau tidak stabil.',
+    )
   }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return new SpeedtestError('offline', 'Perangkat sedang offline. Sambungkan ke jaringan lalu ulangi.')
   }
   return new SpeedtestError(
     'blocked',
-    'Tidak dapat menghubungi speed.cloudflare.com. Permintaan kemungkinan diblokir oleh adblocker/ekstensi privasi, filter DNS/firewall jaringan (kantor, kampus, ISP), pembatasan sementara (rate-limit) Cloudflare, atau kebijakan CORS. Tidak ada angka yang ditampilkan karena JunTools tidak memalsukan hasil.',
+    'Tidak dapat menghubungi speed.cloudflare.com. Permintaan kemungkinan diblokir oleh adblocker/ekstensi privasi, filter DNS/firewall jaringan (kantor, kampus, ISP), pembatasan sementara (rate-limit) Cloudflare, atau kebijakan CORS/COEP. Tidak ada angka yang ditampilkan karena JunTools tidak memalsukan hasil.',
   )
 }
 
@@ -174,6 +217,7 @@ async function measureLatency(
     try {
       const start = performance.now()
       const response = await fetch(`${ENDPOINT}/__down?bytes=0&r=${cacheBust()}`, {
+        mode: 'cors',
         cache: 'no-store',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
@@ -181,7 +225,9 @@ async function measureLatency(
       })
       const headersAt = performance.now()
       await response.arrayBuffer()
-      if (!response.ok) throw new SpeedtestError('http', `Server pengujian membalas HTTP ${response.status}.`)
+      if (!response.ok) {
+        throw new SpeedtestError('http', `Server pengujian membalas HTTP ${response.status}.`)
+      }
       result.server = readServerInfo(response.headers, result.server)
       if (i < 0) continue
       const serverMs = parseServerTimingMs(response.headers.get('server-timing'))
@@ -207,20 +253,24 @@ async function measureDownload(
   callbacks: SpeedtestCallbacks,
 ): Promise<void> {
   const phaseStart = performance.now()
-  const measurements: { bytes: number; mbps: number }[] = []
+  const sliceSamplesMbps: number[] = []
+  const chunkSamplesMbps: number[] = []
   let sizeIndex = 0
   let chunks = 0
 
   while (
     chunks < MAX_STAGE_CHUNKS &&
-    performance.now() - phaseStart < STAGE_BUDGET_MS &&
+    performance.now() - phaseStart < SPEEDTEST_STAGE_BUDGET_MS &&
     result.downloadedBytes < DOWNLOAD_DATA_CAP
   ) {
     if (signal.aborted) throw abortError()
     chunks += 1
     const size = DOWNLOAD_SIZES[sizeIndex]
-    const remainingBudget = STAGE_BUDGET_MS - (performance.now() - phaseStart)
-    const { signal: linked, isTimedOut, cleanup } = withTimeout(signal, Math.max(remainingBudget, 1_000) + 2_000)
+    const remainingBudget = SPEEDTEST_STAGE_BUDGET_MS - (performance.now() - phaseStart)
+    const { signal: linked, isTimedOut, cleanup } = withTimeout(
+      signal,
+      Math.max(remainingBudget, 1_500) + 2_500,
+    )
     let received = 0
     let firstByteAt = 0
     let lastSampleAt = 0
@@ -228,6 +278,7 @@ async function measureDownload(
     let budgetExceeded = false
     try {
       const response = await fetch(`${ENDPOINT}/__down?bytes=${size}&r=${cacheBust()}`, {
+        mode: 'cors',
         cache: 'no-store',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
@@ -249,12 +300,24 @@ async function measureDownload(
         received += value.byteLength
         result.downloadedBytes += value.byteLength
         if (now - lastSampleAt >= LIVE_SAMPLE_INTERVAL_MS) {
-          const mbps = ((received - lastSampleBytes) * 8) / ((now - lastSampleAt) / 1000) / 1e6
-          callbacks.onThroughput?.({ phase: 'download', t: now - phaseStart, mbps })
+          const sliceDeltaMs = now - lastSampleAt
+          const sliceBytes = received - lastSampleBytes
+          const mbps = (sliceBytes * 8) / (sliceDeltaMs / 1000) / 1e6
+          if (Number.isFinite(mbps) && mbps > 0) {
+            sliceSamplesMbps.push(mbps)
+            const liveStats = computeSpeedStats(sliceSamplesMbps)
+            callbacks.onThroughput?.({ phase: 'download', t: now - phaseStart, mbps })
+            callbacks.onPartial?.({
+              downloadStats: liveStats,
+              downloadMbps: liveStats?.averageMbps ?? null,
+              downloadedBytes: result.downloadedBytes,
+              downloadDurationMs: Math.round(now - phaseStart),
+            })
+          }
           lastSampleAt = now
           lastSampleBytes = received
         }
-        if (now - phaseStart > STAGE_BUDGET_MS) {
+        if (now - phaseStart > SPEEDTEST_STAGE_BUDGET_MS) {
           budgetExceeded = true
           await reader.cancel().catch(() => undefined)
           break
@@ -263,8 +326,11 @@ async function measureDownload(
     } catch (error) {
       const mapped = mapFetchError(error, signal, isTimedOut())
       if (mapped.kind === 'aborted') throw mapped
-      // If earlier chunks already produced valid measurements, gracefully finalize instead of discarding them
-      if (measurements.length > 0 || (mapped.kind === 'timeout' && received > 0)) {
+      if (
+        sliceSamplesMbps.length > 0 ||
+        chunkSamplesMbps.length > 0 ||
+        (mapped.kind === 'timeout' && received > 0)
+      ) {
         budgetExceeded = true
       } else {
         throw mapped
@@ -273,23 +339,37 @@ async function measureDownload(
       cleanup()
     }
 
-    const transferMs = performance.now() - (firstByteAt || performance.now())
+    const nowAfter = performance.now()
+    const transferMs = nowAfter - (firstByteAt || nowAfter)
     if (received > 0 && transferMs > 0 && (!budgetExceeded || transferMs >= MIN_PARTIAL_MS)) {
       const mbps = (received * 8) / (transferMs / 1000) / 1e6
-      measurements.push({ bytes: received, mbps })
-      callbacks.onThroughput?.({ phase: 'download', t: performance.now() - phaseStart, mbps })
+      if (Number.isFinite(mbps) && mbps > 0) {
+        chunkSamplesMbps.push(mbps)
+        if (sliceSamplesMbps.length === 0) {
+          sliceSamplesMbps.push(mbps)
+        }
+        callbacks.onThroughput?.({ phase: 'download', t: nowAfter - phaseStart, mbps })
+      }
     }
     if (budgetExceeded) break
-    // Escalate payload size while transfers complete quickly (< 1 s)
     if (transferMs < 1_000 && sizeIndex < DOWNLOAD_SIZES.length - 1) sizeIndex += 1
   }
 
-  if (!measurements.length) {
+  const allSamples = sliceSamplesMbps.length >= 2 ? sliceSamplesMbps : chunkSamplesMbps
+  const stats = computeSpeedStats(allSamples)
+  if (!stats) {
     throw new SpeedtestError('timeout', 'Tidak ada data unduhan yang cukup untuk diukur.')
   }
-  const large = measurements.filter((m) => m.bytes >= 1_000_000)
-  result.downloadMbps = percentile((large.length ? large : measurements).map((m) => m.mbps), 90)
-  callbacks.onPartial?.({ downloadMbps: result.downloadMbps, downloadedBytes: result.downloadedBytes })
+
+  result.downloadDurationMs = Math.round(performance.now() - phaseStart)
+  result.downloadStats = stats
+  result.downloadMbps = stats.averageMbps
+  callbacks.onPartial?.({
+    downloadMbps: result.downloadMbps,
+    downloadStats: result.downloadStats,
+    downloadDurationMs: result.downloadDurationMs,
+    downloadedBytes: result.downloadedBytes,
+  })
 }
 
 function createRandomPayload(maxSize: number): Uint8Array {
@@ -309,19 +389,19 @@ async function measureUpload(
   const phaseStart = performance.now()
   const payload = createRandomPayload(UPLOAD_SIZES[UPLOAD_SIZES.length - 1])
   const rtt = result.pingMs ?? 0
-  const measurements: { bytes: number; mbps: number }[] = []
+  const uploadSamplesMbps: number[] = []
   let sizeIndex = 0
   let chunks = 0
 
   while (
     chunks < MAX_STAGE_CHUNKS &&
-    performance.now() - phaseStart < STAGE_BUDGET_MS &&
+    performance.now() - phaseStart < SPEEDTEST_STAGE_BUDGET_MS &&
     result.uploadedBytes < UPLOAD_DATA_CAP
   ) {
     if (signal.aborted) throw abortError()
     chunks += 1
     const size = UPLOAD_SIZES[sizeIndex]
-    const remainingBudget = STAGE_BUDGET_MS - (performance.now() - phaseStart)
+    const remainingBudget = SPEEDTEST_STAGE_BUDGET_MS - (performance.now() - phaseStart)
     const chunkTimeout = Math.min(Math.max(remainingBudget, 2_000) + 3_000, 10_000)
     const { signal: linked, isTimedOut, cleanup } = withTimeout(signal, chunkTimeout)
     let elapsed = 0
@@ -329,6 +409,7 @@ async function measureUpload(
       const start = performance.now()
       const response = await fetch(`${ENDPOINT}/__up?r=${cacheBust()}`, {
         method: 'POST',
+        mode: 'cors',
         headers: { 'Content-Type': 'text/plain' },
         body: payload.slice(0, size),
         cache: 'no-store',
@@ -338,13 +419,15 @@ async function measureUpload(
       })
       elapsed = performance.now() - start
       await response.arrayBuffer().catch(() => undefined)
-      if (!response.ok) throw new SpeedtestError('http', `Server pengujian membalas HTTP ${response.status}.`)
+      if (!response.ok) {
+        throw new SpeedtestError('http', `Server pengujian membalas HTTP ${response.status}.`)
+      }
       result.server = readServerInfo(response.headers, result.server)
       result.uploadedBytes += size
     } catch (error) {
       const mapped = mapFetchError(error, signal, isTimedOut())
       if (mapped.kind === 'aborted') throw mapped
-      if (measurements.length > 0) break
+      if (uploadSamplesMbps.length > 0) break
       throw mapped
     } finally {
       cleanup()
@@ -352,17 +435,40 @@ async function measureUpload(
 
     const transferMs = Math.max(elapsed - rtt, elapsed * 0.5)
     const mbps = (size * 8) / (transferMs / 1000) / 1e6
-    measurements.push({ bytes: size, mbps })
-    callbacks.onThroughput?.({ phase: 'upload', t: performance.now() - phaseStart, mbps })
-    if (elapsed < 1_000 && sizeIndex < UPLOAD_SIZES.length - 1) sizeIndex += 1
+    if (Number.isFinite(mbps) && mbps > 0) {
+      uploadSamplesMbps.push(mbps)
+      const now = performance.now()
+      const liveStats = computeSpeedStats(uploadSamplesMbps)
+      callbacks.onThroughput?.({ phase: 'upload', t: now - phaseStart, mbps })
+      callbacks.onPartial?.({
+        uploadStats: liveStats,
+        uploadMbps: liveStats?.averageMbps ?? null,
+        uploadedBytes: result.uploadedBytes,
+        uploadDurationMs: Math.round(now - phaseStart),
+      })
+    }
+
+    if (elapsed < 900 && sizeIndex < UPLOAD_SIZES.length - 1) {
+      sizeIndex += 1
+    } else if (elapsed > 4_000 && sizeIndex > 0) {
+      sizeIndex -= 1
+    }
   }
 
-  if (!measurements.length) {
+  const stats = computeSpeedStats(uploadSamplesMbps)
+  if (!stats) {
     throw new SpeedtestError('timeout', 'Tidak ada data unggahan yang cukup untuk diukur.')
   }
-  const large = measurements.filter((m) => m.bytes >= 1_000_000)
-  result.uploadMbps = percentile((large.length ? large : measurements).map((m) => m.mbps), 90)
-  callbacks.onPartial?.({ uploadMbps: result.uploadMbps, uploadedBytes: result.uploadedBytes })
+
+  result.uploadDurationMs = Math.round(performance.now() - phaseStart)
+  result.uploadStats = stats
+  result.uploadMbps = stats.averageMbps
+  callbacks.onPartial?.({
+    uploadMbps: result.uploadMbps,
+    uploadStats: result.uploadStats,
+    uploadDurationMs: result.uploadDurationMs,
+    uploadedBytes: result.uploadedBytes,
+  })
 }
 
 export function createEmptySpeedtestResult(): SpeedtestResult {
@@ -372,6 +478,10 @@ export function createEmptySpeedtestResult(): SpeedtestResult {
     pingSamplesMs: [],
     downloadMbps: null,
     uploadMbps: null,
+    downloadStats: null,
+    uploadStats: null,
+    downloadDurationMs: 0,
+    uploadDurationMs: 0,
     downloadedBytes: 0,
     uploadedBytes: 0,
     server: { colo: null, country: null, city: null, asn: null },
@@ -379,7 +489,10 @@ export function createEmptySpeedtestResult(): SpeedtestResult {
   }
 }
 
-export async function runSpeedtest(signal: AbortSignal, callbacks: SpeedtestCallbacks = {}): Promise<SpeedtestResult> {
+export async function runSpeedtest(
+  signal: AbortSignal,
+  callbacks: SpeedtestCallbacks = {},
+): Promise<SpeedtestResult> {
   const result = createEmptySpeedtestResult()
   callbacks.onPhase?.('latency')
   await measureLatency(signal, result, callbacks)
