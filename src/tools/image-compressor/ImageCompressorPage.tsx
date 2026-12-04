@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -84,7 +85,7 @@ export default function ImageCompressorPage() {
   useClipboardPaste(addFiles, !isCompressing)
 
   useEffect(() => {
-    document.title = 'Image Compressor — JunTools'
+    document.title = 'Image Compressor — JunPicts | JunTools'
   }, [])
 
   const hasItems = items.length > 0
@@ -97,23 +98,19 @@ export default function ImageCompressorPage() {
 
   return (
     <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
-      <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            Image Compressor
-          </h1>
-          <p className="text-xs text-[#A1A1AA] sm:text-sm">
-            Kompresi batch JPG, PNG, WebP, &amp; HEIC di Web Worker dengan metrik penghematan
-            ukuran real-time.
-          </p>
-        </div>
-
-        {hasItems && (
-          <div className="hidden sm:block">
-            <PrivacyBadge variant="compact" />
-          </div>
-        )}
-      </header>
+      <ToolHeader
+        suiteName="JunPicts / JunVids"
+        categoryLabel="Gambar"
+        title="Image Compressor"
+        description="Kompresi batch JPG, PNG, WebP, & HEIC di Web Worker dengan metrik penghematan ukuran real-time."
+        rightSlot={
+          hasItems ? (
+            <div className="hidden sm:block">
+              <PrivacyBadge variant="compact" />
+            </div>
+          ) : undefined
+        }
+      />
 
       {rejectedFiles.length > 0 && (
         <section
@@ -499,7 +496,7 @@ export default function ImageCompressorPage() {
                           onChange={(e) =>
                             updateSettings({ customQuality: Number(e.target.value) })
                           }
-                          className="w-full accent-[#38BDF8]"
+                          className="jun-slider w-full"
                         />
                       </div>
 

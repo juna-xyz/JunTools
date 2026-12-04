@@ -32,7 +32,7 @@ export function ProgressBar({
         aria-valuemin={0}
         aria-valuemax={safeTotal}
         aria-valuenow={clamped}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-[#17191F]"
+        className="h-2 w-full overflow-hidden rounded-full border border-white/[0.06] bg-[#0A0A0C] p-px"
       >
         <div
           className="progress-shimmer relative h-full overflow-hidden rounded-full bg-[#38BDF8] transition-all duration-200 ease-out"

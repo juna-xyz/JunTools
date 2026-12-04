@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
@@ -56,7 +57,7 @@ export default function JpgToPdfPage() {
   useClipboardPaste(addFiles, !isConverting)
 
   useEffect(() => {
-    document.title = 'Image to PDF (JPG/PNG/WebP/HEIC) — JunTools'
+    document.title = 'Image to PDF (JPG/PNG/WebP/HEIC) — JunFiles | JunTools'
   }, [])
 
   const progressLabel = (() => {
@@ -75,23 +76,19 @@ export default function JpgToPdfPage() {
   return (
     <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
       {/* Compact Tool Header */}
-      <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            Image to PDF
-          </h1>
-          <p className="text-xs text-[#A1A1AA] sm:text-sm">
-            Gabungkan gambar JPG, PNG, WebP, &amp; HEIC (foto iPhone) menjadi satu dokumen PDF di
-            browser.
-          </p>
-        </div>
-
-        {hasItems && (
-          <div className="hidden sm:block">
-            <PrivacyBadge variant="compact" />
-          </div>
-        )}
-      </header>
+      <ToolHeader
+        suiteName="JunFiles"
+        categoryLabel="PDF"
+        title="Image to PDF"
+        description="Gabungkan gambar JPG, PNG, WebP, & HEIC (foto iPhone) menjadi satu dokumen PDF di browser."
+        rightSlot={
+          hasItems ? (
+            <div className="hidden sm:block">
+              <PrivacyBadge variant="compact" />
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* Isolated Per-File Validation / Corrupt File Errors */}
       {rejectedFiles.length > 0 && (

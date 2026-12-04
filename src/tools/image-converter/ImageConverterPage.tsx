@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -72,7 +73,7 @@ export default function ImageConverterPage() {
   useClipboardPaste(addFiles, !isProcessing)
 
   useEffect(() => {
-    document.title = 'Image Converter (HEIC, WebP, PNG, JPG) — JunTools'
+    document.title = 'Image Converter (HEIC, WebP, PNG, JPG) — JunPicts | JunTools'
   }, [])
 
   const hasItems = items.length > 0
@@ -85,23 +86,19 @@ export default function ImageConverterPage() {
   return (
     <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
       {/* Compact Header */}
-      <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5] sm:text-2xl">
-            Image Converter
-          </h1>
-          <p className="text-xs text-[#A1A1AA] sm:text-sm">
-            Konversi HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG, &amp; PNG ke JPG, PNG, atau WebP secara
-            lokal.
-          </p>
-        </div>
-
-        {hasItems && (
-          <div className="hidden sm:block">
-            <PrivacyBadge variant="compact" />
-          </div>
-        )}
-      </header>
+      <ToolHeader
+        suiteName="JunPicts / JunVids"
+        categoryLabel="Gambar"
+        title="Image Converter"
+        description="Konversi HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG, & PNG ke JPG, PNG, atau WebP secara lokal."
+        rightSlot={
+          hasItems ? (
+            <div className="hidden sm:block">
+              <PrivacyBadge variant="compact" />
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* Isolated Rejected File Errors */}
       {rejectedFiles.length > 0 && (
@@ -465,7 +462,7 @@ export default function ImageConverterPage() {
                       onChange={(e) =>
                         updateSettings({ qualityPercent: Number(e.target.value) })
                       }
-                      className="w-full accent-[#38BDF8] disabled:opacity-40"
+                      className="jun-slider w-full"
                     />
                     <div className="flex justify-between font-mono text-[10px] text-[#71717A]">
                       <span>50%</span>

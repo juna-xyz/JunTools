@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -59,7 +60,7 @@ export default function PdfToImagePage() {
   const wakeLockActive = useWakeLock(isRendering || isZipping)
 
   useEffect(() => {
-    document.title = 'PDF to Image — JunTools'
+    document.title = 'PDF to Image — JunFiles | JunTools'
   }, [])
 
   const canRender = Boolean(pdfInfo && !isRendering && targetPageNumbers.length > 0)
@@ -70,23 +71,19 @@ export default function PdfToImagePage() {
 
   return (
     <div className={`space-y-6 ${pdfInfo ? 'pb-24 md:pb-0' : ''}`}>
-      <header className="flex flex-col gap-1 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-50 sm:text-2xl">
-            PDF to Image
-          </h1>
-          <p className="text-xs text-zinc-400 sm:text-sm">
-            Render halaman dokumen PDF menjadi gambar JPG atau PNG resolusi tinggi langsung di
-            browser.
-          </p>
-        </div>
-
-        {pdfInfo && (
-          <div className="hidden sm:block">
-            <PrivacyBadge variant="compact" />
-          </div>
-        )}
-      </header>
+      <ToolHeader
+        suiteName="JunFiles"
+        categoryLabel="PDF"
+        title="PDF to Image"
+        description="Render halaman dokumen PDF menjadi gambar JPG atau PNG resolusi tinggi langsung di browser."
+        rightSlot={
+          pdfInfo ? (
+            <div className="hidden sm:block">
+              <PrivacyBadge variant="compact" />
+            </div>
+          ) : undefined
+        }
+      />
 
       {error && (
         <div

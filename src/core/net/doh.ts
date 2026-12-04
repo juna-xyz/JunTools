@@ -99,9 +99,10 @@ async function timedQuery(
   const { signal: linked, cleanup } = linkAbort(signal, DOH_TIMEOUT_MS)
   try {
     const start = performance.now()
-    if (resolver.corsReadable) {
+    try {
       const response = await fetch(url, {
         method: 'GET',
+        mode: 'cors',
         headers: { Accept: 'application/dns-message' },
         cache: 'no-store',
         credentials: 'omit',
@@ -114,20 +115,37 @@ async function timedQuery(
       const header = parseDnsHeader(body)
       if (!header || header.id !== id) throw new Error('Respons DNS tidak valid')
       return { ms, rcode: header.rcode, answerCount: header.answerCount, opaque: false }
+    } catch (corsErr) {
+      // Only fall back to no-cors opaque RTT timing when the resolver is known not to emit CORS
+      // headers AND we are not failing under strict abort/timeout.
+      if (
+        !resolver.corsReadable &&
+        corsErr instanceof TypeError &&
+        !linked.aborted
+      ) {
+        const opaqueStart = performance.now()
+        try {
+          await fetch(url, {
+            method: 'GET',
+            mode: 'no-cors',
+            cache: 'no-store',
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            signal: linked,
+          })
+          const ms = performance.now() - opaqueStart
+          return { ms, rcode: null, answerCount: null, opaque: true }
+        } catch (opaqueErr) {
+          if (typeof self !== 'undefined' && self.crossOriginIsolated === true) {
+            throw new Error(
+              'Resolver tidak menyertakan header CORS/CORP untuk mode crossOriginIsolated (tetap tersedia di Network Optimizer).',
+            )
+          }
+          throw opaqueErr
+        }
+      }
+      throw corsErr
     }
-
-    // Resolver does not send CORS headers: an opaque request still measures the genuine HTTPS
-    // round-trip to the resolver, but the DNS answer cannot be read or verified by JavaScript.
-    await fetch(url, {
-      method: 'GET',
-      mode: 'no-cors',
-      cache: 'no-store',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      signal: linked,
-    })
-    const ms = performance.now() - start
-    return { ms, rcode: null, answerCount: null, opaque: true }
   } finally {
     cleanup()
   }
@@ -139,7 +157,7 @@ export function describeFetchError(error: unknown): string {
     if (error.name === 'AbortError') return 'Dihentikan.'
   }
   if (error instanceof TypeError) {
-    return 'Permintaan diblokir (CORS, adblocker, firewall, atau jaringan offline).'
+    return 'Permintaan diblokir (CORS/CORP, adblocker, firewall, atau jaringan offline).'
   }
   return error instanceof Error ? error.message : 'Kesalahan tidak dikenal.'
 }
