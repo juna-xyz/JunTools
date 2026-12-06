@@ -23,7 +23,9 @@ import {
 } from '../../../core/sr/ai-sr-engine'
 import type { EngineLoadState } from '../../video-compressor/types'
 import {
+  buildSrVideoFallbackFilterChain,
   buildSrVideoFilterChain,
+  computeAdaptiveVideoEncodingParams,
   computeSafeSrVideoTarget,
   DEFAULT_VIDEO_SR_SETTINGS,
   SR_VIDEO_HARD_MAX_DESKTOP_BYTES,
@@ -606,6 +608,7 @@ export function useVideoUpscaler() {
             isMobile: isMobileViewport,
             signal: abortController.signal,
             suppressModelProgress: idx > 0,
+            detailBoost: 'subtle',
             onProgress:
               idx === 0
                 ? (info) => {
@@ -671,6 +674,14 @@ export function useVideoUpscaler() {
           isEn ? 'Encoding upscaled MP4 (H.264)…' : 'Menggabungkan MP4 H.264 hasil AI…',
         )
 
+        const aiEnc = computeAdaptiveVideoEncodingParams(
+          finalOutWidth,
+          finalOutHeight,
+          aiFps,
+          settings.level,
+          currentRuntime.mode,
+        )
+
         const muxArgs: string[] = [
           '-y',
           '-framerate',
@@ -687,9 +698,13 @@ export function useVideoUpscaler() {
           '-c:v',
           'libx264',
           '-crf',
-          String(spec.crf),
+          String(aiEnc.crf),
+          '-maxrate',
+          aiEnc.maxrate,
+          '-bufsize',
+          aiEnc.bufsize,
           '-preset',
-          currentRuntime.mode === 'multi-thread' ? 'veryfast' : 'ultrafast',
+          aiEnc.preset,
           '-pix_fmt',
           'yuv420p',
           '-movflags',
@@ -769,37 +784,66 @@ export function useVideoUpscaler() {
       // Level 1: Fast DSP direct FFmpeg WASM filter chain
       ffmpeg.on('progress', handleDspProgress)
       const filterChain = buildSrVideoFilterChain(settings.level, targetEstimate)
-      const args: string[] = [
-        '-i',
-        inputPath,
-        '-vf',
-        filterChain,
-        '-c:v',
-        'libx264',
-        '-crf',
-        String(spec.crf),
-        '-preset',
-        'ultrafast',
-        '-pix_fmt',
-        'yuv420p',
-        '-movflags',
-        '+faststart',
-      ]
+      const encoding = computeAdaptiveVideoEncodingParams(
+        targetEstimate?.targetWidth ?? video.width,
+        targetEstimate?.targetHeight ?? video.height,
+        null,
+        settings.level,
+        currentRuntime.mode,
+      )
 
-      if (settings.muteAudio) {
-        args.push('-an')
-      } else {
-        args.push('-c:a', 'aac', '-b:a', spec.audioBitrate)
+      const buildL1Args = (vf: string): string[] => {
+        const nextArgs: string[] = [
+          '-y',
+          '-i',
+          inputPath,
+          '-vf',
+          vf,
+          '-c:v',
+          'libx264',
+          '-crf',
+          String(encoding.crf),
+          '-maxrate',
+          encoding.maxrate,
+          '-bufsize',
+          encoding.bufsize,
+          '-preset',
+          encoding.preset,
+          '-pix_fmt',
+          'yuv420p',
+          '-movflags',
+          '+faststart',
+        ]
+        if (settings.muteAudio) {
+          nextArgs.push('-an')
+        } else {
+          nextArgs.push('-c:a', 'aac', '-b:a', spec.audioBitrate)
+        }
+        nextArgs.push(outputPath)
+        return nextArgs
       }
-
-      args.push(outputPath)
 
       setStatusLabel(
         isEn
           ? `Running ${spec.badge}: ${spec.nameEn}…`
           : `Menjalankan ${spec.badge}: ${spec.name}…`,
       )
-      const exitCode = await ffmpeg.exec(args)
+      let exitCode = await ffmpeg.exec(buildL1Args(filterChain))
+
+      if (cancelledRef.current || !isMountedRef.current) return
+
+      if (exitCode !== 0) {
+        const fallbackFilterChain = buildSrVideoFallbackFilterChain(
+          settings.level,
+          targetEstimate,
+        )
+        setStatusLabel(
+          isEn
+            ? `Retrying ${spec.badge} with compatibility filter…`
+            : `Mengulang ${spec.badge} dengan filter kompatibilitas…`,
+        )
+        exitCode = await ffmpeg.exec(buildL1Args(fallbackFilterChain))
+      }
 
       if (cancelledRef.current || !isMountedRef.current) return
 

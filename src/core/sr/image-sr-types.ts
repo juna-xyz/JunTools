@@ -30,11 +30,11 @@ export const IMAGE_SR_LEVELS: Record<ImageSrLevelId, ImageSrLevelSpec> = {
     nameEn: 'Fast DSP',
     engineKind: 'dsp',
     engineBadge: 'DSP · 0 KB',
-    algorithm: 'Lanczos-3 + Luma Unsharp',
+    algorithm: 'Lanczos-3 + Edge-Aware CAS',
     description:
-      'Tanpa unduh model AI (0 KB). Resampling Lanczos-3 + penajaman cepat langsung di Web Worker untuk foto ringan & dokumen.',
+      'Tanpa unduh model AI (0 KB). Resampling Lanczos-3 + penajaman adaptif anti-halo langsung di Web Worker untuk foto & dokumen.',
     descriptionEn:
-      'Zero model download (0 KB). Fast Lanczos-3 resampling + luma sharpen inside a Web Worker for crisp daily photos & docs.',
+      'Zero model download (0 KB). Fast Lanczos-3 resampling + anti-halo adaptive detail inside a Web Worker for crisp daily photos & docs.',
     allowedScales: [1.5, 2],
     defaultScaleDesktop: 2,
     defaultScaleMobile: 2,
@@ -47,11 +47,11 @@ export const IMAGE_SR_LEVELS: Record<ImageSrLevelId, ImageSrLevelSpec> = {
     engineKind: 'ai',
     modelId: 'espcn-x3',
     engineBadge: 'AI · ~242 KB',
-    algorithm: 'ESPCN 3× ONNX (WebGPU / WASM)',
+    algorithm: 'ESPCN 3× + Seamless Feathering',
     description:
-      'Model neural ringan client-side (~242 KB, cache lokal) dengan tiled inference untuk memulihkan ketajaman tepi secara natural.',
+      'Model neural ringan client-side (~242 KB, cache lokal) dengan tile overlap mulus bebas garis sambungan & edge-aware micro-detail.',
     descriptionEn:
-      'Lightweight client-side neural SR (~242 KB, locally cached) with tiled inference for natural edge reconstruction.',
+      'Lightweight client-side neural SR (~242 KB, locally cached) with seamless feathered tile blending & subtle edge-aware micro-detail.',
     allowedScales: [2, 3],
     defaultScaleDesktop: 3,
     defaultScaleMobile: 2,
@@ -64,11 +64,11 @@ export const IMAGE_SR_LEVELS: Record<ImageSrLevelId, ImageSrLevelSpec> = {
     engineKind: 'ai',
     modelId: 'realesr-general-x4v3',
     engineBadge: 'AI Deblur · ~4.6 MB',
-    algorithm: 'Real-ESRGAN Compact v3 ONNX (Tiled)',
+    algorithm: 'Real-ESRGAN v3 + Feathered Tiling',
     description:
-      'Model restorasi & deblurring client-side (~4.6 MB, cache lokal) dengan tiled inference aman memori untuk foto blur & kompresi.',
+      'Restorasi AI & deblurring tekstur halus (~4.6 MB, cache lokal) dengan tile feathering mulus bebas seam + perlindungan anti-halo.',
     descriptionEn:
-      'Client-side deblurring & restoration model (~4.6 MB, locally cached) with memory-safe tiled inference for blurry & compressed images.',
+      'Client-side AI restoration & fine-texture deblurring (~4.6 MB, locally cached) with seamless feathered tiling and anti-halo detail recovery.',
     allowedScales: [3, 4],
     defaultScaleDesktop: 4,
     defaultScaleMobile: 3,

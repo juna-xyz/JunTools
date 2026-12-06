@@ -1,5 +1,5 @@
 import { Check, Maximize, RotateCw, Scan, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import {
   fullFrameQuad,
   orderQuadPoints,
@@ -35,11 +35,6 @@ export function CornerCropEditor({
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const draggingRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    setQuad(draft.quad)
-    setRotation(draft.rotation)
-  }, [draft])
 
   const updateCornerFromPointer = useCallback((index: number, clientX: number, clientY: number) => {
     const stage = stageRef.current

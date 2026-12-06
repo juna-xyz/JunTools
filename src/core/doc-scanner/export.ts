@@ -18,7 +18,7 @@ function formatToMime(format: DocExportFormat): 'image/jpeg' | 'image/png' | 'im
 export async function canvasToImageBlob(
   canvas: HTMLCanvasElement,
   mime: 'image/jpeg' | 'image/png' | 'image/webp',
-  quality: number = 0.92,
+  quality: number = 0.88,
 ): Promise<Blob> {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
@@ -71,7 +71,7 @@ async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
       canvas.width = 0
       canvas.height = 0
       throw new Error('Konteks 2D Canvas tidak tersedia.')
-    }
+      }
     ctx.drawImage(img, 0, 0)
     return canvas
   } finally {
@@ -89,7 +89,7 @@ async function encodePageBlobAsFormat(
   }
   const canvas = await decodeBlobToCanvas(page.renderedBlob)
   try {
-    return await canvasToImageBlob(canvas, targetMime, 0.92)
+    return await canvasToImageBlob(canvas, targetMime, 0.88)
   } finally {
     canvas.width = 0
     canvas.height = 0
@@ -182,7 +182,7 @@ export async function exportDocPagesAsZip(
     })
   }
 
-  const zipBlob = await createZipBlob(entries, 0)
+  const zipBlob = await createZipBlob(entries, format === 'png' ? 6 : 0)
   return {
     blob: zipBlob,
     fileName: sanitizeFileNameWithExt(baseName || 'scan-dokumen', 'zip'),

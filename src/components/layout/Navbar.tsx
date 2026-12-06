@@ -48,8 +48,8 @@ export function Navbar() {
               <circle cx="14.5" cy="7" r="1.25" fill="#38BDF8" />
             </svg>
             <span>JunTools</span>
-            <span className="rounded border border-white/[0.08] bg-[#111216] px-1.5 py-px font-mono text-[10px] font-medium text-[#A1A1AA]">
-              v2
+            <span className="rounded border border-white/[0.10] bg-[#111216] px-1.5 py-px font-mono text-[10px] font-medium text-[#A1A1AA]">
+              v2.2
             </span>
           </Link>
 

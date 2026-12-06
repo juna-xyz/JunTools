@@ -17,7 +17,7 @@ import {
   Video,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type ComponentType, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { PrivacyBadge } from '../components/layout/PrivacyBadge'
 import { getLocalizedSuite, getLocalizedTool } from '../core/i18n'
@@ -77,7 +77,7 @@ function ToolCard({
         <span
           className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border transition-colors duration-200 ${
             isActive
-              ? 'border-white/[0.08] bg-[#17191F] text-zinc-200 group-hover:border-white/[0.18] group-hover:text-white'
+              ? 'border-white/[0.13] bg-[#1C202B] text-zinc-100 group-hover:border-[#38BDF8]/40 group-hover:text-white'
               : 'border-white/[0.06] bg-[#14161B] text-zinc-500'
           }`}
         >
@@ -85,11 +85,11 @@ function ToolCard({
         </span>
 
         <div className="flex items-center gap-1.5 font-mono text-[10px]">
-          <span className="rounded border border-white/[0.07] bg-[#0A0A0C] px-2 py-0.5 text-zinc-400">
+          <span className="rounded border border-white/[0.10] bg-[#0D0F14] px-2 py-0.5 text-zinc-400">
             {categoryLabel}
           </span>
           {isActive ? (
-            <span className="inline-flex items-center gap-1.5 rounded border border-white/[0.10] bg-[#17191F] px-2 py-0.5 text-zinc-100">
+            <span className="inline-flex items-center gap-1.5 rounded border border-white/[0.12] bg-[#1C202B] px-2 py-0.5 text-zinc-100">
               <span className="h-1.5 w-1.5 rounded-full bg-[#38BDF8]" aria-hidden="true" />
               Active
             </span>
@@ -125,7 +125,7 @@ function ToolCard({
         {tool.highlights.map((tag) => (
           <span
             key={tag}
-            className="rounded border border-white/[0.05] bg-[#0A0A0C]/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500"
+            className="rounded border border-white/[0.10] bg-[#0D0F14] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
           >
             {tag}
           </span>
@@ -142,7 +142,7 @@ function ToolCard({
         data-testid={`tool-card-${tool.id}`}
         onMouseMove={handleTactileMouseMove}
         style={{ animationDelay: `${delayMs}ms` }}
-        className="tactile-card animate-enter-up group block h-full rounded-lg border border-white/[0.08] bg-[#111216] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.18] hover:bg-[#14161C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+        className="tool-card tactile-card animate-enter-up group block h-full rounded-lg transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
       >
         {content}
       </Link>
@@ -165,13 +165,38 @@ export function LandingPage() {
   const { locale, pick } = useT()
   const [selectedSuite, setSelectedSuite] = useState<SuiteFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     document.title = pick(
-      'JunTools v2 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan',
-      'JunTools v2 — Privacy-First File, Media, AI Super Resolution & Network Suite',
+      'JunTools v2.2 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan',
+      'JunTools v2.2 — Privacy-First File, Media, AI Super Resolution & Network Suite',
     )
   }, [pick])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const target = event.target as HTMLElement | null
+        const tag = target?.tagName
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target?.isContentEditable
+        ) {
+          return
+        }
+        event.preventDefault()
+        searchInputRef.current?.focus()
+      } else if (event.key === 'Escape' && document.activeElement === searchInputRef.current) {
+        setSearchQuery('')
+        searchInputRef.current?.blur()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const suiteTabs: ReadonlyArray<{ id: SuiteFilter; label: string }> = [
     { id: 'all', label: pick('Semua', 'All') },
@@ -269,7 +294,7 @@ export function LandingPage() {
             <div
               role="tablist"
               aria-label={pick('Filter sub-suite JunTools', 'Filter JunTools sub-suites')}
-              className="inline-flex min-w-max items-center rounded-md border border-white/[0.08] bg-[#111216] p-0.5"
+              className="inline-flex min-w-max items-center rounded-md border border-white/[0.10] bg-[#111216] p-0.5"
             >
               {suiteTabs.map((tab) => {
                 const active = selectedSuite === tab.id
@@ -285,7 +310,7 @@ export function LandingPage() {
                     onClick={() => setSelectedSuite(tab.id)}
                     className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded px-3.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-[32px] sm:px-3 ${
                       active
-                        ? 'bg-[#17191F] text-zinc-50 ring-1 ring-white/[0.10]'
+                        ? 'bg-[#17191F] text-zinc-50 ring-1 ring-white/[0.12]'
                         : 'text-zinc-500 hover:text-zinc-300'
                     }`}
                   >
@@ -311,15 +336,16 @@ export function LandingPage() {
                 aria-hidden="true"
               />
               <input
+                ref={searchInputRef}
                 type="search"
                 id="catalog-search-input"
                 aria-label={pick('Cari utilitas JunTools', 'Search JunTools utilities')}
                 placeholder={pick('Cari tool (PDF, scan, AI, DNS)…', 'Search tools (PDF, scan, AI, DNS)…')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#111216] pr-11 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#38BDF8] focus:outline-none sm:min-h-[32px] sm:w-72 sm:pr-8"
+                className="min-h-[44px] w-full rounded-md border border-white/[0.10] bg-[#111216] pr-11 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#38BDF8] focus:outline-none sm:min-h-[32px] sm:w-72 sm:pr-9"
               />
-              {searchQuery && (
+              {searchQuery ? (
                 <button
                   type="button"
                   aria-label={pick('Hapus pencarian', 'Clear search')}
@@ -328,6 +354,13 @@ export function LandingPage() {
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 </button>
+              ) : (
+                <kbd
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border border-white/[0.10] bg-[#17191F] px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 sm:inline-flex"
+                >
+                  /
+                </kbd>
               )}
             </div>
 

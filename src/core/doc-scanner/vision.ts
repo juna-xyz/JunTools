@@ -12,6 +12,8 @@ export interface QuadDetectionResult {
   quad: DocQuad | null
   confidence: number
   coverageRatio: number
+  isLowLight?: boolean
+  meanLuminance?: number
 }
 
 export function defaultDocQuad(): DocQuad {
@@ -250,10 +252,205 @@ function computeOtsu(hist: Int32Array, total: number): { threshold: number; sepa
   return { threshold: bestT, separation: bestSep }
 }
 
+function computeSobelMagnitude(
+  field: Float32Array,
+  gw: number,
+  gh: number,
+): { grad: Float32Array; maxGrad: number } {
+  const grad = new Float32Array(gw * gh)
+  let maxGrad = 0
+  for (let y = 1; y < gh - 1; y += 1) {
+    const ym = (y - 1) * gw
+    const yc = y * gw
+    const yp = (y + 1) * gw
+    for (let x = 1; x < gw - 1; x += 1) {
+      const i00 = field[ym + x - 1]
+      const i01 = field[ym + x]
+      const i02 = field[ym + x + 1]
+      const i10 = field[yc + x - 1]
+      const i12 = field[yc + x + 1]
+      const i20 = field[yp + x - 1]
+      const i21 = field[yp + x]
+      const i22 = field[yp + x + 1]
+
+      const gx = -i00 + i02 - 2 * i10 + 2 * i12 - i20 + i22
+      const gy = -i00 - 2 * i01 - i02 + i20 + 2 * i21 + i22
+      const mag = Math.hypot(gx, gy)
+      grad[yc + x] = mag
+      if (mag > maxGrad) maxGrad = mag
+    }
+  }
+  return { grad, maxGrad }
+}
+
+function morphClose3x3(mask: Uint8Array, gw: number, gh: number): Uint8Array {
+  const total = gw * gh
+  const dilated = new Uint8Array(total)
+  for (let y = 0; y < gh; y += 1) {
+    const y0 = y > 0 ? y - 1 : 0
+    const y2 = y + 1 < gh ? y + 1 : gh - 1
+    for (let x = 0; x < gw; x += 1) {
+      const x0 = x > 0 ? x - 1 : 0
+      const x2 = x + 1 < gw ? x + 1 : gw - 1
+      let hit = 0
+      for (let ky = y0; ky <= y2 && hit === 0; ky += 1) {
+        const row = ky * gw
+        for (let kx = x0; kx <= x2; kx += 1) {
+          if (mask[row + kx] === 1) {
+            hit = 1
+            break
+          }
+        }
+      }
+      dilated[y * gw + x] = hit
+    }
+  }
+
+  const closed = new Uint8Array(total)
+  for (let y = 0; y < gh; y += 1) {
+    const y0 = y > 0 ? y - 1 : 0
+    const y2 = y + 1 < gh ? y + 1 : gh - 1
+    for (let x = 0; x < gw; x += 1) {
+      if (dilated[y * gw + x] === 0) continue
+      const x0 = x > 0 ? x - 1 : 0
+      const x2 = x + 1 < gw ? x + 1 : gw - 1
+      let keep = 1
+      for (let ky = y0; ky <= y2 && keep === 1; ky += 1) {
+        const row = ky * gw
+        for (let kx = x0; kx <= x2; kx += 1) {
+          if (dilated[row + kx] === 0) {
+            keep = 0
+            break
+          }
+        }
+      }
+      closed[y * gw + x] = keep
+    }
+  }
+
+  return closed
+}
+
 /**
- * Pure TypeScript document quadrilateral detector designed for ~120 FPS budget (< 8ms per frame).
- * Uses downscaled blurred luminance + Otsu largest bright component contour hull reduction,
- * falling back to Sobel edge hull reduction when scene illumination is low contrast.
+ * Refines 4 hull corners toward local Sobel edge peaks along each quad side
+ * (sub-pixel contour smoothing, clamped strictly within +-0.022 normalized).
+ */
+function refineQuadEdges(
+  quad: DocQuad,
+  grad: Float32Array,
+  maxGrad: number,
+  gw: number,
+  gh: number,
+): DocQuad {
+  if (maxGrad < 20) return quad
+  const minPeak = Math.max(22, maxGrad * 0.2)
+  const edgeShiftX = [0, 0, 0, 0]
+  const edgeShiftY = [0, 0, 0, 0]
+
+  for (let e = 0; e < 4; e += 1) {
+    const a = quad[e]
+    const b = quad[(e + 1) % 4]
+    const ax = a.x * gw
+    const ay = a.y * gh
+    const bx = b.x * gw
+    const by = b.y * gh
+    const ex = bx - ax
+    const ey = by - ay
+    const len = Math.hypot(ex, ey)
+    if (len < 12) continue
+
+    const nx = -ey / len
+    const ny = ex / len
+    let wSum = 0
+    let shiftSum = 0
+    let hits = 0
+
+    for (let s = 1; s <= 6; s += 1) {
+      const t = s / 7
+      const px = ax + ex * t
+      const py = ay + ey * t
+      let bestD = 0
+      let bestMag = -1
+
+      for (let d = -3; d <= 3; d += 1) {
+        const sx = Math.round(px + nx * d)
+        const sy = Math.round(py + ny * d)
+        if (sx < 1 || sx >= gw - 1 || sy < 1 || sy >= gh - 1) continue
+        const mag = grad[sy * gw + sx]
+        if (mag > bestMag) {
+          bestMag = mag
+          bestD = d
+        }
+      }
+
+      if (bestMag >= minPeak) {
+        shiftSum += bestD * bestMag
+        wSum += bestMag
+        hits += 1
+      }
+    }
+
+    if (hits >= 3 && wSum > 0) {
+      const avgD = Math.max(-2.5, Math.min(2.5, shiftSum / wSum))
+      edgeShiftX[e] = (nx * avgD) / gw
+      edgeShiftY[e] = (ny * avgD) / gh
+    }
+  }
+
+  const refinedPts: Point2D[] = []
+  for (let i = 0; i < 4; i += 1) {
+    const prevEdge = (i + 3) % 4
+    const nextEdge = i
+    const dx = Math.max(-0.022, Math.min(0.022, (edgeShiftX[prevEdge] + edgeShiftX[nextEdge]) * 0.65))
+    const dy = Math.max(-0.022, Math.min(0.022, (edgeShiftY[prevEdge] + edgeShiftY[nextEdge]) * 0.65))
+    refinedPts.push({
+      x: clamp01(quad[i].x + dx),
+      y: clamp01(quad[i].y + dy),
+    })
+  }
+
+  return orderQuadPoints(refinedPts)
+}
+
+function measurePerimeterEdgeSupport(
+  quad: DocQuad,
+  grad: Float32Array,
+  threshold: number,
+  gw: number,
+  gh: number,
+): number {
+  let supported = 0
+  const totalSamples = 40
+  for (let e = 0; e < 4; e += 1) {
+    const a = quad[e]
+    const b = quad[(e + 1) % 4]
+    for (let s = 0; s < 10; s += 1) {
+      const t = (s + 0.5) / 10
+      const gx = Math.round((a.x + (b.x - a.x) * t) * gw)
+      const gy = Math.round((a.y + (b.y - a.y) * t) * gh)
+      let localMax = 0
+      for (let dy = -2; dy <= 2; dy += 1) {
+        const sy = Math.min(gh - 1, Math.max(0, gy + dy))
+        const row = sy * gw
+        for (let dx = -2; dx <= 2; dx += 1) {
+          const sx = Math.min(gw - 1, Math.max(0, gx + dx))
+          const m = grad[row + sx]
+          if (m > localMax) localMax = m
+        }
+      }
+      if (localMax >= threshold) {
+        supported += 1
+      }
+    }
+  }
+  return supported / totalSamples
+}
+
+/**
+ * Pure TypeScript document quadrilateral detector designed for 120Hz budget (< 8ms per frame).
+ * v2.2 adds adaptive dim-scene/low-contrast histogram stretching + gamma lift,
+ * morphological mask closing, center-weighted component scoring, sub-pixel Sobel edge refinement,
+ * and chroma-augmented gradient fallback with perimeter edge-support scoring.
  */
 export function detectDocumentQuad(
   rgba: Uint8ClampedArray,
@@ -261,16 +458,20 @@ export function detectDocumentQuad(
   height: number,
 ): QuadDetectionResult {
   if (width < 24 || height < 24 || rgba.length < width * height * 4) {
-    return { quad: null, confidence: 0, coverageRatio: 0 }
+    return { quad: null, confidence: 0, coverageRatio: 0, isLowLight: false, meanLuminance: 0 }
   }
 
-  const maxGrid = 160
+  const maxGrid = 192
   const scale = Math.min(1, maxGrid / Math.max(width, height))
   const gw = Math.max(24, Math.round(width * scale))
   const gh = Math.max(24, Math.round(height * scale))
   const totalPixels = gw * gh
 
-  const lum = new Float32Array(totalPixels)
+  const rawLum = new Float32Array(totalPixels)
+  const chroma = new Float32Array(totalPixels)
+  const rawHist = new Int32Array(256)
+  let sumLum = 0
+
   for (let gy = 0; gy < gh; gy += 1) {
     const sy = Math.min(height - 1, Math.floor((gy + 0.5) * (height / gh)))
     const rowOff = sy * width * 4
@@ -278,11 +479,56 @@ export function detectDocumentQuad(
     for (let gx = 0; gx < gw; gx += 1) {
       const sx = Math.min(width - 1, Math.floor((gx + 0.5) * (width / gw)))
       const idx = rowOff + sx * 4
-      lum[gRow + gx] = 0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2]
+      const r = rgba[idx]
+      const g = rgba[idx + 1]
+      const b = rgba[idx + 2]
+      const l = 0.299 * r + 0.587 * g + 0.114 * b
+      rawLum[gRow + gx] = l
+      chroma[gRow + gx] = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(b - r))
+      sumLum += l
+      const bin = Math.min(255, Math.max(0, Math.round(l)))
+      rawHist[bin] += 1
     }
   }
 
-  // Gentle 3x3 Gaussian blur to suppress sensor grain before thresholding
+  const meanLuma = sumLum / totalPixels
+  const isLowLight = meanLuma < 68
+
+  // Adaptive percentile stretch + gamma lift for dim or low-contrast scenes
+  const lowTarget = Math.floor(totalPixels * 0.02)
+  const highTarget = Math.floor(totalPixels * 0.02)
+  let p02 = 0
+  let p98 = 255
+  let acc = 0
+  for (let i = 0; i < 256; i += 1) {
+    acc += rawHist[i]
+    if (acc >= lowTarget) {
+      p02 = i
+      break
+    }
+  }
+  acc = 0
+  for (let i = 255; i >= 0; i -= 1) {
+    acc += rawHist[i]
+    if (acc >= highTarget) {
+      p98 = i
+      break
+    }
+  }
+  const dynRange = p98 - p02
+  const stretched = new Float32Array(totalPixels)
+  if ((dynRange >= 16 && dynRange < 155) || (meanLuma < 80 && dynRange >= 16)) {
+    const invSpan = 1 / Math.max(16, dynRange)
+    const gamma = meanLuma < 85 ? 0.72 : 0.88
+    for (let i = 0; i < totalPixels; i += 1) {
+      const norm = Math.min(1, Math.max(0, (rawLum[i] - p02) * invSpan))
+      stretched[i] = Math.pow(norm, gamma) * 255
+    }
+  } else {
+    stretched.set(rawLum)
+  }
+
+  // Gentle 3x3 Gaussian blur to suppress sensor noise before thresholding/edges
   const blurred = new Float32Array(totalPixels)
   const hist = new Int32Array(256)
   for (let y = 0; y < gh; y += 1) {
@@ -292,34 +538,37 @@ export function detectDocumentQuad(
       const xm = Math.max(0, x - 1)
       const xp = Math.min(gw - 1, x + 1)
       const val =
-        (lum[ym * gw + xm] +
-          2 * lum[ym * gw + x] +
-          lum[ym * gw + xp] +
-          2 * lum[y * gw + xm] +
-          4 * lum[y * gw + x] +
-          2 * lum[y * gw + xp] +
-          lum[yp * gw + xm] +
-          2 * lum[yp * gw + x] +
-          lum[yp * gw + xp]) /
+        (stretched[ym * gw + xm] +
+          2 * stretched[ym * gw + x] +
+          stretched[ym * gw + xp] +
+          2 * stretched[y * gw + xm] +
+          4 * stretched[y * gw + x] +
+          2 * stretched[y * gw + xp] +
+          stretched[yp * gw + xm] +
+          2 * stretched[yp * gw + x] +
+          stretched[yp * gw + xp]) /
         16
+
       blurred[y * gw + x] = val
       const bin = Math.min(255, Math.max(0, Math.round(val)))
       hist[bin] += 1
     }
   }
 
-  // Primary Path: Otsu bright foreground segmentation (paper on darker desk/surface)
+  const { grad, maxGrad } = computeSobelMagnitude(blurred, gw, gh)
+
+  // Primary Path: Otsu bright foreground segmentation + morphological closing + center bias
   const { threshold, separation } = computeOtsu(hist, totalPixels)
-  if (separation >= 22) {
-    const mask = new Uint8Array(totalPixels)
+  if (separation >= 18) {
+    const rawMask = new Uint8Array(totalPixels)
     for (let i = 0; i < totalPixels; i += 1) {
-      mask[i] = blurred[i] >= threshold ? 1 : 0
+      rawMask[i] = blurred[i] >= threshold ? 1 : 0
     }
+    const mask = morphClose3x3(rawMask, gw, gh)
 
     const compId = new Int32Array(totalPixels)
     const queue = new Int32Array(totalPixels)
-    let bestComp = 0
-    let bestArea = 0
+    const candidates: Array<{ id: number; area: number; score: number }> = []
     let nextId = 1
 
     for (let start = 0; start < totalPixels; start += 1) {
@@ -328,6 +577,8 @@ export function detectDocumentQuad(
       nextId += 1
       let head = 0
       let tail = 0
+      let sumX = 0
+      let sumY = 0
       queue[tail++] = start
       compId[start] = id
 
@@ -335,6 +586,8 @@ export function detectDocumentQuad(
         const cur = queue[head++]
         const cx = cur % gw
         const cy = (cur - cx) / gw
+        sumX += cx
+        sumY += cy
 
         if (cx > 0) {
           const n = cur - 1
@@ -366,14 +619,23 @@ export function detectDocumentQuad(
         }
       }
 
-      if (tail > bestArea) {
-        bestArea = tail
-        bestComp = id
+      const compRatio = tail / totalPixels
+      if (compRatio >= 0.08 && compRatio <= 0.94) {
+        const centroidX = sumX / tail / gw
+        const centroidY = sumY / tail / gh
+        const centerDist = Math.hypot(centroidX - 0.5, centroidY - 0.5)
+        const centerWeight = Math.max(0, 1 - centerDist / 0.72)
+        const score = tail * (0.65 + 0.35 * centerWeight)
+        candidates.push({ id, area: tail, score })
       }
     }
 
-    const compRatio = bestArea / totalPixels
-    if (bestComp > 0 && compRatio >= 0.1 && compRatio <= 0.94) {
+    candidates.sort((a, b) => b.score - a.score)
+
+    for (let c = 0; c < Math.min(2, candidates.length); c += 1) {
+      const bestComp = candidates[c].id
+      const bestArea = candidates[c].area
+
       const boundary: Point2D[] = []
       for (let y = 0; y < gh; y += 1) {
         for (let x = 0; x < gw; x += 1) {
@@ -396,69 +658,91 @@ export function detectDocumentQuad(
 
       const hull = convexHull(boundary)
       const reduced = reduceHullToQuad(hull)
-      if (reduced) {
-        const ordered = orderQuadPoints(reduced)
-        const geom = validateQuadGeometry(ordered, 30, 150, 0.1, 0.96)
-        if (geom.valid) {
-          // Verify pixel IoU between rasterized quad and detected component
-          let intersect = 0
-          let quadPixels = 0
-          for (let y = 0; y < gh; y += 2) {
-            const py = (y + 0.5) / gh
-            for (let x = 0; x < gw; x += 2) {
-              const px = (x + 0.5) / gw
-              const inQ = pointInConvexQuad(px, py, ordered)
-              const inC = compId[y * gw + x] === bestComp
-              if (inQ) quadPixels += 1
-              if (inQ && inC) intersect += 1
-            }
-          }
-          const compSample = bestArea * 0.25
-          const union = quadPixels + compSample - intersect
-          const iou = union > 0 ? intersect / union : 0
+      if (!reduced) continue
 
-          if (iou >= 0.68) {
-            const sepScore = Math.min(1, separation / 75)
-            const confidence = Math.min(0.99, Math.max(0.55, 0.52 * iou + 0.48 * sepScore))
-            return {
-              quad: ordered,
-              confidence: Number(confidence.toFixed(2)),
-              coverageRatio: Number(geom.areaRatio.toFixed(2)),
-            }
-          }
+      const baseOrdered = orderQuadPoints(reduced)
+      const baseGeom = validateQuadGeometry(baseOrdered, 30, 150, 0.08, 0.96)
+      if (!baseGeom.valid) continue
+
+      const refined = refineQuadEdges(baseOrdered, grad, maxGrad, gw, gh)
+      const refinedGeom = validateQuadGeometry(refined, 30, 150, 0.08, 0.96)
+      const finalQuad = refinedGeom.valid ? refined : baseOrdered
+      const finalAreaRatio = refinedGeom.valid ? refinedGeom.areaRatio : baseGeom.areaRatio
+
+      // Verify pixel IoU between rasterized quad and detected component
+      let intersect = 0
+      let quadPixels = 0
+      for (let y = 0; y < gh; y += 2) {
+        const py = (y + 0.5) / gh
+        for (let x = 0; x < gw; x += 2) {
+          const px = (x + 0.5) / gw
+          const inQ = pointInConvexQuad(px, py, finalQuad)
+          const inC = compId[y * gw + x] === bestComp
+          if (inQ) quadPixels += 1
+          if (inQ && inC) intersect += 1
+        }
+      }
+      const compSample = bestArea * 0.25
+      const union = quadPixels + compSample - intersect
+      const iou = union > 0 ? intersect / union : 0
+
+      if (iou >= 0.66) {
+        const sepScore = Math.min(1, separation / 75)
+        const confidence = Math.min(0.99, Math.max(0.55, 0.52 * iou + 0.48 * sepScore))
+        return {
+          quad: finalQuad,
+          confidence: Number(confidence.toFixed(2)),
+          coverageRatio: Number(finalAreaRatio.toFixed(2)),
+          isLowLight,
+          meanLuminance: Math.round(meanLuma),
         }
       }
     }
   }
 
-  // Fallback Path: Sobel Gradient strong-edge contour hull reduction
-  const grad = new Float32Array(totalPixels)
-  let maxGrad = 0
-  for (let y = 1; y < gh - 1; y += 1) {
-    for (let x = 1; x < gw - 1; x += 1) {
-      const i00 = blurred[(y - 1) * gw + (x - 1)]
-      const i01 = blurred[(y - 1) * gw + x]
-      const i02 = blurred[(y - 1) * gw + (x + 1)]
-      const i10 = blurred[y * gw + (x - 1)]
-      const i12 = blurred[y * gw + (x + 1)]
-      const i20 = blurred[(y + 1) * gw + (x - 1)]
-      const i21 = blurred[(y + 1) * gw + x]
-      const i22 = blurred[(y + 1) * gw + (x + 1)]
-
-      const gx = -i00 + i02 - 2 * i10 + 2 * i12 - i20 + i22
-      const gy = -i00 - 2 * i01 - i02 + i20 + 2 * i21 + i22
-      const mag = Math.hypot(gx, gy)
-      grad[y * gw + x] = mag
-      if (mag > maxGrad) maxGrad = mag
+  // Fallback Path: Chroma-augmented Sobel gradient (handles low-contrast / warm-desk scenes)
+  const { grad: chromaGrad } = computeSobelMagnitude(chroma, gw, gh)
+  const combinedGrad = new Float32Array(totalPixels)
+  let maxCombined = 0
+  for (let y = 2; y < gh - 2; y += 1) {
+    const row = y * gw
+    for (let x = 2; x < gw - 2; x += 1) {
+      const val = grad[row + x] + 1.35 * chromaGrad[row + x]
+      combinedGrad[row + x] = val
+      if (val > maxCombined) maxCombined = val
     }
   }
 
-  if (maxGrad >= 42) {
-    const edgeThreshold = Math.max(36, maxGrad * 0.26)
+  if (maxCombined >= 34) {
+    const binCount = 256
+    const gradHist = new Int32Array(binCount)
+    let interiorCount = 0
+    for (let y = 2; y < gh - 2; y += 1) {
+      const row = y * gw
+      for (let x = 2; x < gw - 2; x += 1) {
+        const bin = Math.min(binCount - 1, Math.floor((combinedGrad[row + x] / maxCombined) * (binCount - 1)))
+        gradHist[bin] += 1
+        interiorCount += 1
+      }
+    }
+
+    // Select top ~12% edge energy threshold via histogram
+    const topTarget = Math.max(24, Math.floor(interiorCount * 0.12))
+    let gAcc = 0
+    let p88Bin = binCount - 1
+    for (let b = binCount - 1; b >= 0; b -= 1) {
+      gAcc += gradHist[b]
+      if (gAcc >= topTarget) {
+        p88Bin = b
+        break
+      }
+    }
+    const edgeThreshold = Math.max(26, (p88Bin / (binCount - 1)) * maxCombined)
     const edgePts: Point2D[] = []
     for (let y = 2; y < gh - 2; y += 1) {
+      const row = y * gw
       for (let x = 2; x < gw - 2; x += 1) {
-        if (grad[y * gw + x] >= edgeThreshold) {
+        if (combinedGrad[row + x] >= edgeThreshold) {
           edgePts.push({ x: (x + 0.5) / gw, y: (y + 0.5) / gh })
         }
       }
@@ -468,33 +752,70 @@ export function detectDocumentQuad(
       const hull = convexHull(edgePts)
       const reduced = reduceHullToQuad(hull)
       if (reduced) {
-        const ordered = orderQuadPoints(reduced)
-        const geom = validateQuadGeometry(ordered, 40, 140, 0.12, 0.9)
-        if (geom.valid) {
-          return {
-            quad: ordered,
-            confidence: 0.72,
-            coverageRatio: Number(geom.areaRatio.toFixed(2)),
+        const baseOrdered = orderQuadPoints(reduced)
+        const baseGeom = validateQuadGeometry(baseOrdered, 38, 142, 0.12, 0.92)
+        if (baseGeom.valid) {
+          const refined = refineQuadEdges(baseOrdered, combinedGrad, maxCombined, gw, gh)
+          const refinedGeom = validateQuadGeometry(refined, 38, 142, 0.12, 0.92)
+          const finalQuad = refinedGeom.valid ? refined : baseOrdered
+          const finalArea = refinedGeom.valid ? refinedGeom.areaRatio : baseGeom.areaRatio
+
+          const support = measurePerimeterEdgeSupport(
+            finalQuad,
+            combinedGrad,
+            edgeThreshold * 0.75,
+            gw,
+            gh,
+          )
+          if (support >= 0.42) {
+            const confidence = Math.min(0.9, Math.max(0.55, 0.42 + 0.48 * support))
+            return {
+              quad: finalQuad,
+              confidence: Number(confidence.toFixed(2)),
+              coverageRatio: Number(finalArea.toFixed(2)),
+              isLowLight,
+              meanLuminance: Math.round(meanLuma),
+            }
           }
         }
       }
     }
   }
 
-  return { quad: null, confidence: 0, coverageRatio: 0 }
+  return {
+    quad: null,
+    confidence: 0,
+    coverageRatio: 0,
+    isLowLight,
+    meanLuminance: Math.round(meanLuma),
+  }
+}
+
+function medianOf3(a: number, b: number, c: number): number {
+  if (a > b) {
+    if (b > c) return b
+    return a > c ? c : a
+  }
+  if (a > c) return a
+  return b > c ? c : b
 }
 
 /**
- * Tracks consecutive matching quads so Auto Capture fires smoothly without shaky false triggers.
+ * Temporal median + velocity-adaptive EMA + micro-deadband quad tracker
+ * eliminating live viewfinder corner jitter and ignoring brief 1-2 frame focus drops.
  */
 export class QuadStabilityTracker {
   private readonly requiredFrames: number
   private readonly maxCornerDrift: number
   private readonly minConfidence: number
   private readonly cooldownMs: number
+  private readonly maxMissedFrames: number
+  private readonly deadband: number
 
   private stableCount = 0
+  private missedCount = 0
   private smoothedQuad: DocQuad | null = null
+  private history: DocQuad[] = []
   private lastCaptureMs = -Infinity
 
   constructor(options?: {
@@ -502,40 +823,60 @@ export class QuadStabilityTracker {
     maxCornerDrift?: number
     minConfidence?: number
     cooldownMs?: number
+    maxMissedFrames?: number
+    deadband?: number
   }) {
     this.requiredFrames = options?.requiredFrames ?? 6
-    this.maxCornerDrift = options?.maxCornerDrift ?? 0.028
-    this.minConfidence = options?.minConfidence ?? 0.72
+    this.maxCornerDrift = options?.maxCornerDrift ?? 0.032
+    this.minConfidence = options?.minConfidence ?? 0.68
     this.cooldownMs = options?.cooldownMs ?? 2200
+    this.maxMissedFrames = options?.maxMissedFrames ?? 2
+    this.deadband = options?.deadband ?? 0.0035
   }
 
   reset(): void {
     this.stableCount = 0
+    this.missedCount = 0
     this.smoothedQuad = null
+    this.history = []
   }
 
   push(
     result: QuadDetectionResult,
     nowMs: number,
+    allowAutoCapture: boolean = true,
   ): {
     stableProgress: number
     shouldAutoCapture: boolean
     smoothedQuad: DocQuad | null
   } {
     if (!result.quad || result.confidence < this.minConfidence) {
-      this.stableCount = Math.max(0, this.stableCount - 1)
-      if (this.stableCount === 0) {
-        this.smoothedQuad = null
+      this.missedCount += 1
+      if (this.missedCount <= this.maxMissedFrames && this.smoothedQuad) {
+        this.stableCount = Math.max(0, this.stableCount - 1)
+        return {
+          stableProgress: allowAutoCapture
+            ? Number((this.stableCount / this.requiredFrames).toFixed(2))
+            : 0,
+          shouldAutoCapture: false,
+          smoothedQuad: this.smoothedQuad,
+        }
       }
+      this.stableCount = 0
+      this.smoothedQuad = null
+      this.history = []
       return {
-        stableProgress: this.stableCount / this.requiredFrames,
+        stableProgress: 0,
         shouldAutoCapture: false,
-        smoothedQuad: this.smoothedQuad,
+        smoothedQuad: null,
       }
     }
 
+    this.missedCount = 0
+
     if (!this.smoothedQuad) {
       this.smoothedQuad = result.quad
+      this.history = [result.quad]
       this.stableCount = 1
     } else {
       let maxDrift = 0
@@ -545,18 +886,62 @@ export class QuadStabilityTracker {
 
       if (maxDrift <= this.maxCornerDrift) {
         this.stableCount = Math.min(this.requiredFrames, this.stableCount + 1)
-        const alpha = 0.45
-        const next: Point2D[] = []
-        for (let i = 0; i < 4; i += 1) {
-          next.push({
-            x: this.smoothedQuad[i].x * (1 - alpha) + result.quad[i].x * alpha,
-            y: this.smoothedQuad[i].y * (1 - alpha) + result.quad[i].y * alpha,
-          })
+        this.history.push(result.quad)
+        if (this.history.length > 3) {
+          this.history.shift()
         }
-        this.smoothedQuad = orderQuadPoints(next)
+
+        // Compute median (at 3 frames) or midpoint target to suppress single-frame outlier spikes
+        const targetQuad: Point2D[] = []
+        for (let i = 0; i < 4; i += 1) {
+          if (this.history.length === 3) {
+            targetQuad.push({
+              x: medianOf3(this.history[0][i].x, this.history[1][i].x, this.history[2][i].x),
+              y: medianOf3(this.history[0][i].y, this.history[1][i].y, this.history[2][i].y),
+            })
+          } else if (this.history.length === 2) {
+            targetQuad.push({
+              x: (this.history[0][i].x + this.history[1][i].x) * 0.5,
+              y: (this.history[0][i].y + this.history[1][i].y) * 0.5,
+            })
+          } else {
+            targetQuad.push(this.history[0][i])
+          }
+        }
+
+        let filteredDrift = 0
+        for (let i = 0; i < 4; i += 1) {
+          filteredDrift = Math.max(filteredDrift, dist(targetQuad[i], this.smoothedQuad[i]))
+        }
+
+        if (filteredDrift >= this.deadband) {
+          const alpha = Math.min(0.48, Math.max(0.14, 0.14 + filteredDrift * 9))
+          const next: Point2D[] = []
+          for (let i = 0; i < 4; i += 1) {
+            const cornerDrift = dist(targetQuad[i], this.smoothedQuad[i])
+            if (cornerDrift < this.deadband) {
+              next.push({ x: this.smoothedQuad[i].x, y: this.smoothedQuad[i].y })
+            } else {
+              next.push({
+                x: this.smoothedQuad[i].x * (1 - alpha) + targetQuad[i].x * alpha,
+                y: this.smoothedQuad[i].y * (1 - alpha) + targetQuad[i].y * alpha,
+              })
+            }
+          }
+          this.smoothedQuad = orderQuadPoints(next)
+        }
       } else {
         this.smoothedQuad = result.quad
+        this.history = [result.quad]
         this.stableCount = 1
+      }
+    }
+
+    if (!allowAutoCapture) {
+      return {
+        stableProgress: 0,
+        shouldAutoCapture: false,
+        smoothedQuad: this.smoothedQuad,
       }
     }
 
@@ -567,6 +952,7 @@ export class QuadStabilityTracker {
       this.lastCaptureMs = nowMs
       this.stableCount = 0
       this.smoothedQuad = null
+      this.history = []
       return {
         stableProgress: 1,
         shouldAutoCapture: true,
@@ -686,14 +1072,24 @@ function rotateCanvas(
   return out
 }
 
+function catmullRomWeights(t: number, out: Float32Array): void {
+  const t2 = t * t
+  const t3 = t2 * t
+  out[0] = -0.5 * t + t2 - 0.5 * t3
+  out[1] = 1 - 2.5 * t2 + 1.5 * t3
+  out[2] = 0.5 * t + 2 * t2 - 1.5 * t3
+  out[3] = -0.5 * t2 + 0.5 * t3
+}
+
 /**
- * Performs planar perspective deskew & crop via exact 8x8 inverse homography + bilinear resampling.
+ * Performs planar perspective deskew & crop via exact 8x8 inverse homography
+ * with 4x4 Catmull-Rom bicubic resampling (falling back to bilinear above 4.5 MP).
  */
 export function warpPerspectiveDocument(
   sourceCanvas: HTMLCanvasElement,
   quad: DocQuad,
   rotationDeg: 0 | 90 | 180 | 270 = 0,
-  maxLongEdge: number = 2200,
+  maxLongEdge: number = 2400,
 ): HTMLCanvasElement {
   const srcW = sourceCanvas.width
   const srcH = sourceCanvas.height
@@ -741,53 +1137,118 @@ export function warpPerspectiveDocument(
 
   const dstImage = outCtx.createImageData(outW, outH)
   const dstData = dstImage.data
+  const useBicubic = outW * outH <= 4_500_000
 
-  for (let y = 0; y < outH; y += 1) {
-    const h1y = h[1] * y + h[2]
-    const h4y = h[4] * y + h[5]
-    const h7y = h[7] * y + 1
-    const dstRow = y * outW * 4
+  if (useBicubic) {
+    const wx = new Float32Array(4)
+    const wy = new Float32Array(4)
+    const xs = new Int32Array(4)
+    const ys = new Int32Array(4)
 
-    for (let x = 0; x < outW; x += 1) {
-      const denom = h[6] * x + h7y
-      const invDenom = Math.abs(denom) > 1e-8 ? 1 / denom : 0
-      const sx = Math.min(srcW - 1, Math.max(0, (h[0] * x + h1y) * invDenom))
-      const sy = Math.min(srcH - 1, Math.max(0, (h[3] * x + h4y) * invDenom))
+    for (let y = 0; y < outH; y += 1) {
+      const h1y = h[1] * y + h[2]
+      const h4y = h[4] * y + h[5]
+      const h7y = h[7] * y + 1
+      const dstRow = y * outW * 4
 
-      const x0 = Math.floor(sx)
-      const y0 = Math.floor(sy)
-      const x1 = Math.min(srcW - 1, x0 + 1)
-      const y1 = Math.min(srcH - 1, y0 + 1)
-      const fx = sx - x0
-      const fy = sy - y0
+      for (let x = 0; x < outW; x += 1) {
+        const denom = h[6] * x + h7y
+        const invDenom = Math.abs(denom) > 1e-8 ? 1 / denom : 0
+        const sx = Math.min(srcW - 1, Math.max(0, (h[0] * x + h1y) * invDenom))
+        const sy = Math.min(srcH - 1, Math.max(0, (h[3] * x + h4y) * invDenom))
 
-      const w00 = (1 - fx) * (1 - fy)
-      const w10 = fx * (1 - fy)
-      const w01 = (1 - fx) * fy
-      const w11 = fx * fy
+        const ix = Math.floor(sx)
+        const iy = Math.floor(sy)
+        catmullRomWeights(sx - ix, wx)
+        catmullRomWeights(sy - iy, wy)
 
-      const i00 = (y0 * srcW + x0) * 4
-      const i10 = (y0 * srcW + x1) * 4
-      const i01 = (y1 * srcW + x0) * 4
-      const i11 = (y1 * srcW + x1) * 4
+        xs[0] = Math.min(srcW - 1, Math.max(0, ix - 1))
+        xs[1] = Math.min(srcW - 1, Math.max(0, ix))
+        xs[2] = Math.min(srcW - 1, Math.max(0, ix + 1))
+        xs[3] = Math.min(srcW - 1, Math.max(0, ix + 2))
 
-      const dstIdx = dstRow + x * 4
-      dstData[dstIdx] = Math.round(
-        srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11,
-      )
-      dstData[dstIdx + 1] = Math.round(
-        srcData[i00 + 1] * w00 +
-          srcData[i10 + 1] * w10 +
-          srcData[i01 + 1] * w01 +
-          srcData[i11 + 1] * w11,
-      )
-      dstData[dstIdx + 2] = Math.round(
-        srcData[i00 + 2] * w00 +
-          srcData[i10 + 2] * w10 +
-          srcData[i01 + 2] * w01 +
-          srcData[i11 + 2] * w11,
-      )
-      dstData[dstIdx + 3] = 255
+        ys[0] = Math.min(srcH - 1, Math.max(0, iy - 1))
+        ys[1] = Math.min(srcH - 1, Math.max(0, iy))
+        ys[2] = Math.min(srcH - 1, Math.max(0, iy + 1))
+        ys[3] = Math.min(srcH - 1, Math.max(0, iy + 2))
+
+        let accR = 0
+        let accG = 0
+        let accB = 0
+
+        for (let ky = 0; ky < 4; ky += 1) {
+          const wY = wy[ky]
+          const rowOff = ys[ky] * srcW
+          let rRow = 0
+          let gRow = 0
+          let bRow = 0
+          for (let kx = 0; kx < 4; kx += 1) {
+            const wX = wx[kx]
+            const p = (rowOff + xs[kx]) * 4
+            rRow += srcData[p] * wX
+            gRow += srcData[p + 1] * wX
+            bRow += srcData[p + 2] * wX
+          }
+          accR += rRow * wY
+          accG += gRow * wY
+          accB += bRow * wY
+        }
+
+        const dstIdx = dstRow + x * 4
+        dstData[dstIdx] = accR <= 0 ? 0 : accR >= 255 ? 255 : Math.round(accR)
+        dstData[dstIdx + 1] = accG <= 0 ? 0 : accG >= 255 ? 255 : Math.round(accG)
+        dstData[dstIdx + 2] = accB <= 0 ? 0 : accB >= 255 ? 255 : Math.round(accB)
+        dstData[dstIdx + 3] = 255
+      }
+    }
+  } else {
+    for (let y = 0; y < outH; y += 1) {
+      const h1y = h[1] * y + h[2]
+      const h4y = h[4] * y + h[5]
+      const h7y = h[7] * y + 1
+      const dstRow = y * outW * 4
+
+      for (let x = 0; x < outW; x += 1) {
+        const denom = h[6] * x + h7y
+        const invDenom = Math.abs(denom) > 1e-8 ? 1 / denom : 0
+        const sx = Math.min(srcW - 1, Math.max(0, (h[0] * x + h1y) * invDenom))
+        const sy = Math.min(srcH - 1, Math.max(0, (h[3] * x + h4y) * invDenom))
+
+        const x0 = Math.floor(sx)
+        const y0 = Math.floor(sy)
+        const x1 = Math.min(srcW - 1, x0 + 1)
+        const y1 = Math.min(srcH - 1, y0 + 1)
+        const fx = sx - x0
+        const fy = sy - y0
+
+        const w00 = (1 - fx) * (1 - fy)
+        const w10 = fx * (1 - fy)
+        const w01 = (1 - fx) * fy
+        const w11 = fx * fy
+
+        const i00 = (y0 * srcW + x0) * 4
+        const i10 = (y0 * srcW + x1) * 4
+        const i01 = (y1 * srcW + x0) * 4
+        const i11 = (y1 * srcW + x1) * 4
+
+        const dstIdx = dstRow + x * 4
+        dstData[dstIdx] = Math.round(
+          srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11,
+        )
+        dstData[dstIdx + 1] = Math.round(
+          srcData[i00 + 1] * w00 +
+            srcData[i10 + 1] * w10 +
+            srcData[i01 + 1] * w01 +
+            srcData[i11 + 1] * w11,
+        )
+        dstData[dstIdx + 2] = Math.round(
+          srcData[i00 + 2] * w00 +
+            srcData[i10 + 2] * w10 +
+            srcData[i01 + 2] * w01 +
+            srcData[i11 + 2] * w11,
+        )
+        dstData[dstIdx + 3] = 255
+      }
     }
   }
 
@@ -830,6 +1291,208 @@ function boxBlurFloat(src: Float32Array, width: number, height: number, radius: 
   return dst
 }
 
+/**
+ * Separable O(W*H) sliding-window morphological grayscale dilation (van Herk / monotonic deque).
+ */
+function dilateBoxFloat(src: Float32Array, width: number, height: number, radius: number): Float32Array {
+  const win = radius * 2 + 1
+  const temp = new Float32Array(width * height)
+  const dst = new Float32Array(width * height)
+  const rowPad = new Float32Array(width + radius * 2)
+  const colPad = new Float32Array(height + radius * 2)
+  const deque = new Int32Array(Math.max(width, height) + radius * 2)
+
+  for (let y = 0; y < height; y += 1) {
+    const rowOff = y * width
+    for (let i = 0; i < radius; i += 1) {
+      rowPad[i] = src[rowOff]
+    }
+    for (let x = 0; x < width; x += 1) {
+      rowPad[radius + x] = src[rowOff + x]
+    }
+    const lastVal = src[rowOff + width - 1]
+    for (let i = 0; i < radius; i += 1) {
+      rowPad[radius + width + i] = lastVal
+    }
+
+    let head = 0
+    let tail = 0
+    const total = width + radius * 2
+    for (let i = 0; i < total; i += 1) {
+      const val = rowPad[i]
+      while (head < tail && rowPad[deque[tail - 1]] <= val) {
+        tail -= 1
+      }
+      deque[tail] = i
+      tail += 1
+      if (deque[head] <= i - win) {
+        head += 1
+      }
+      if (i >= win - 1) {
+        temp[rowOff + (i - (win - 1))] = rowPad[deque[head]]
+      }
+    }
+  }
+
+  for (let x = 0; x < width; x += 1) {
+    for (let i = 0; i < radius; i += 1) {
+      colPad[i] = temp[x]
+    }
+    for (let y = 0; y < height; y += 1) {
+      colPad[radius + y] = temp[y * width + x]
+    }
+    const lastVal = temp[(height - 1) * width + x]
+    for (let i = 0; i < radius; i += 1) {
+      colPad[radius + height + i] = lastVal
+    }
+
+    let head = 0
+    let tail = 0
+    const total = height + radius * 2
+    for (let i = 0; i < total; i += 1) {
+      const val = colPad[i]
+      while (head < tail && colPad[deque[tail - 1]] <= val) {
+        tail -= 1
+      }
+      deque[tail] = i
+      tail += 1
+      if (deque[head] <= i - win) {
+        head += 1
+      }
+      if (i >= win - 1) {
+        dst[(i - (win - 1)) * width + x] = colPad[deque[head]]
+      }
+    }
+  }
+
+  return dst
+}
+
+interface PaperIlluminationGrid {
+  bw: number
+  bh: number
+  bgR: Float32Array
+  bgG: Float32Array
+  bgB: Float32Array
+}
+
+/**
+ * Estimates the smooth per-channel paper illumination envelope across cast shadows & lighting
+ * via downscaled morphological closing (dilation + multi-pass box smoothing), avoiding ink halos.
+ */
+function estimatePaperIllumination(src: Uint8ClampedArray, w: number, h: number): PaperIlluminationGrid {
+  const maxDim = 220
+  const scale = Math.min(1, maxDim / Math.max(w, h))
+  const bw = Math.max(16, Math.round(w * scale))
+  const bh = Math.max(16, Math.round(h * scale))
+  const count = bw * bh
+
+  const smallR = new Float32Array(count)
+  const smallG = new Float32Array(count)
+  const smallB = new Float32Array(count)
+
+  for (let by = 0; by < bh; by += 1) {
+    const sy = Math.min(h - 1, Math.floor((by + 0.5) * (h / bh)))
+    const sRow = sy * w * 4
+    const bRow = by * bw
+    for (let bx = 0; bx < bw; bx += 1) {
+      const sx = Math.min(w - 1, Math.floor((bx + 0.5) * (w / bw)))
+      const p = sRow + sx * 4
+      smallR[bRow + bx] = src[p]
+      smallG[bRow + bx] = src[p + 1]
+      smallB[bRow + bx] = src[p + 2]
+    }
+  }
+
+  const dilRadius = Math.max(5, Math.round(Math.min(bw, bh) * 0.045))
+  const blurRadius = Math.max(4, Math.round(Math.min(bw, bh) * 0.06))
+
+  const bgR = boxBlurFloat(
+    boxBlurFloat(dilateBoxFloat(smallR, bw, bh, dilRadius), bw, bh, blurRadius),
+    bw,
+    bh,
+    blurRadius,
+  )
+  const bgG = boxBlurFloat(
+    boxBlurFloat(dilateBoxFloat(smallG, bw, bh, dilRadius), bw, bh, blurRadius),
+    bw,
+    bh,
+    blurRadius,
+  )
+  const bgB = boxBlurFloat(
+    boxBlurFloat(dilateBoxFloat(smallB, bw, bh, dilRadius), bw, bh, blurRadius),
+    bw,
+    bh,
+    blurRadius,
+  )
+
+  return { bw, bh, bgR, bgG, bgB }
+}
+
+function applyDocumentSharpenInPlace(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  amount: number,
+  threshold: number,
+): void {
+  if (width < 3 || height < 3) return
+  const rowPrev = new Float32Array(width)
+  const rowCurr = new Float32Array(width)
+  const rowNext = new Float32Array(width)
+
+  const readLuma = (y: number, dest: Float32Array) => {
+    const base = y * width * 4
+    for (let x = 0; x < width; x += 1) {
+      const i = base + x * 4
+      dest[x] = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]
+    }
+  }
+
+  readLuma(0, rowCurr)
+  rowPrev.set(rowCurr)
+  readLuma(height > 1 ? 1 : 0, rowNext)
+
+  for (let y = 0; y < height; y += 1) {
+    const rowByteBase = y * width * 4
+    for (let x = 0; x < width; x += 1) {
+      const xm = x > 0 ? x - 1 : 0
+      const xp = x + 1 < width ? x + 1 : width - 1
+
+      const c = rowCurr[x]
+      const blur =
+        (rowPrev[xm] +
+          2 * rowPrev[x] +
+          rowPrev[xp] +
+          2 * rowCurr[xm] +
+          4 * c +
+          2 * rowCurr[xp] +
+          rowNext[xm] +
+          2 * rowNext[x] +
+          rowNext[xp]) *
+        0.0625
+
+      const diff = c - blur
+      if (Math.abs(diff) > threshold) {
+        const minL = Math.min(c, rowPrev[x], rowCurr[xm], rowCurr[xp], rowNext[x])
+        const maxL = Math.max(c, rowPrev[x], rowCurr[xm], rowCurr[xp], rowNext[x])
+        const targetL = Math.min(Math.min(255, maxL + 10), Math.max(Math.max(0, minL - 10), c + diff * amount))
+        const delta = targetL - c
+        const p = rowByteBase + x * 4
+        rgba[p] = Math.round(rgba[p] + delta)
+        rgba[p + 1] = Math.round(rgba[p + 1] + delta)
+        rgba[p + 2] = Math.round(rgba[p + 2] + delta)
+      }
+    }
+
+    rowPrev.set(rowCurr)
+    rowCurr.set(rowNext)
+    if (y + 2 < height) {
+      readLuma(y + 2, rowNext)
+    }
+  }
+}
+
 function percentileStretchLut(values: Uint8ClampedArray, lowPct: number, highPct: number): Uint8ClampedArray {
   const hist = new Int32Array(256)
   for (let i = 0; i < values.length; i += 1) {
@@ -852,9 +1515,9 @@ function percentileStretchLut(values: Uint8ClampedArray, lowPct: number, highPct
   let highBin = 255
   acc = 0
   for (let i = 255; i >= 0; i -= 1) {
-    acc += hist[255 - i]
+    acc += hist[i]
     if (acc >= total - highTarget) {
-      highBin = 255 - (255 - i)
+      highBin = i
       break
     }
   }
@@ -874,11 +1537,13 @@ function percentileStretchLut(values: Uint8ClampedArray, lowPct: number, highPct
 }
 
 /**
- * Applies genuine client-side document enhancement filters:
+ * Applies genuine client-side document enhancement filters (v2.2):
  * - `original`: clean unmodified warp
- * - `magic`: uneven lighting / shadow division + contrast boost + unsharp (preserves color stamps/ink)
- * - `grayscale`: balanced luminance + auto levels stretch
- * - `bw`: integral-image adaptive threshold for razor-sharp black-on-white documents
+ * - `magic`: morphological per-channel illumination normalization (shadow & color-cast removal) +
+ *    adaptive levels/white-paper cleanup + ink chroma preservation + unsharp
+ * - `grayscale`: partial shadow-lifted luminance + percentile auto-levels + light unsharp
+ * - `bw`: shadow-normalized luminance + Sauvola adaptive threshold (mean & variance integrals) +
+ *    4-tone edge anti-aliasing + isolated speckle removal for razor-sharp print PDF/PNG
  */
 export function applyDocumentFilter(
   sourceCanvas: HTMLCanvasElement,
@@ -907,14 +1572,47 @@ export function applyDocumentFilter(
   const dstImg = outCtx.createImageData(w, h)
   const dst = dstImg.data
   const count = w * h
+  const illum = estimatePaperIllumination(src, w, h)
+  const { bw, bh, bgR, bgG, bgB } = illum
 
   if (filter === 'grayscale') {
     const lumArr = new Uint8ClampedArray(count)
-    for (let i = 0; i < count; i += 1) {
-      const p = i * 4
-      lumArr[i] = Math.round(0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2])
+    for (let y = 0; y < h; y += 1) {
+      const fby = ((y + 0.5) * bh) / h - 0.5
+      const by0 = Math.min(bh - 1, Math.max(0, Math.floor(fby)))
+      const by1 = Math.min(bh - 1, by0 + 1)
+      const wy = fby - by0
+
+      for (let x = 0; x < w; x += 1) {
+        const fbx = ((x + 0.5) * bw) / w - 0.5
+        const bx0 = Math.min(bw - 1, Math.max(0, Math.floor(fbx)))
+        const bx1 = Math.min(bw - 1, bx0 + 1)
+        const wx = fbx - bx0
+
+        const w00 = (1 - wx) * (1 - wy)
+        const w10 = wx * (1 - wy)
+        const w01 = (1 - wx) * wy
+        const w11 = wx * wy
+
+        const gIdx00 = by0 * bw + bx0
+        const gIdx10 = by0 * bw + bx1
+        const gIdx01 = by1 * bw + bx0
+        const gIdx11 = by1 * bw + bx1
+
+        const estR = bgR[gIdx00] * w00 + bgR[gIdx10] * w10 + bgR[gIdx01] * w01 + bgR[gIdx11] * w11
+        const estG = bgG[gIdx00] * w00 + bgG[gIdx10] * w10 + bgG[gIdx01] * w01 + bgG[gIdx11] * w11
+        const estB = bgB[gIdx00] * w00 + bgB[gIdx10] * w10 + bgB[gIdx01] * w01 + bgB[gIdx11] * w11
+        const bgL = Math.max(48, 0.299 * estR + 0.587 * estG + 0.114 * estB)
+
+        const i = y * w + x
+        const p = i * 4
+        const rawL = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]
+        const normL = Math.min(255, rawL * Math.min(3.0, 246 / bgL))
+        lumArr[i] = Math.round(normL * 0.65 + rawL * 0.35)
+      }
     }
-    const lut = percentileStretchLut(lumArr, 0.02, 0.96)
+
+    const lut = percentileStretchLut(lumArr, 0.015, 0.96)
     for (let i = 0; i < count; i += 1) {
       const p = i * 4
       const v = lut[lumArr[i]]
@@ -923,31 +1621,66 @@ export function applyDocumentFilter(
       dst[p + 2] = v
       dst[p + 3] = 255
     }
+    applyDocumentSharpenInPlace(dst, w, h, 0.25, 6)
     outCtx.putImageData(dstImg, 0, 0)
     return out
   }
 
   if (filter === 'bw') {
-    // 2D summed-area table (integral image) over luminance for O(1) adaptive local threshold
-    const lum = new Uint8ClampedArray(count)
+    // Shadow-normalized luminance + 2D integral images (sum & sumSq) for Sauvola adaptive thresholding
+    const normLum = new Float32Array(count)
     const integral = new Float64Array((w + 1) * (h + 1))
+    const integralSq = new Float64Array((w + 1) * (h + 1))
 
     for (let y = 0; y < h; y += 1) {
+      const fby = ((y + 0.5) * bh) / h - 0.5
+      const by0 = Math.min(bh - 1, Math.max(0, Math.floor(fby)))
+      const by1 = Math.min(bh - 1, by0 + 1)
+      const wy = fby - by0
+
       let rowSum = 0
+      let rowSumSq = 0
       const rowOff = y * w
       const intRow = (y + 1) * (w + 1)
       const prevRow = y * (w + 1)
+
       for (let x = 0; x < w; x += 1) {
+        const fbx = ((x + 0.5) * bw) / w - 0.5
+        const bx0 = Math.min(bw - 1, Math.max(0, Math.floor(fbx)))
+        const bx1 = Math.min(bw - 1, bx0 + 1)
+        const wx = fbx - bx0
+
+        const w00 = (1 - wx) * (1 - wy)
+        const w10 = wx * (1 - wy)
+        const w01 = (1 - wx) * wy
+        const w11 = wx * wy
+
+        const i00 = by0 * bw + bx0
+        const i10 = by0 * bw + bx1
+        const i01 = by1 * bw + bx0
+        const i11 = by1 * bw + bx1
+
+        const estR = bgR[i00] * w00 + bgR[i10] * w10 + bgR[i01] * w01 + bgR[i11] * w11
+        const estG = bgG[i00] * w00 + bgG[i10] * w10 + bgG[i01] * w01 + bgG[i11] * w11
+        const estB = bgB[i00] * w00 + bgB[i10] * w10 + bgB[i01] * w01 + bgB[i11] * w11
+        const bgL = Math.max(48, 0.299 * estR + 0.587 * estG + 0.114 * estB)
+
         const p = (rowOff + x) * 4
         const l = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]
-        lum[rowOff + x] = l
-        rowSum += l
+        const nl = Math.min(255, l * Math.min(3.2, 246 / bgL))
+
+        normLum[rowOff + x] = nl
+        rowSum += nl
+        rowSumSq += nl * nl
         integral[intRow + x + 1] = integral[prevRow + x + 1] + rowSum
+        integralSq[intRow + x + 1] = integralSq[prevRow + x + 1] + rowSumSq
       }
     }
 
-    const r = Math.max(8, Math.min(28, Math.round(Math.min(w, h) * 0.024)))
-    const offset = 11
+    const r = Math.max(9, Math.min(28, Math.round(Math.min(w, h) * 0.022)))
+    const sauvolaK = 0.22
+    const band = 6
+    const grayGrid = new Uint8Array(count)
 
     for (let y = 0; y < h; y += 1) {
       const y0 = Math.max(0, y - r)
@@ -959,18 +1692,56 @@ export function applyDocumentFilter(
         const x0 = Math.max(0, x - r)
         const x1 = Math.min(w - 1, x + r)
         const boxArea = (x1 - x0 + 1) * (y1 - y0 + 1)
-        const boxSum =
+        const sum =
           integral[intY1 + x1 + 1] -
           integral[intY0 + x1 + 1] -
           integral[intY1 + x0] +
           integral[intY0 + x0]
-        const localMean = boxSum / boxArea
-        const curLum = lum[y * w + x]
-        const bwVal = curLum < localMean - offset ? 0 : 255
-        const p = (y * w + x) * 4
-        dst[p] = bwVal
-        dst[p + 1] = bwVal
-        dst[p + 2] = bwVal
+        const sumSq =
+          integralSq[intY1 + x1 + 1] -
+          integralSq[intY0 + x1 + 1] -
+          integralSq[intY1 + x0] +
+          integralSq[intY0 + x0]
+
+        const mean = sum / boxArea
+        const variance = Math.max(0, sumSq / boxArea - mean * mean)
+        const std = Math.sqrt(variance)
+        const threshold = mean * (1 + sauvolaK * (std / 128 - 1))
+
+        const curLum = normLum[y * w + x]
+        const delta = curLum - threshold
+        let val: number
+        if (delta <= -band) val = 0
+        else if (delta < 0) val = 85
+        else if (delta < band) val = 170
+        else val = 255
+
+        grayGrid[y * w + x] = val
+      }
+    }
+
+    // Remove isolated single-pixel dark speckles (< 2 dark 8-neighbors) for cleaner text & smaller PNGs
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const idx = y * w + x
+        let v = grayGrid[idx]
+        if (v < 128 && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+          let darkNeighbors = 0
+          for (let ky = -1; ky <= 1; ky += 1) {
+            const kRow = (y + ky) * w
+            for (let kx = -1; kx <= 1; kx += 1) {
+              if (kx === 0 && ky === 0) continue
+              if (grayGrid[kRow + x + kx] < 200) darkNeighbors += 1
+            }
+          }
+          if (darkNeighbors < 2) {
+            v = 255
+          }
+        }
+        const p = idx * 4
+        dst[p] = v
+        dst[p + 1] = v
+        dst[p + 2] = v
         dst[p + 3] = 255
       }
     }
@@ -979,24 +1750,7 @@ export function applyDocumentFilter(
     return out
   }
 
-  // 'magic': Illumination normalization (shadow removal) + color preservation + crisp contrast
-  const bgScale = Math.min(1, 180 / Math.max(w, h))
-  const bw = Math.max(16, Math.round(w * bgScale))
-  const bh = Math.max(16, Math.round(h * bgScale))
-  const smallLum = new Float32Array(bw * bh)
-
-  for (let by = 0; by < bh; by += 1) {
-    const sy = Math.min(h - 1, Math.floor((by + 0.5) * (h / bh)))
-    for (let bx = 0; bx < bw; bx += 1) {
-      const sx = Math.min(w - 1, Math.floor((bx + 0.5) * (w / bw)))
-      const p = (sy * w + sx) * 4
-      smallLum[by * bw + bx] = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]
-    }
-  }
-
-  const smooth1 = boxBlurFloat(smallLum, bw, bh, Math.max(4, Math.round(Math.min(bw, bh) * 0.08)))
-  const bgGrid = boxBlurFloat(smooth1, bw, bh, Math.max(4, Math.round(Math.min(bw, bh) * 0.08)))
-
+  // 'magic': Morphological per-channel illumination division + adaptive contrast + white-paper cleanup + sharpen
   const normLum = new Uint8ClampedArray(count)
   const tempRgb = new Uint8ClampedArray(count * 3)
 
@@ -1012,22 +1766,31 @@ export function applyDocumentFilter(
       const bx1 = Math.min(bw - 1, bx0 + 1)
       const wx = fbx - bx0
 
-      const bgEst = Math.max(
-        42,
-        bgGrid[by0 * bw + bx0] * (1 - wx) * (1 - wy) +
-          bgGrid[by0 * bw + bx1] * wx * (1 - wy) +
-          bgGrid[by1 * bw + bx0] * (1 - wx) * wy +
-          bgGrid[by1 * bw + bx1] * wx * wy,
-      )
+      const w00 = (1 - wx) * (1 - wy)
+      const w10 = wx * (1 - wy)
+      const w01 = (1 - wx) * wy
+      const w11 = wx * wy
+
+      const i00 = by0 * bw + bx0
+      const i10 = by0 * bw + bx1
+      const i01 = by1 * bw + bx0
+      const i11 = by1 * bw + bx1
+
+      const estR = Math.max(48, bgR[i00] * w00 + bgR[i10] * w10 + bgR[i01] * w01 + bgR[i11] * w11)
+      const estG = Math.max(48, bgG[i00] * w00 + bgG[i10] * w10 + bgG[i01] * w01 + bgG[i11] * w11)
+      const estB = Math.max(48, bgB[i00] * w00 + bgB[i10] * w10 + bgB[i01] * w01 + bgB[i11] * w11)
 
       const i = y * w + x
       const p4 = i * 4
       const p3 = i * 3
-      const gain = 244 / bgEst
 
-      const nr = Math.min(255, Math.max(0, Math.round(src[p4] * gain)))
-      const ng = Math.min(255, Math.max(0, Math.round(src[p4 + 1] * gain)))
-      const nb = Math.min(255, Math.max(0, Math.round(src[p4 + 2] * gain)))
+      const gainR = Math.min(3.2, 246 / estR)
+      const gainG = Math.min(3.2, 246 / estG)
+      const gainB = Math.min(3.2, 246 / estB)
+
+      const nr = Math.min(255, Math.max(0, Math.round(src[p4] * gainR)))
+      const ng = Math.min(255, Math.max(0, Math.round(src[p4 + 1] * gainG)))
+      const nb = Math.min(255, Math.max(0, Math.round(src[p4 + 2] * gainB)))
 
       tempRgb[p3] = nr
       tempRgb[p3 + 1] = ng
@@ -1036,20 +1799,44 @@ export function applyDocumentFilter(
     }
   }
 
-  // Contrast stretch luminance smoothly (crush shadows slightly, keep bright paper clean white)
+  const magicLut = percentileStretchLut(normLum, 0.015, 0.94)
+
   for (let i = 0; i < count; i += 1) {
     const p3 = i * 3
     const p4 = i * 4
     const curL = normLum[i]
-    const stretchedL = Math.min(255, Math.max(0, ((curL - 18) / (236 - 18)) * 255))
-    const scaleL = curL > 1 ? stretchedL / curL : 0
+    let targetL = magicLut[curL]
+    if (targetL > 232) {
+      targetL = Math.min(255, Math.round(targetL + (255 - targetL) * 0.65))
+    }
 
-    dst[p4] = Math.min(255, Math.max(0, Math.round(tempRgb[p3] * scaleL)))
-    dst[p4 + 1] = Math.min(255, Math.max(0, Math.round(tempRgb[p3 + 1] * scaleL)))
-    dst[p4 + 2] = Math.min(255, Math.max(0, Math.round(tempRgb[p3 + 2] * scaleL)))
+    const scaleL = curL > 1 ? targetL / curL : 0
+    let r = tempRgb[p3] * scaleL
+    let g = tempRgb[p3 + 1] * scaleL
+    let b = tempRgb[p3 + 2] * scaleL
+
+    const cMax = Math.max(r, g, b)
+    const cMin = Math.min(r, g, b)
+    const chroma = cMax - cMin
+
+    if (targetL > 224 && chroma < 26) {
+      const neutralMix = Math.min(1, (targetL - 224) / 20)
+      r = r * (1 - neutralMix) + targetL * neutralMix
+      g = g * (1 - neutralMix) + targetL * neutralMix
+      b = b * (1 - neutralMix) + targetL * neutralMix
+    } else if (chroma >= 26) {
+      r = targetL + (r - targetL) * 1.1
+      g = targetL + (g - targetL) * 1.1
+      b = targetL + (b - targetL) * 1.1
+    }
+
+    dst[p4] = r <= 0 ? 0 : r >= 255 ? 255 : Math.round(r)
+    dst[p4 + 1] = g <= 0 ? 0 : g >= 255 ? 255 : Math.round(g)
+    dst[p4 + 2] = b <= 0 ? 0 : b >= 255 ? 255 : Math.round(b)
     dst[p4 + 3] = 255
   }
 
+  applyDocumentSharpenInPlace(dst, w, h, 0.45, 5)
   outCtx.putImageData(dstImg, 0, 0)
   return out
 }
