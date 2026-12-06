@@ -102,10 +102,11 @@ async function renderProcessedPageBlob(
   try {
     const isMobile =
       typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
-    warpedCanvas = warpPerspectiveDocument(srcCanvas, quad, rotation, isMobile ? 1800 : 2200)
+    warpedCanvas = warpPerspectiveDocument(srcCanvas, quad, rotation, isMobile ? 1900 : 2400)
     filteredCanvas = applyDocumentFilter(warpedCanvas, filter)
     const mime = filter === 'bw' ? 'image/png' : 'image/jpeg'
-    const renderedBlob = await canvasToImageBlob(filteredCanvas, mime, 0.92)
+    const quality = filter === 'original' ? 0.88 : 0.86
+    const renderedBlob = await canvasToImageBlob(filteredCanvas, mime, quality)
     return {
       renderedBlob,
       width: filteredCanvas.width,
@@ -139,7 +140,7 @@ async function detectQuadOnBlob(
         height: canvas.height,
       }
     }
-    const maxSample = 240
+    const maxSample = 280
     const scale = Math.min(1, maxSample / Math.max(canvas.width, canvas.height))
     const sw = Math.max(24, Math.round(canvas.width * scale))
     const sh = Math.max(24, Math.round(canvas.height * scale))
@@ -183,6 +184,7 @@ export function useDocScanner() {
   const [liveQuad, setLiveQuad] = useState<DocQuad | null>(null)
   const [autoStabilityProgress, setAutoStabilityProgress] = useState(0)
   const [autoCaptureFlash, setAutoCaptureFlash] = useState(false)
+  const [isLowLight, setIsLowLight] = useState(false)
 
   const [pages, setPages] = useState<ScannedDocPage[]>([])
   const [selectedPageId, setSelectedPageId] = useState<string | null>(null)
@@ -224,13 +226,18 @@ export function useDocScanner() {
     setCameraStatus('idle')
     setLiveQuad(null)
     setAutoStabilityProgress(0)
+    setIsLowLight(false)
   }, [releaseStream])
 
   const setVideoRef = useCallback((el: HTMLVideoElement | null) => {
     videoElRef.current = el
-    if (el && streamRef.current && el.srcObject !== streamRef.current) {
-      el.srcObject = streamRef.current
-      void el.play().catch(() => {})
+    if (el) {
+      el.setAttribute('playsinline', '')
+      el.muted = true
+      if (streamRef.current && el.srcObject !== streamRef.current) {
+        el.srcObject = streamRef.current
+        void el.play().catch(() => {})
+      }
     }
   }, [])
 
@@ -337,11 +344,9 @@ export function useDocScanner() {
     [appendProcessedPage, captureCurrentVideoFrameBlob, defaultFilter, pendingCrop],
   )
 
-  // Live ~8 Hz camera quad detection loop
+  // Live ~10 Hz camera quad detection loop
   useEffect(() => {
     if (cameraStatus !== 'active' || pendingCrop) {
-      setLiveQuad(null)
-      setAutoStabilityProgress(0)
       return
     }
 
@@ -358,7 +363,7 @@ export function useDocScanner() {
         videoEl.videoWidth >= 32 &&
         videoEl.videoHeight >= 32
       ) {
-        const targetMax = 200
+        const targetMax = 224
         const scale = Math.min(1, targetMax / Math.max(videoEl.videoWidth, videoEl.videoHeight))
         const w = Math.max(24, Math.round(videoEl.videoWidth * scale))
         const h = Math.max(24, Math.round(videoEl.videoHeight * scale))
@@ -378,28 +383,28 @@ export function useDocScanner() {
           ctx.drawImage(videoEl, 0, 0, w, h)
           const rgba = ctx.getImageData(0, 0, w, h).data
           const detection = detectDocumentQuad(rgba, w, h)
+          setIsLowLight(Boolean(detection.isLowLight))
 
-          if (captureMode === 'auto') {
-            const tracked = stabilityTrackerRef.current.push(detection, performance.now())
-            setLiveQuad(tracked.smoothedQuad ?? detection.quad)
-            setAutoStabilityProgress(tracked.stableProgress)
-            if (tracked.shouldAutoCapture && tracked.smoothedQuad) {
-              void triggerAutoCaptureFromQuad(tracked.smoothedQuad)
-            }
-          } else {
-            stabilityTrackerRef.current.reset()
-            setAutoStabilityProgress(0)
-            setLiveQuad(detection.quad)
+          const tracked = stabilityTrackerRef.current.push(
+            detection,
+            performance.now(),
+            captureMode === 'auto',
+          )
+          setLiveQuad(tracked.smoothedQuad ?? detection.quad)
+          setAutoStabilityProgress(captureMode === 'auto' ? tracked.stableProgress : 0)
+
+          if (captureMode === 'auto' && tracked.shouldAutoCapture && tracked.smoothedQuad) {
+            void triggerAutoCaptureFromQuad(tracked.smoothedQuad)
           }
         }
       }
 
       if (!cancelled) {
-        timerId = window.setTimeout(tick, 125)
+        timerId = window.setTimeout(tick, 100)
       }
     }
 
-    timerId = window.setTimeout(tick, 125)
+    timerId = window.setTimeout(tick, 100)
     return () => {
       cancelled = true
       if (timerId !== null) window.clearTimeout(timerId)
@@ -457,6 +462,8 @@ export function useDocScanner() {
         streamRef.current = stream
         setFacingMode(targetFacing)
         if (videoElRef.current) {
+          videoElRef.current.setAttribute('playsinline', '')
+          videoElRef.current.muted = true
           videoElRef.current.srcObject = stream
           await videoElRef.current.play().catch(() => {})
         }
@@ -470,6 +477,13 @@ export function useDocScanner() {
             isEn
               ? 'Camera permission denied. Allow camera access in browser settings or upload document photos below.'
               : 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser atau unggah foto dokumen di bawah.',
+          )
+        } else if (name === 'NotReadableError' || name === 'AbortError') {
+          setCameraStatus('unavailable')
+          setError(
+            isEn
+              ? 'Camera hardware is busy or could not start cleanly. Close other camera apps or upload document photos below.'
+              : 'Kamera sedang digunakan aplikasi lain atau gagal dibuka. Tutup aplikasi kamera lain atau unggah foto di bawah.',
           )
         } else {
           setCameraStatus('unavailable')
@@ -486,10 +500,20 @@ export function useDocScanner() {
 
   const switchCamera = useCallback(async () => {
     const nextFacing = facingMode === 'environment' ? 'user' : 'environment'
+    releaseStream()
+    stabilityTrackerRef.current.reset()
+    setLiveQuad(null)
+    setAutoStabilityProgress(0)
+    await new Promise((resolve) => window.setTimeout(resolve, 100))
+    if (!isMountedRef.current) return
     await startCamera(nextFacing)
-  }, [facingMode, startCamera])
+  }, [facingMode, releaseStream, startCamera])
 
   const openCropDraft = useCallback((draft: Omit<PendingCropDraft, 'previewUrl'>) => {
+    stabilityTrackerRef.current.reset()
+    setLiveQuad(null)
+    setAutoStabilityProgress(0)
+    setIsLowLight(false)
     if (draftUrlRef.current) {
       urlRegistryRef.current.revoke(draftUrlRef.current)
       draftUrlRef.current = null
@@ -965,15 +989,18 @@ export function useDocScanner() {
     }
   }, [isExporting, outputBaseName, pages])
 
+  const overlayActive = cameraStatus === 'active' && !pendingCrop
+
   return {
     captureMode,
     setCaptureMode,
     defaultFilter,
     cameraStatus,
     facingMode,
-    liveQuad,
-    autoStabilityProgress,
+    liveQuad: overlayActive ? liveQuad : null,
+    autoStabilityProgress: overlayActive ? autoStabilityProgress : 0,
     autoCaptureFlash,
+    isLowLight: overlayActive ? isLowLight : false,
     pages,
     activePage,
     selectedPageId: activePage?.id ?? null,

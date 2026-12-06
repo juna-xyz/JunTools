@@ -142,7 +142,7 @@ export function Footer() {
         {/* Bottom colophon strip */}
         <div className="flex flex-col items-start justify-between gap-2 text-xs text-[#71717A] sm:flex-row sm:items-center">
           <p>
-            <span className="font-medium text-[#A1A1AA]">JunTools v2</span> ·{' '}
+            <span className="font-medium text-[#A1A1AA]">JunTools v2.2</span> ·{' '}
             <span className="font-mono">tools.junspace.dev</span> —{' '}
             {pick('4 Sub-Suite · 100% lokal di browser.', '4 Sub-Suites · 100% client-side in your browser.')}
           </p>

@@ -1,7 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
-import { applyInitialPreferences, PreferencesProvider } from './core/preferences'
+import { PreferencesProvider } from './components/layout/PreferencesProvider'
+import { applyInitialPreferences } from './core/preferences'
 import './index.css'
 
 applyInitialPreferences()

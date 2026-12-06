@@ -65,8 +65,8 @@ const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
     category: 'Document',
     tagline: 'Camera document scan or photo upload with Auto/Manual deskew and multi-page export.',
     description:
-      'Real-time paper edge detection, auto-capture, draggable 4-corner perspective warp, filters (Magic/Grayscale/B&W), and export to PDF, JPG, PNG, WebP, or ZIP.',
-    highlights: ['Auto / Manual Crop', 'Unlimited Pages', 'PDF / JPG / PNG / WebP / ZIP'],
+      'Stabilized paper edge detection, auto-capture, draggable 4-corner perspective warp, shadow removal & Sauvola B&W Crisp filters, and export to PDF, JPG, PNG, WebP, or ZIP.',
+    highlights: ['Auto / Manual Crop', 'Shadow Removal', 'PDF / JPG / PNG / WebP / ZIP'],
     keywords: ['scan', 'scanner', 'document', 'camera', 'deskew', 'perspective', 'pdf', 'camscanner', 'photo'],
   },
   'merge-pdf': {
@@ -145,18 +145,18 @@ const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
     category: 'Super Resolution',
     tagline: 'Upscale & deblur images up to 4x via Fast DSP (L1) or on-demand ONNX AI (L2 & L3).',
     description:
-      '3 local levels: L1 Fast DSP (0 KB), L2 Balanced AI (ESPCN 3x Neural SR), and L3 High-Detail AI + Deblur (tiled Real-ESRGAN Compact v3) with Cache API & Before/After slider.',
-    highlights: ['L1 DSP / L2 & L3 AI', 'On-Demand ONNX', 'Before / After'],
+      '3 local levels: L1 Fast DSP (0 KB), L2 Balanced AI (ESPCN 3x), and L3 High-Detail AI + Deblur (Real-ESRGAN v3) with seamless feathered tiling & Cache API.',
+    highlights: ['Feathered Tiling', 'On-Demand ONNX', 'Before / After'],
     keywords: ['upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'esrgan', 'espcn', 'junsr', '4k', 'image'],
   },
   'sr-video': {
     name: 'Video Upscaler',
     shortName: 'Video Upscaler',
     category: 'Super Resolution',
-    tagline: 'Upscale videos up to 4K via FFmpeg DSP (L1) or frame-by-frame ONNX AI + Deblur (L2/L3).',
+    tagline: 'Upscale videos up to 4K via FFmpeg DSP/CAS (L1) or frame-by-frame ONNX AI (L2/L3).',
     description:
-      'Multi-threaded FFmpeg WASM with 3 real local tiers: L1 Fast DSP, L2 Balanced AI (ESPCN 3x), and L3 High-Detail AI + Deblur (Real-ESRGAN v3) plus size/duration guardrails.',
-    highlights: ['3 Real Levels', 'On-Demand AI + FFmpeg', 'Before / After'],
+      'Multi-threaded FFmpeg WASM with adaptive bitrate and 3 real local tiers: L1 Fast DSP (Lanczos + CAS), L2 Balanced AI (ESPCN 3x), and L3 Real-ESRGAN v3 feathered tiling.',
+    highlights: ['3 Real Levels', 'Adaptive Bitrate', 'Before / After'],
     keywords: ['video', 'upscale', 'super resolution', 'ai', 'onnx', 'ffmpeg', 'deblur', '4k', 'hd', 'junsr'],
   },
   'net-speedtest': {

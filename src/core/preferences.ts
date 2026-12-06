@@ -2,10 +2,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
 } from 'react'
 
 export type ThemeMode = 'dark' | 'light'
@@ -14,7 +10,18 @@ export type LocaleCode = 'id' | 'en'
 export const THEME_STORAGE_KEY = 'juntools.theme'
 export const LOCALE_STORAGE_KEY = 'juntools.locale'
 
-function readStoredTheme(): ThemeMode {
+export interface PreferencesContextValue {
+  theme: ThemeMode
+  locale: LocaleCode
+  setTheme: (next: ThemeMode) => void
+  toggleTheme: () => void
+  setLocale: (next: LocaleCode) => void
+  toggleLocale: () => void
+}
+
+export const PreferencesContext = createContext<PreferencesContextValue | null>(null)
+
+export function readStoredTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'dark'
   try {
     const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
@@ -24,7 +31,7 @@ function readStoredTheme(): ThemeMode {
   }
 }
 
-function readStoredLocale(): LocaleCode {
+export function readStoredLocale(): LocaleCode {
   if (typeof window === 'undefined') return 'id'
   try {
     const raw = window.localStorage.getItem(LOCALE_STORAGE_KEY)
@@ -34,7 +41,7 @@ function readStoredLocale(): LocaleCode {
   }
 }
 
-function applyThemeToDocument(theme: ThemeMode): void {
+export function applyThemeToDocument(theme: ThemeMode): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   root.classList.remove('dark', 'light')
@@ -42,11 +49,11 @@ function applyThemeToDocument(theme: ThemeMode): void {
 
   const themeMeta = document.querySelector('meta[name="theme-color"]')
   if (themeMeta) {
-    themeMeta.setAttribute('content', theme === 'light' ? '#F3F2EE' : '#0A0A0C')
+    themeMeta.setAttribute('content', theme === 'light' ? '#ECEAE3' : '#0A0A0C')
   }
 }
 
-function applyLocaleToDocument(locale: LocaleCode): void {
+export function applyLocaleToDocument(locale: LocaleCode): void {
   if (typeof document === 'undefined') return
   document.documentElement.lang = locale
 }
@@ -58,70 +65,6 @@ function applyLocaleToDocument(locale: LocaleCode): void {
 export function applyInitialPreferences(): void {
   applyThemeToDocument(readStoredTheme())
   applyLocaleToDocument(readStoredLocale())
-}
-
-interface PreferencesContextValue {
-  theme: ThemeMode
-  locale: LocaleCode
-  setTheme: (next: ThemeMode) => void
-  toggleTheme: () => void
-  setLocale: (next: LocaleCode) => void
-  toggleLocale: () => void
-}
-
-const PreferencesContext = createContext<PreferencesContextValue | null>(null)
-
-export function PreferencesProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>(readStoredTheme)
-  const [locale, setLocaleState] = useState<LocaleCode>(readStoredLocale)
-
-  useEffect(() => {
-    applyThemeToDocument(theme)
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme)
-    } catch {
-      // Ignore storage failures in restricted browsing modes
-    }
-  }, [theme])
-
-  useEffect(() => {
-    applyLocaleToDocument(locale)
-    try {
-      window.localStorage.setItem(LOCALE_STORAGE_KEY, locale)
-    } catch {
-      // Ignore storage failures in restricted browsing modes
-    }
-  }, [locale])
-
-  const setTheme = useCallback((next: ThemeMode) => {
-    setThemeState(next)
-  }, [])
-
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'))
-  }, [])
-
-  const setLocale = useCallback((next: LocaleCode) => {
-    setLocaleState(next)
-  }, [])
-
-  const toggleLocale = useCallback(() => {
-    setLocaleState((prev) => (prev === 'id' ? 'en' : 'id'))
-  }, [])
-
-  const value = useMemo<PreferencesContextValue>(
-    () => ({
-      theme,
-      locale,
-      setTheme,
-      toggleTheme,
-      setLocale,
-      toggleLocale,
-    }),
-    [locale, setLocale, setTheme, theme, toggleLocale, toggleTheme],
-  )
-
-  return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>
 }
 
 export function usePreferences(): PreferencesContextValue {

@@ -393,33 +393,54 @@ function resampleLanczos3(
   return dst
 }
 
+export interface EdgeAwareMicroDetailOptions {
+  casStrength: number
+  deblurAmount: number
+  noiseFloor: number
+  maxOvershoot: number
+}
+
 /**
- * Luminance-guided 3×3 Unsharp Mask (Level 1) using a rolling 3-row buffer (zero extra full-image copy).
+ * Edge-aware deblur & micro-detail enhancement in luminance space using a rolling 5-row buffer
+ * (zero full-image copy). Combines FidelityFX-style headroom CAS, smoothstep noise-gated
+ * multi-scale detail recovery, and strict local min/max anti-halo clamping.
  */
-function applyLumaUnsharpInPlace(
+export function applyEdgeAwareMicroDetailInPlace(
   rgba: Uint8ClampedArray,
   width: number,
   height: number,
-  amount: number,
-  threshold: number,
+  options: EdgeAwareMicroDetailOptions,
   onProgress?: (fraction: number) => void,
   isCancelled?: () => boolean,
 ): boolean {
-  const rowPrev = new Float32Array(width)
-  const rowCurr = new Float32Array(width)
-  const rowNext = new Float32Array(width)
+  if (width < 3 || height < 3) {
+    onProgress?.(1)
+    return true
+  }
+
+  const { casStrength, deblurAmount, noiseFloor, maxOvershoot } = options
+  const peak = -(0.125 + 0.08 * Math.min(1, Math.max(0, casStrength)))
+  const floorSpan = Math.max(1e-5, noiseFloor * 1.5)
 
   const readLumaRow = (y: number, dest: Float32Array) => {
     const base = y * width * 4
     for (let x = 0; x < width; x += 1) {
       const i = base + x * 4
-      dest[x] = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]
+      dest[x] = (0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]) / 255
     }
   }
 
-  readLumaRow(0, rowCurr)
-  rowPrev.set(rowCurr)
-  readLumaRow(height > 1 ? 1 : 0, rowNext)
+  let rM2 = new Float32Array(width)
+  let rM1 = new Float32Array(width)
+  let r0 = new Float32Array(width)
+  let rP1 = new Float32Array(width)
+  let rP2 = new Float32Array(width)
+
+  readLumaRow(0, r0)
+  rM1.set(r0)
+  rM2.set(r0)
+  readLumaRow(height > 1 ? 1 : 0, rP1)
+  readLumaRow(height > 2 ? 2 : height > 1 ? 1 : 0, rP2)
 
   for (let y = 0; y < height; y += 1) {
     if ((y & 63) === 0) {
@@ -431,36 +452,71 @@ function applyLumaUnsharpInPlace(
     for (let x = 0; x < width; x += 1) {
       const xm = x > 0 ? x - 1 : 0
       const xp = x + 1 < width ? x + 1 : width - 1
+      const xm2 = x > 1 ? x - 2 : 0
+      const xp2 = x + 2 < width ? x + 2 : width - 1
 
-      const blurLuma =
-        (rowPrev[xm] +
-          2 * rowPrev[x] +
-          rowPrev[xp] +
-          2 * rowCurr[xm] +
-          4 * rowCurr[x] +
-          2 * rowCurr[xp] +
-          rowNext[xm] +
-          2 * rowNext[x] +
-          rowNext[xp]) *
-        0.0625
+      const a = rM1[xm]
+      const b = rM1[x]
+      const c = rM1[xp]
+      const d = r0[xm]
+      const e = r0[x]
+      const f = r0[xp]
+      const g = rP1[xm]
+      const h = rP1[x]
+      const iC = rP1[xp]
 
-      const centerLuma = rowCurr[x]
-      const diff = centerLuma - blurLuma
-      if (Math.abs(diff) > threshold) {
-        const delta = diff * amount
-        const i = rowByteBase + x * 4
-        rgba[i] = Math.round(rgba[i] + delta)
-        rgba[i + 1] = Math.round(rgba[i + 1] + delta)
-        rgba[i + 2] = Math.round(rgba[i + 2] + delta)
-      }
+      const crossMin = Math.min(b, d, e, f, h)
+      const crossMax = Math.max(b, d, e, f, h)
+      const localMin3 = Math.min(crossMin, a, c, g, iC)
+      const localMax3 = Math.max(crossMax, a, c, g, iC)
+
+      const minG = (crossMin + localMin3) * 0.5
+      const maxG = (crossMax + localMax3) * 0.5
+      const headroom = Math.min(minG, 1 - maxG)
+      const amp = maxG > 1e-5 ? Math.min(1, Math.max(0, headroom / maxG)) : 0
+      const w = Math.sqrt(amp) * peak
+      const denom = 1 + 4 * w
+      const casLuma = denom > 1e-4 ? (w * (b + d + f + h) + e) / denom : e
+
+      const blur3 = (a + 2 * b + c + 2 * d + 4 * e + 2 * f + g + 2 * h + iC) * 0.0625
+      const blur5 =
+        (rM2[xm2] +
+          4 * rM2[xm] +
+          6 * rM2[x] +
+          4 * rM2[xp] +
+          rM2[xp2] +
+          4 * (rM1[xm2] + 4 * a + 6 * b + 4 * c + rM1[xp2]) +
+          6 * (r0[xm2] + 4 * d + 6 * e + 4 * f + r0[xp2]) +
+          4 * (rP1[xm2] + 4 * g + 6 * h + 4 * iC + rP1[xp2]) +
+          (rP2[xm2] + 4 * rP2[xm] + 6 * rP2[x] + 4 * rP2[xp] + rP2[xp2])) *
+        (1 / 256)
+
+      const fineDetail = e - blur3
+      const midDetail = blur3 - blur5
+      const combinedDetail = fineDetail * 0.65 + midDetail * 0.35
+      const absD = Math.abs(combinedDetail)
+      const normT = Math.min(1, Math.max(0, (absD - noiseFloor) / floorSpan))
+      const gate = normT * normT * (3 - 2 * normT)
+
+      const targetLuma = casLuma + combinedDetail * gate * deblurAmount
+      const minBound = Math.max(0, localMin3 - maxOvershoot)
+      const maxBound = Math.min(1, localMax3 + maxOvershoot)
+      const finalLuma = Math.min(maxBound, Math.max(minBound, targetLuma))
+
+      const delta = (finalLuma - e) * 255
+      const byteIdx = rowByteBase + x * 4
+      rgba[byteIdx] = Math.round(rgba[byteIdx] + delta)
+      rgba[byteIdx + 1] = Math.round(rgba[byteIdx + 1] + delta)
+      rgba[byteIdx + 2] = Math.round(rgba[byteIdx + 2] + delta)
     }
 
-    // Rotate rolling buffers down one scanline
-    rowPrev.set(rowCurr)
-    rowCurr.set(rowNext)
-    if (y + 2 < height) {
-      readLumaRow(y + 2, rowNext)
-    }
+    const recycled = rM2
+    rM2 = rM1
+    rM1 = r0
+    r0 = rP1
+    rP1 = rP2
+    rP2 = recycled
+    readLumaRow(Math.min(height - 1, y + 3), rP2)
   }
 
   onProgress?.(1)
@@ -586,14 +642,18 @@ export function upscaleImagePixels(
     )
     if (!upscaled) return null
 
-    onProgress?.(82, 'Penajaman luminansi ringan…')
-    const ok = applyLumaUnsharpInPlace(
+    onProgress?.(82, 'Penajaman detail adaptif…')
+    const ok = applyEdgeAwareMicroDetailInPlace(
       upscaled,
       targetWidth,
       targetHeight,
-      0.28,
-      4,
-      (f) => onProgress?.(82 + Math.round(f * 15), 'Penajaman luminansi ringan…'),
+      {
+        casStrength: 0.3,
+        deblurAmount: 0.14,
+        noiseFloor: 0.014,
+        maxOvershoot: 0.018,
+      },
+      (f) => onProgress?.(82 + Math.round(f * 15), 'Penajaman detail adaptif…'),
       isCancelled,
     )
     if (!ok) return null

@@ -81,7 +81,7 @@ export function BeforeAfterSlider({
   return (
     <div
       data-testid="sr-before-after"
-      className="overflow-hidden rounded-lg border border-white/[0.10] bg-[#111216]"
+      className="surface-panel overflow-hidden rounded-lg"
     >
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-3.5 py-2.5">

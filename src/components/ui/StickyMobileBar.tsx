@@ -34,7 +34,7 @@ export function StickyMobileBar({
   return (
     <div
       data-testid={testId}
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.12] bg-[#0A0A0C]/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(0,0,0,0.65)] backdrop-blur-sm md:hidden"
+      className="sticky-mobile-bar fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.12] bg-[#0A0A0C]/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(0,0,0,0.65)] backdrop-blur-sm md:hidden"
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
         <div className="min-w-0">

@@ -48,9 +48,9 @@ const DOC_FILTERS: ReadonlyArray<{
   },
   {
     id: 'magic',
-    labelId: 'Magic Color',
-    labelEn: 'Magic Color',
-    hintId: 'Bersih & tinta tajam',
+    labelId: 'Magic Enhance',
+    labelEn: 'Magic Enhance',
+    hintId: 'Bebas bayangan & tajam',
     hintEn: 'Shadow-free & crisp',
   },
   {
@@ -62,10 +62,10 @@ const DOC_FILTERS: ReadonlyArray<{
   },
   {
     id: 'bw',
-    labelId: 'B&W Teks',
-    labelEn: 'B&W Print',
-    hintId: 'Hitam putih kontras',
-    hintEn: 'Adaptive B&W ink',
+    labelId: 'B&W Crisp',
+    labelEn: 'B&W Crisp',
+    hintId: 'Cetak B&W Sauvola',
+    hintEn: 'Sauvola B&W print',
   },
 ]
 
@@ -81,6 +81,7 @@ export default function DocScannerPage() {
     liveQuad,
     autoStabilityProgress,
     autoCaptureFlash,
+    isLowLight,
     pages,
     activePage,
     selectedPageId,
@@ -238,6 +239,7 @@ export default function DocScannerPage() {
       {/* Interactive 4-corner draft crop modal/card */}
       {pendingCrop && (
         <CornerCropEditor
+          key={`${pendingCrop.targetPageId ?? 'new'}-${pendingCrop.previewUrl}`}
           draft={pendingCrop}
           isBusy={isBusy}
           onAutoDetect={autoDetectCropDraft}
@@ -349,6 +351,16 @@ export default function DocScannerPage() {
                         )
                       : pick('Arahkan ke dokumen agar tepi terdeteksi', 'Point at document edges')}
                   </span>
+                </div>
+              )}
+
+              {cameraStatus === 'active' && isLowLight && (
+                <div
+                  data-testid="doc-lowlight-pill"
+                  className="pointer-events-none absolute top-3 right-3 flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-[#0A0A0C]/85 px-2.5 py-1 font-mono text-[10px] text-amber-300"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
+                  <span>{pick('Cahaya redup — tahan stabil', 'Low light — hold steady')}</span>
                 </div>
               )}
 

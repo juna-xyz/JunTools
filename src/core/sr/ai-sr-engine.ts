@@ -1,7 +1,8 @@
-import { resizeRgbaLanczos3 } from './image-sr-dsp'
+import { applyEdgeAwareMicroDetailInPlace, resizeRgbaLanczos3 } from './image-sr-dsp'
 
 export type AiSrModelId = 'espcn-x3' | 'realesr-general-x4v3'
 export type AiExecutionBackend = 'webgpu' | 'wasm-mt' | 'wasm-st'
+export type AiDetailBoostMode = 'auto' | 'none' | 'subtle' | 'crisp'
 
 export interface AiSrModelSpec {
   id: AiSrModelId
@@ -14,6 +15,7 @@ export interface AiSrModelSpec {
   tileDesktop: number
   tileMobile: number
   pad: number
+  overlap: number
 }
 
 export const AI_SR_MODELS: Record<AiSrModelId, AiSrModelSpec> = {
@@ -28,6 +30,7 @@ export const AI_SR_MODELS: Record<AiSrModelId, AiSrModelSpec> = {
     tileDesktop: 256,
     tileMobile: 192,
     pad: 12,
+    overlap: 12,
   },
   'realesr-general-x4v3': {
     id: 'realesr-general-x4v3',
@@ -39,7 +42,8 @@ export const AI_SR_MODELS: Record<AiSrModelId, AiSrModelSpec> = {
     outputName: 'output',
     tileDesktop: 144,
     tileMobile: 96,
-    pad: 12,
+    pad: 16,
+    overlap: 16,
   },
 }
 
@@ -75,6 +79,8 @@ export interface RunAiSrOptions {
   onProgress?: (info: AiSrProgressInfo) => void
   /** Base progress offset / span when called inside a multi-frame pipeline like video SR. */
   suppressModelProgress?: boolean
+  /** Edge-aware deblur & micro-detail strength after SR reconstruction (`auto` scales by model). */
+  detailBoost?: AiDetailBoostMode
 }
 
 export interface RunAiSrResult {
@@ -388,6 +394,64 @@ async function getOrCreateSession(
   }
 }
 
+interface OverlapTileRange {
+  start: number
+  end: number
+}
+
+/**
+ * Splits `length` into tiles overlapping adjacent neighbors by exact `overlap` source pixels
+ * (never triple-overlapping), merging any tiny remaining tail sliver into the preceding tile.
+ */
+function buildOverlapTileRanges(
+  length: number,
+  tileSize: number,
+  overlap: number,
+): OverlapTileRange[] {
+  if (length <= tileSize) {
+    return [{ start: 0, end: length }]
+  }
+
+  const ranges: OverlapTileRange[] = []
+  const step = Math.max(24, tileSize - overlap)
+  let start = 0
+
+  while (start < length) {
+    let end = Math.min(length, start + tileSize)
+    if (end < length && length - end <= overlap) {
+      end = length
+    }
+    ranges.push({ start, end })
+    if (end >= length) break
+    start += step
+  }
+
+  return ranges
+}
+
+function buildFeatherRamp(len: number, ovOut: number, fadeStart: boolean, fadeEnd: boolean): Float32Array {
+  const weights = new Float32Array(len)
+  weights.fill(1)
+
+  if (fadeStart && ovOut > 0) {
+    const span = Math.min(len, ovOut)
+    for (let i = 0; i < span; i += 1) {
+      const t = (i + 0.5) / ovOut
+      weights[i] *= 0.5 - 0.5 * Math.cos(Math.PI * t)
+    }
+  }
+
+  if (fadeEnd && ovOut > 0) {
+    const span = Math.min(len, ovOut)
+    for (let i = 0; i < span; i += 1) {
+      const t = (i + 0.5) / ovOut
+      weights[len - 1 - i] *= 0.5 - 0.5 * Math.cos(Math.PI * t)
+    }
+  }
+
+  return weights
+}
+
 export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrResult> {
   const {
     rgba,
@@ -400,6 +464,7 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
     signal,
     onProgress,
     suppressModelProgress,
+    detailBoost = 'auto',
   } = options
 
   const spec = AI_SR_MODELS[modelId]
@@ -420,10 +485,23 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
 
   const tileBaseSize = isMobile ? spec.tileMobile : spec.tileDesktop
   const pad = spec.pad
+  const overlap = spec.overlap
+  const ovOut = overlap * scale
 
-  const cols = Math.max(1, Math.ceil(srcWidth / tileBaseSize))
-  const rows = Math.max(1, Math.ceil(srcHeight / tileBaseSize))
-  const totalTiles = cols * rows
+  const rowRanges = buildOverlapTileRanges(srcHeight, tileBaseSize, overlap)
+  const colRanges = buildOverlapTileRanges(srcWidth, tileBaseSize, overlap)
+  const rows = rowRanges.length
+  const cols = colRanges.length
+  const totalTiles = rows * cols
+  const isSingleTile = totalTiles === 1
+
+  let maxRowOutH = 0
+  for (const rr of rowRanges) {
+    maxRowOutH = Math.max(maxRowOutH, (rr.end - rr.start) * scale)
+  }
+  const bandStride = nativeW * 4
+  // Row-band RGBA weight accumulator used only when merging multiple overlapping tiles
+  const bandRgbW = isSingleTile ? null : new Float32Array(maxRowOutH * bandStride)
 
   const inputName = entry.session.inputNames[0] || spec.inputName
   const outputName = entry.session.outputNames[0] || spec.outputName
@@ -431,9 +509,10 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   let completedTiles = 0
 
   for (let row = 0; row < rows; row += 1) {
-    const y0 = row * tileBaseSize
-    const y1 = Math.min(srcHeight, y0 + tileBaseSize)
+    const y0 = rowRanges[row].start
+    const y1 = rowRanges[row].end
     const coreH = y1 - y0
+    const bandOriginY = y0 * scale
 
     const padTop = pad
     // Ensure small images have >= 16px spatial size so conv + reflection kernels never underflow
@@ -441,11 +520,16 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
     const padBottom = Math.max(pad, minExtraH)
     const cropH = coreH + padTop + padBottom
 
+    const writeH = coreH * scale
+    const wyTable = isSingleTile
+      ? null
+      : buildFeatherRamp(writeH, ovOut, row > 0, row < rows - 1)
+
     for (let col = 0; col < cols; col += 1) {
       assertNotAborted(signal)
 
-      const x0 = col * tileBaseSize
-      const x1 = Math.min(srcWidth, x0 + tileBaseSize)
+      const x0 = colRanges[col].start
+      const x1 = colRanges[col].end
       const coreW = x1 - x0
 
       const padLeft = pad
@@ -492,30 +576,65 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
         const srcOffsetX = padLeft * scale
         const destBaseY = y0 * scale
         const destBaseX = x0 * scale
-        const writeH = coreH * scale
         const writeW = coreW * scale
 
-        for (let oy = 0; oy < writeH; oy += 1) {
-          const ty = srcOffsetY + oy
-          const dy = destBaseY + oy
-          if (ty >= outH || dy >= nativeH) continue
-          const modelRowOffset = ty * outW
-          const dstRowOffset = dy * nativeW * 4
-          for (let ox = 0; ox < writeW; ox += 1) {
-            const tx = srcOffsetX + ox
-            const dx = destBaseX + ox
-            if (tx >= outW || dx >= nativeW) continue
-            const pIdx = modelRowOffset + tx
-            const dstIdx = dstRowOffset + dx * 4
+        if (isSingleTile || !bandRgbW || !wyTable) {
+          for (let oy = 0; oy < writeH; oy += 1) {
+            const ty = srcOffsetY + oy
+            const dy = destBaseY + oy
+            if (ty >= outH || dy >= nativeH) continue
+            const modelRowOffset = ty * outW
+            const dstRowOffset = dy * nativeW * 4
+            for (let ox = 0; ox < writeW; ox += 1) {
+              const tx = srcOffsetX + ox
+              const dx = destBaseX + ox
+              if (tx >= outW || dx >= nativeW) continue
+              const pIdx = modelRowOffset + tx
+              const dstIdx = dstRowOffset + dx * 4
 
-            const r = outData[pIdx]
-            const g = outData[outPlane + pIdx]
-            const b = outData[2 * outPlane + pIdx]
+              const r = outData[pIdx]
+              const g = outData[outPlane + pIdx]
+              const b = outData[2 * outPlane + pIdx]
 
-            nativeRgba[dstIdx] = r <= 0 ? 0 : r >= 1 ? 255 : Math.round(r * 255)
-            nativeRgba[dstIdx + 1] = g <= 0 ? 0 : g >= 1 ? 255 : Math.round(g * 255)
-            nativeRgba[dstIdx + 2] = b <= 0 ? 0 : b >= 1 ? 255 : Math.round(b * 255)
-            nativeRgba[dstIdx + 3] = 255
+              nativeRgba[dstIdx] = r <= 0 ? 0 : r >= 1 ? 255 : Math.round(r * 255)
+              nativeRgba[dstIdx + 1] = g <= 0 ? 0 : g >= 1 ? 255 : Math.round(g * 255)
+              nativeRgba[dstIdx + 2] = b <= 0 ? 0 : b >= 1 ? 255 : Math.round(b * 255)
+              nativeRgba[dstIdx + 3] = 255
+            }
+          }
+        } else {
+          const wxTable = buildFeatherRamp(writeW, ovOut, col > 0, col < cols - 1)
+          for (let oy = 0; oy < writeH; oy += 1) {
+            const ty = srcOffsetY + oy
+            const dy = destBaseY + oy
+            if (ty >= outH || dy >= nativeH) continue
+            const wy = wyTable[oy]
+            const modelRowOffset = ty * outW
+            const localBandY = dy - bandOriginY
+            const bandRowOffset = localBandY * nativeW * 4
+
+            for (let ox = 0; ox < writeW; ox += 1) {
+              const tx = srcOffsetX + ox
+              const dx = destBaseX + ox
+              if (tx >= outW || dx >= nativeW) continue
+              const w = wy * wxTable[ox]
+              if (w <= 0) continue
+
+              const pIdx = modelRowOffset + tx
+              const r = outData[pIdx]
+              const g = outData[outPlane + pIdx]
+              const b = outData[2 * outPlane + pIdx]
+
+              const rc = r <= 0 ? 0 : r >= 1 ? 255 : r * 255
+              const gc = g <= 0 ? 0 : g >= 1 ? 255 : g * 255
+              const bc = b <= 0 ? 0 : b >= 1 ? 255 : b * 255
+
+              const bIdx = bandRowOffset + dx * 4
+              bandRgbW[bIdx] += rc * w
+              bandRgbW[bIdx + 1] += gc * w
+              bandRgbW[bIdx + 2] += bc * w
+              bandRgbW[bIdx + 3] += w
+            }
           }
         }
       } finally {
@@ -538,6 +657,37 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
         setTimeout(resolve, 0)
       })
     }
+
+    if (!isSingleTile && bandRgbW) {
+      const rowEndY = Math.min(nativeH, y1 * scale)
+      const flushEndY =
+        row < rows - 1 ? Math.min(nativeH, rowRanges[row + 1].start * scale) : rowEndY
+      const flushCount = Math.max(0, flushEndY - bandOriginY)
+
+      for (let ly = 0; ly < flushCount; ly += 1) {
+        const dy = bandOriginY + ly
+        const bandRowOffset = ly * bandStride
+        const dstRowOffset = dy * nativeW * 4
+        for (let x = 0; x < nativeW; x += 1) {
+          const idx = x * 4
+          const bIdx = bandRowOffset + idx
+          const dstIdx = dstRowOffset + idx
+          const invW = 1 / Math.max(1e-4, bandRgbW[bIdx + 3])
+          nativeRgba[dstIdx] = Math.round(bandRgbW[bIdx] * invW)
+          nativeRgba[dstIdx + 1] = Math.round(bandRgbW[bIdx + 1] * invW)
+          nativeRgba[dstIdx + 2] = Math.round(bandRgbW[bIdx + 2] * invW)
+          nativeRgba[dstIdx + 3] = 255
+        }
+      }
+
+      if (row < rows - 1) {
+        const carryRows = Math.max(0, rowEndY - flushEndY)
+        const carrySrcOffset = flushCount * bandStride
+        const carryByteLen = carryRows * bandStride
+        bandRgbW.copyWithin(0, carrySrcOffset, carrySrcOffset + carryByteLen)
+        bandRgbW.fill(0, carryByteLen)
+      }
+    }
   }
 
   assertNotAborted(signal)
@@ -546,11 +696,48 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   if (nativeW !== targetWidth || nativeH !== targetHeight) {
     onProgress?.({
       phase: 'resize',
-      percent: 96,
+      percent: 94,
       backend: entry.backend,
       fromCache,
     })
     finalRgba = resizeRgbaLanczos3(nativeRgba, nativeW, nativeH, targetWidth, targetHeight)
+  }
+
+  const effectiveBoost =
+    detailBoost === 'auto'
+      ? modelId === 'realesr-general-x4v3'
+        ? 'crisp'
+        : 'subtle'
+      : detailBoost
+
+  if (effectiveBoost !== 'none') {
+    assertNotAborted(signal)
+    onProgress?.({
+      phase: 'resize',
+      percent: 96,
+      backend: entry.backend,
+      fromCache,
+    })
+    applyEdgeAwareMicroDetailInPlace(
+      finalRgba,
+      targetWidth,
+      targetHeight,
+      effectiveBoost === 'crisp'
+        ? {
+            casStrength: 0.46,
+            deblurAmount: 0.26,
+            noiseFloor: 0.014,
+            maxOvershoot: 0.022,
+          }
+        : {
+            casStrength: 0.32,
+            deblurAmount: 0.18,
+            noiseFloor: 0.012,
+            maxOvershoot: 0.018,
+          },
+      undefined,
+      () => Boolean(signal?.aborted),
+    )
   }
 
   // Reapply source alpha cleanly if the input image had transparency
