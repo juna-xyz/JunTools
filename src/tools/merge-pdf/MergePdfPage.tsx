@@ -20,10 +20,12 @@ import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { sanitizePdfFileName } from '../../core/download'
 import { formatBytes } from '../../core/format'
+import { useT } from '../../core/preferences'
 import { PdfFileRow } from './components/PdfFileRow'
 import { useMergePdf } from './hooks/useMergePdf'
 
 export default function MergePdfPage() {
+  const { locale, pick } = useT()
   const {
     items,
     rejectedFiles,
@@ -48,8 +50,8 @@ export default function MergePdfPage() {
   } = useMergePdf()
 
   useEffect(() => {
-    document.title = 'Merge PDF — JunFiles | JunTools'
-  }, [])
+    document.title = locale === 'en' ? 'Merge PDF — JunFiles | JunTools' : 'Merge PDF — JunFiles | JunTools'
+  }, [locale])
 
   const hasItems = items.length > 0
   const sanitizedPreview = sanitizePdfFileName(outputFileName)
@@ -60,7 +62,10 @@ export default function MergePdfPage() {
         suiteName="JunFiles"
         categoryLabel="PDF"
         title="Merge PDF"
-        description="Susun urutan dan gabungkan beberapa dokumen PDF menjadi satu file secara lokal di browser."
+        description={pick(
+          'Susun urutan dan gabungkan beberapa dokumen PDF menjadi satu file secara lokal di browser.',
+          'Reorder and combine multiple PDF documents into one single file locally in your browser.',
+        )}
         rightSlot={
           hasItems ? (
             <div className="hidden sm:block">
@@ -79,14 +84,16 @@ export default function MergePdfPage() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F5]">
               <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
-              <span>{rejectedFiles.length} file dilewati</span>
+              <span>
+                {pick(`${rejectedFiles.length} file dilewati`, `${rejectedFiles.length} file(s) skipped`)}
+              </span>
             </div>
             <button
               type="button"
               onClick={clearRejected}
               className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[28px] sm:px-2"
             >
-              Tutup Semua
+              {pick('Tutup Semua', 'Dismiss All')}
             </button>
           </div>
           <ul className="mt-2.5 space-y-1.5">
@@ -102,7 +109,10 @@ export default function MergePdfPage() {
                 <button
                   type="button"
                   onClick={() => dismissRejected(entry.id)}
-                  aria-label={`Tutup peringatan untuk ${entry.fileName}`}
+                  aria-label={pick(
+                    `Tutup peringatan untuk ${entry.fileName}`,
+                    `Dismiss warning for ${entry.fileName}`,
+                  )}
                   className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded text-[#71717A] hover:text-[#F4F4F5] sm:min-h-[28px] sm:min-w-[28px]"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -130,9 +140,18 @@ export default function MergePdfPage() {
             onFilesSelected={addFiles}
             disabled={isMerging}
             accept="application/pdf,.pdf"
-            title="Tarik beberapa file PDF ke sini atau pilih file dari perangkat"
-            subtitle="PDF · Validasi signature %PDF- · Tanpa batas jumlah dokumen"
-            ariaLabel="Pilih atau tarik file PDF untuk digabungkan"
+            title={pick(
+              'Tarik beberapa file PDF ke sini atau pilih file dari perangkat',
+              'Drop multiple PDF files here or browse from device',
+            )}
+            subtitle={pick(
+              'PDF · Validasi signature %PDF- · Tanpa batas jumlah dokumen',
+              'PDF · %PDF- signature verification · Unlimited documents',
+            )}
+            ariaLabel={pick(
+              'Pilih atau tarik file PDF untuk digabungkan',
+              'Choose or drop PDF files to merge',
+            )}
           />
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -163,11 +182,15 @@ export default function MergePdfPage() {
                       <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                     </span>
                     <p className="text-sm font-medium text-[#F4F4F5]">
-                      {result.fileCount} PDF berhasil digabungkan ({result.pageCount} halaman)
+                      {pick(
+                        `${result.fileCount} PDF berhasil digabungkan (${result.pageCount} halaman)`,
+                        `${result.fileCount} PDFs merged cleanly (${result.pageCount} pages)`,
+                      )}
                     </p>
                   </div>
                   <p className="pl-7 font-mono text-xs tabular-nums text-[#A1A1AA]">
-                    Total input {formatBytes(result.inputSize)} → Hasil{' '}
+                    {pick('Total input', 'Total input')} {formatBytes(result.inputSize)} →{' '}
+                    {pick('Hasil', 'Output')}{' '}
                     <span className="text-[#F4F4F5]">{formatBytes(result.outputSize)}</span>
                   </p>
                 </div>
@@ -180,7 +203,7 @@ export default function MergePdfPage() {
                     className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
                   >
                     <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Unduh PDF</span>
+                    <span>{pick('Unduh PDF', 'Download PDF')}</span>
                   </button>
                   <ShareFileButton
                     id="merge-share-btn"
@@ -193,7 +216,7 @@ export default function MergePdfPage() {
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[36px]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Bersihkan</span>
+                    <span>{pick('Bersihkan', 'Clear')}</span>
                   </button>
                 </div>
               </div>
@@ -206,12 +229,13 @@ export default function MergePdfPage() {
               <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-white/[0.08] bg-[#111216] px-3 py-2">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
-                    {items.length} file · {totals.pages} halaman · {formatBytes(totals.bytes)}
+                    {items.length} file · {totals.pages} {pick('halaman', 'pages')} ·{' '}
+                    {formatBytes(totals.bytes)}
                   </span>
                   {isImporting && (
                     <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
                       <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} aria-hidden="true" />
-                      <span>membaca…</span>
+                      <span>{pick('membaca…', 'reading…')}</span>
                     </span>
                   )}
                 </div>
@@ -244,7 +268,7 @@ export default function MergePdfPage() {
                     className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-xs font-medium text-[#A1A1AA] hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:min-h-[30px] sm:px-2"
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Hapus Semua</span>
+                    <span>{pick('Hapus Semua', 'Clear All')}</span>
                   </button>
                 </div>
               </div>
@@ -255,8 +279,8 @@ export default function MergePdfPage() {
                 onFilesSelected={addFiles}
                 disabled={isMerging}
                 accept="application/pdf,.pdf"
-                compactTitle="Tambah PDF"
-                compactHint="tarik dokumen PDF tambahan ke sini"
+                compactTitle={pick('Tambah PDF', 'Add PDFs')}
+                compactHint={pick('tarik dokumen PDF tambahan ke sini', 'drop additional PDF files here')}
               />
 
               <DragDropProvider
@@ -283,23 +307,32 @@ export default function MergePdfPage() {
             </div>
 
             {/* Right ~30%: Sticky Inspector */}
-            <aside aria-label="Pengaturan Gabung PDF" className="w-full lg:sticky lg:top-[72px]">
+            <aside
+              aria-label={pick('Pengaturan Gabung PDF', 'Merge PDF Settings')}
+              className="w-full lg:sticky lg:top-[72px]"
+            >
               <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
                 <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
                   <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
-                    Ringkasan Gabung
+                    {pick('Ringkasan Gabung', 'Merge Summary')}
                   </h2>
-                  <span className="font-mono text-[11px] text-[#71717A]">{totals.pages} hal.</span>
+                  <span className="font-mono text-[11px] text-[#71717A]">
+                    {totals.pages} {pick('hal.', 'pgs')}
+                  </span>
                 </div>
 
                 <div className="space-y-4 p-4">
                   <dl className="grid grid-cols-2 gap-2 rounded-md border border-white/[0.06] bg-[#0A0A0C] p-3 font-mono text-xs">
                     <div>
-                      <dt className="text-[10px] text-[#71717A]">Dokumen</dt>
+                      <dt className="text-[10px] text-[#71717A]">
+                        {pick('Dokumen', 'Documents')}
+                      </dt>
                       <dd className="mt-0.5 font-medium text-[#F4F4F5]">{items.length} PDF</dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] text-[#71717A]">Total Halaman</dt>
+                      <dt className="text-[10px] text-[#71717A]">
+                        {pick('Total Halaman', 'Total Pages')}
+                      </dt>
                       <dd className="mt-0.5 font-medium text-[#F4F4F5]">{totals.pages}</dd>
                     </div>
                   </dl>
@@ -309,7 +342,7 @@ export default function MergePdfPage() {
                       htmlFor="merge-filename-input"
                       className="block text-[11px] font-medium text-[#A1A1AA]"
                     >
-                      Nama File Output
+                      {pick('Nama File Output', 'Output Filename')}
                     </label>
                     <input
                       id="merge-filename-input"
@@ -326,7 +359,10 @@ export default function MergePdfPage() {
 
                   {items.length < 2 && (
                     <p className="text-[11px] text-[#71717A]">
-                      Tambahkan minimal 1 file PDF lagi untuk mulai menggabungkan.
+                      {pick(
+                        'Tambahkan minimal 1 file PDF lagi untuk mulai menggabungkan.',
+                        'Add at least 1 more PDF file to start merging.',
+                      )}
                     </p>
                   )}
                 </div>
@@ -342,10 +378,10 @@ export default function MergePdfPage() {
                     {isMerging ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Menggabungkan…</span>
+                        <span>{pick('Menggabungkan…', 'Merging…')}</span>
                       </>
                     ) : (
-                      <span>Gabungkan {items.length} PDF</span>
+                      <span>{pick(`Gabungkan ${items.length} PDF`, `Merge ${items.length} PDFs`)}</span>
                     )}
                   </button>
 
@@ -353,10 +389,10 @@ export default function MergePdfPage() {
                     <button
                       type="button"
                       onClick={cancelMerge}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[34px]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Batalkan</span>
+                      <span>{pick('Batalkan', 'Cancel')}</span>
                     </button>
                   )}
                 </div>
@@ -365,13 +401,21 @@ export default function MergePdfPage() {
           </div>
 
           <StickyMobileBar
-            summary={`${items.length} PDF · ${totals.pages} halaman`}
-            subsummary={result ? `Siap (${formatBytes(result.outputSize)})` : formatBytes(totals.bytes)}
-            actionLabel={result && !isMerging ? 'Unduh PDF' : `Gabungkan ${items.length} PDF`}
+            summary={`${items.length} PDF · ${totals.pages} ${pick('halaman', 'pages')}`}
+            subsummary={
+              result
+                ? `${pick('Siap', 'Ready')} (${formatBytes(result.outputSize)})`
+                : formatBytes(totals.bytes)
+            }
+            actionLabel={
+              result && !isMerging
+                ? pick('Unduh PDF', 'Download PDF')
+                : pick(`Gabungkan ${items.length} PDF`, `Merge ${items.length} PDFs`)
+            }
             onAction={result && !isMerging ? downloadResult : mergeAll}
             disabled={(!result && items.length < 2) || isImporting}
             isLoading={isMerging}
-            loadingLabel="Gabung…"
+            loadingLabel={pick('Gabung…', 'Merging…')}
             onCancel={isMerging ? cancelMerge : undefined}
           />
         </div>

@@ -1,6 +1,7 @@
 import { Share2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { canShareBlobFile, shareBlobFile } from '../../core/download'
+import { useT } from '../../core/preferences'
 
 interface ShareFileButtonProps {
   blob: Blob
@@ -20,11 +21,13 @@ export function ShareFileButton({
   blob,
   fileName,
   title,
-  label = 'Bagikan / Simpan',
+  label,
   compact = false,
   id,
 }: ShareFileButtonProps) {
+  const { pick } = useT()
   const [isSharing, setIsSharing] = useState(false)
+  const resolvedLabel = label ?? pick('Bagikan / Simpan', 'Share / Save')
 
   const canShare = useMemo(() => canShareBlobFile(blob, fileName), [blob, fileName])
 
@@ -49,7 +52,7 @@ export function ShareFileButton({
       data-testid="share-file-btn"
       disabled={isSharing}
       onClick={() => void handleShare()}
-      aria-label={`${label} ${fileName}`}
+      aria-label={`${resolvedLabel} ${fileName}`}
       className={
         compact
           ? 'inline-flex min-h-[44px] items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] disabled:opacity-50 sm:min-h-[32px] sm:px-2.5'
@@ -57,7 +60,7 @@ export function ShareFileButton({
       }
     >
       <Share2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-      <span>{label}</span>
+      <span>{resolvedLabel}</span>
     </button>
   )
 }

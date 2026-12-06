@@ -714,3 +714,30 @@ export function upscaleImagePixels(
   onProgress?.(98, 'Menyiapkan hasil gambar…')
   return stageBuffer
 }
+
+/**
+ * Pure separable Lanczos-3 RGBA resizer with alpha premultiplication handling.
+ * Used after neural SR inference when aligning native 3x/4x model output to a target dimension
+ * or scaling an alpha mask without sharpening artifacts.
+ */
+export function resizeRgbaLanczos3(
+  srcRgba: Uint8ClampedArray,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+): Uint8ClampedArray {
+  if (srcW === dstW && srcH === dstH) {
+    return new Uint8ClampedArray(srcRgba)
+  }
+  const transparent = hasTransparency(srcRgba)
+  const workingInput = transparent ? premultiplyAlpha(srcRgba) : srcRgba
+  const resized = resampleLanczos3(workingInput, srcW, srcH, dstW, dstH, true)
+  if (!resized) {
+    return new Uint8ClampedArray(srcRgba)
+  }
+  if (transparent) {
+    unpremultiplyInPlace(resized)
+  }
+  return resized
+}

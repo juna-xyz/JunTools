@@ -1,4 +1,5 @@
 import { Monitor } from 'lucide-react'
+import { useT } from '../../core/preferences'
 
 interface WakeLockNoticeProps {
   active: boolean
@@ -9,6 +10,7 @@ interface WakeLockNoticeProps {
  * Screen Wake Lock is actively keeping the mobile/desktop screen awake.
  */
 export function WakeLockNotice({ active }: WakeLockNoticeProps) {
+  const { pick } = useT()
   if (!active) return null
 
   return (
@@ -17,7 +19,7 @@ export function WakeLockNotice({ active }: WakeLockNoticeProps) {
       className="mt-2.5 inline-flex items-center gap-1.5 font-mono text-[11px] text-[#71717A]"
     >
       <Monitor className="h-3 w-3 shrink-0 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-      <span>Menjaga layar tetap menyala...</span>
+      <span>{pick('Menjaga layar tetap menyala...', 'Keeping screen awake...')}</span>
     </p>
   )
 }

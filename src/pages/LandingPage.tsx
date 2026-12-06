@@ -10,6 +10,7 @@ import {
   Minimize2,
   Network,
   RefreshCw,
+  ScanLine,
   Scissors,
   Search,
   SlidersHorizontal,
@@ -19,6 +20,8 @@ import {
 import { useEffect, useMemo, useState, type ComponentType, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { PrivacyBadge } from '../components/layout/PrivacyBadge'
+import { getLocalizedSuite, getLocalizedTool } from '../core/i18n'
+import { useT } from '../core/preferences'
 import {
   getToolsBySuite,
   TOOL_REGISTRY,
@@ -30,6 +33,7 @@ import {
 
 const ICON_MAP: Record<ToolIconId, ComponentType<{ className?: string; strokeWidth?: number }>> = {
   'file-image': FileImage,
+  'scan-line': ScanLine,
   files: Files,
   scissors: Scissors,
   minimize: Minimize2,
@@ -46,14 +50,6 @@ const ICON_MAP: Record<ToolIconId, ComponentType<{ className?: string; strokeWid
 
 type SuiteFilter = 'all' | ToolSuiteId
 
-const SUITE_TABS: ReadonlyArray<{ id: SuiteFilter; label: string }> = [
-  { id: 'all', label: 'Semua' },
-  { id: 'junfiles', label: 'JunFiles' },
-  { id: 'junpicts', label: 'JunPicts / JunVids' },
-  { id: 'junsr', label: 'JunSR' },
-  { id: 'junnet', label: 'JunNet' },
-]
-
 function handleTactileMouseMove(event: MouseEvent<HTMLAnchorElement>) {
   const rect = event.currentTarget.getBoundingClientRect()
   const x = event.clientX - rect.left
@@ -62,7 +58,15 @@ function handleTactileMouseMove(event: MouseEvent<HTMLAnchorElement>) {
   event.currentTarget.style.setProperty('--mouse-y', `${y}px`)
 }
 
-function ToolCard({ tool, index }: { tool: ToolRegistryEntry; index: number }) {
+function ToolCard({
+  tool,
+  index,
+  categoryLabel,
+}: {
+  tool: ToolRegistryEntry
+  index: number
+  categoryLabel: string
+}) {
   const Icon = ICON_MAP[tool.icon]
   const isActive = tool.status === 'active'
   const delayMs = Math.min(index * 30, 210)
@@ -82,7 +86,7 @@ function ToolCard({ tool, index }: { tool: ToolRegistryEntry; index: number }) {
 
         <div className="flex items-center gap-1.5 font-mono text-[10px]">
           <span className="rounded border border-white/[0.07] bg-[#0A0A0C] px-2 py-0.5 text-zinc-400">
-            {tool.category}
+            {categoryLabel}
           </span>
           {isActive ? (
             <span className="inline-flex items-center gap-1.5 rounded border border-white/[0.10] bg-[#17191F] px-2 py-0.5 text-zinc-100">
@@ -158,12 +162,24 @@ function ToolCard({ tool, index }: { tool: ToolRegistryEntry; index: number }) {
 }
 
 export function LandingPage() {
+  const { locale, pick } = useT()
   const [selectedSuite, setSelectedSuite] = useState<SuiteFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
 
   useEffect(() => {
-    document.title = 'JunTools v2 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan'
-  }, [])
+    document.title = pick(
+      'JunTools v2 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan',
+      'JunTools v2 — Privacy-First File, Media, AI Super Resolution & Network Suite',
+    )
+  }, [pick])
+
+  const suiteTabs: ReadonlyArray<{ id: SuiteFilter; label: string }> = [
+    { id: 'all', label: pick('Semua', 'All') },
+    { id: 'junfiles', label: 'JunFiles' },
+    { id: 'junpicts', label: 'JunPicts / JunVids' },
+    { id: 'junsr', label: 'JunSR' },
+    { id: 'junnet', label: 'JunNet' },
+  ]
 
   const normalizedQuery = searchQuery.trim().toLowerCase()
 
@@ -174,30 +190,37 @@ export function LandingPage() {
         : TOOL_SUITES.filter((suite) => suite.id === selectedSuite)
 
     if (!normalizedQuery) {
-      return baseSuites.map((suite, idx) => ({
-        suite,
-        indexNum: String(TOOL_SUITES.findIndex((s) => s.id === suite.id) + 1 || idx + 1).padStart(
-          2,
-          '0',
-        ),
-        tools: getToolsBySuite(suite.id),
-      }))
+      return baseSuites.map((rawSuite, idx) => {
+        const suite = getLocalizedSuite(rawSuite, locale)
+        const tools = getToolsBySuite(rawSuite.id).map((t) => getLocalizedTool(t, locale))
+        return {
+          suite,
+          indexNum: String(TOOL_SUITES.findIndex((s) => s.id === rawSuite.id) + 1 || idx + 1).padStart(
+            2,
+            '0',
+          ),
+          tools,
+        }
+      })
     }
 
     return baseSuites
-      .map((suite) => {
-        const matched = getToolsBySuite(suite.id).filter((tool) => {
-          const haystack = `${tool.name} ${tool.shortName} ${tool.tagline} ${tool.category} ${tool.keywords.join(' ')}`.toLowerCase()
-          return haystack.includes(normalizedQuery)
-        })
+      .map((rawSuite) => {
+        const suite = getLocalizedSuite(rawSuite, locale)
+        const matched = getToolsBySuite(rawSuite.id)
+          .map((t) => getLocalizedTool(t, locale))
+          .filter((tool) => {
+            const haystack = `${tool.name} ${tool.shortName} ${tool.tagline} ${tool.categoryLabel} ${tool.keywords.join(' ')}`.toLowerCase()
+            return haystack.includes(normalizedQuery)
+          })
         return {
           suite,
-          indexNum: String(TOOL_SUITES.findIndex((s) => s.id === suite.id) + 1).padStart(2, '0'),
+          indexNum: String(TOOL_SUITES.findIndex((s) => s.id === rawSuite.id) + 1).padStart(2, '0'),
           tools: matched,
         }
       })
       .filter((group) => group.tools.length > 0)
-  }, [normalizedQuery, selectedSuite])
+  }, [locale, normalizedQuery, selectedSuite])
 
   const activeCount = TOOL_REGISTRY.filter((tool) => tool.status === 'active').length
   const totalMatching = visibleSuites.reduce((sum, g) => sum + g.tools.length, 0)
@@ -207,14 +230,31 @@ export function LandingPage() {
       {/* Compact Header — Catalog sits immediately above the fold */}
       <section className="animate-enter-up space-y-2.5">
         <h1 className="text-2xl font-semibold tracking-[-0.02em] text-zinc-50 sm:text-3xl">
-          Ekosistem utilitas privacy-first di browser.
+          {pick(
+            'Ekosistem utilitas privacy-first di browser.',
+            'Privacy-first browser utility ecosystem.',
+          )}
         </h1>
         <p className="max-w-3xl text-sm leading-relaxed text-zinc-400">
-          Empat sub-suite terpadu — <span className="text-zinc-200">JunFiles</span> untuk PDF &amp;
-          arsip, <span className="text-zinc-200">JunPicts / JunVids</span> untuk konversi &amp;
-          kompresi media, <span className="text-zinc-200">JunSR</span> untuk super resolution
-          gambar &amp; video 3-level, serta <span className="text-zinc-200">JunNet</span> untuk
-          speedtest, benchmark DoH, dan inspeksi privasi.
+          {locale === 'en' ? (
+            <>
+              Four unified sub-suites — <span className="text-zinc-200">JunFiles</span> for PDF,
+              camera document scan &amp; archives,{' '}
+              <span className="text-zinc-200">JunPicts / JunVids</span> for media conversion &amp;
+              compression, <span className="text-zinc-200">JunSR</span> for 3-level DSP &amp; ONNX
+              AI super resolution, and <span className="text-zinc-200">JunNet</span> for real
+              speedtest, DoH benchmark, and privacy checks.
+            </>
+          ) : (
+            <>
+              Empat sub-suite terpadu — <span className="text-zinc-200">JunFiles</span> untuk PDF,
+              foto dokumen &amp; arsip, <span className="text-zinc-200">JunPicts / JunVids</span>{' '}
+              untuk konversi &amp; kompresi media, <span className="text-zinc-200">JunSR</span>{' '}
+              untuk super resolution DSP &amp; AI ONNX 3-level, serta{' '}
+              <span className="text-zinc-200">JunNet</span> untuk speedtest, benchmark DoH, dan
+              inspeksi privasi.
+            </>
+          )}
         </p>
         <div className="pt-0.5">
           <PrivacyBadge />
@@ -222,16 +262,16 @@ export function LandingPage() {
       </section>
 
       {/* Suite Switcher, Search & Grouped Catalog */}
-      <section aria-label="Katalog Utilitas JunTools" className="space-y-6">
+      <section aria-label={pick('Katalog Utilitas JunTools', 'JunTools Utility Catalog')} className="space-y-6">
         <div className="flex flex-col gap-3 border-b border-white/[0.08] pb-3.5 lg:flex-row lg:items-center lg:justify-between">
           {/* Horizontally scrollable suite bar for mobile */}
           <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
             <div
               role="tablist"
-              aria-label="Filter sub-suite JunTools"
+              aria-label={pick('Filter sub-suite JunTools', 'Filter JunTools sub-suites')}
               className="inline-flex min-w-max items-center rounded-md border border-white/[0.08] bg-[#111216] p-0.5"
             >
-              {SUITE_TABS.map((tab) => {
+              {suiteTabs.map((tab) => {
                 const active = selectedSuite === tab.id
                 const count =
                   tab.id === 'all' ? TOOL_REGISTRY.length : getToolsBySuite(tab.id).length
@@ -273,8 +313,8 @@ export function LandingPage() {
               <input
                 type="search"
                 id="catalog-search-input"
-                aria-label="Cari utilitas JunTools"
-                placeholder="Cari tool (PDF, upscale, DNS)…"
+                aria-label={pick('Cari utilitas JunTools', 'Search JunTools utilities')}
+                placeholder={pick('Cari tool (PDF, scan, AI, DNS)…', 'Search tools (PDF, scan, AI, DNS)…')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#111216] pr-11 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#38BDF8] focus:outline-none sm:min-h-[32px] sm:w-72 sm:pr-8"
@@ -282,7 +322,7 @@ export function LandingPage() {
               {searchQuery && (
                 <button
                   type="button"
-                  aria-label="Hapus pencarian"
+                  aria-label={pick('Hapus pencarian', 'Clear search')}
                   onClick={() => setSearchQuery('')}
                   className="absolute top-1/2 right-0 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded text-zinc-500 hover:text-zinc-200 sm:right-1 sm:h-6 sm:w-6"
                 >
@@ -293,7 +333,7 @@ export function LandingPage() {
 
             <p className="font-mono text-xs whitespace-nowrap text-zinc-500">
               {normalizedQuery
-                ? `${totalMatching} hasil`
+                ? `${totalMatching} ${pick('hasil', 'results')}`
                 : `${activeCount} tools active · ${TOOL_SUITES.length} suites`}
             </p>
           </div>
@@ -303,12 +343,18 @@ export function LandingPage() {
           {visibleSuites.length === 0 ? (
             <div className="surface-panel rounded-lg p-8 text-center">
               <p className="text-sm font-medium text-zinc-200">
-                Tidak ada utilitas yang cocok dengan &ldquo;{searchQuery.trim()}&rdquo;
+                {pick(
+                  `Tidak ada utilitas yang cocok dengan “${searchQuery.trim()}”`,
+                  `No utilities matched “${searchQuery.trim()}”`,
+                )}
               </p>
               <p className="mt-1 text-xs text-zinc-500">
-                Coba kata kunci lain seperti <span className="font-mono">pdf</span>,{' '}
-                <span className="font-mono">heic</span>, <span className="font-mono">upscale</span>,
-                atau <span className="font-mono">speedtest</span>.
+                {pick('Coba kata kunci lain seperti ', 'Try keywords like ')}
+                <span className="font-mono">pdf</span>,{' '}
+                <span className="font-mono">scan</span>,{' '}
+                <span className="font-mono">upscale</span>,{' '}
+                {pick('atau ', 'or ')}
+                <span className="font-mono">speedtest</span>.
               </p>
               <button
                 type="button"
@@ -318,7 +364,7 @@ export function LandingPage() {
                 }}
                 className="mt-4 inline-flex min-h-[44px] items-center rounded-md border border-white/[0.12] bg-[#17191F] px-4 text-xs font-medium text-zinc-100 hover:border-white/[0.24] sm:min-h-[34px]"
               >
-                Reset Filter
+                {pick('Reset Filter', 'Reset Filters')}
               </button>
             </div>
           ) : (
@@ -346,7 +392,12 @@ export function LandingPage() {
 
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                   {tools.map((tool, index) => (
-                    <ToolCard key={tool.id} tool={tool} index={index} />
+                    <ToolCard
+                      key={tool.id}
+                      tool={tool}
+                      index={index}
+                      categoryLabel={tool.categoryLabel}
+                    />
                   ))}
                 </div>
               </div>

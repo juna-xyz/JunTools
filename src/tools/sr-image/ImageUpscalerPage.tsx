@@ -4,11 +4,14 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Database,
   Download,
   Loader2,
   Maximize2,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
+  Trash2,
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -22,6 +25,7 @@ import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { sanitizeFileNameWithExt } from '../../core/download'
 import { formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
+import { useT } from '../../core/preferences'
 import {
   IMAGE_SR_LEVELS,
   type ImageSrLevelId,
@@ -48,6 +52,7 @@ function mimeExt(mime: ImageSrOutputMime): string {
 }
 
 export default function ImageUpscalerPage() {
+  const { locale, pick } = useT()
   const {
     image,
     settings,
@@ -61,6 +66,8 @@ export default function ImageUpscalerPage() {
     hasStaleResult,
     error,
     isMobileViewport,
+    cacheStatus,
+    clearModelCache,
     loadFiles,
     selectLevel,
     updateSettings,
@@ -71,29 +78,47 @@ export default function ImageUpscalerPage() {
   } = useImageUpscaler()
 
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
+  const [clearingCache, setClearingCache] = useState(false)
   const wakeLockActive = useWakeLock(isProcessing)
 
   useClipboardPaste(loadFiles, !isProcessing && !isImporting)
 
   useEffect(() => {
-    document.title = 'Image Upscaler (3-Level Super Resolution) — JunSR | JunTools'
-  }, [])
+    document.title =
+      locale === 'en'
+        ? 'Image Upscaler (3-Level AI Super Resolution) — JunSR | JunTools'
+        : 'Image Upscaler (3-Level AI Super Resolution) — JunSR | JunTools'
+  }, [locale])
 
   const activeLevelSpec = IMAGE_SR_LEVELS[settings.level]
   const isLosslessPng = settings.outputMime === 'image/png'
   const canDownloadMobile = Boolean(result && !isProcessing && !hasStaleResult)
+  const hasAnyCachedModel = Boolean(cacheStatus['espcn-x3'] || cacheStatus['realesr-general-x4v3'])
   const sanitizedPreview = sanitizeFileNameWithExt(
     outputFileName || 'upscaled',
     mimeExt(settings.outputMime),
   )
 
+  const handleClearCache = async () => {
+    if (clearingCache || isProcessing) return
+    setClearingCache(true)
+    try {
+      await clearModelCache()
+    } finally {
+      setClearingCache(false)
+    }
+  }
+
   return (
     <div className={`space-y-6 ${image ? 'pb-24 md:pb-0' : ''}`}>
       <ToolHeader
         suiteName="JunSR"
-        categoryLabel="Super Resolution · 3 Level Nyata"
+        categoryLabel={pick('Super Resolution · 3 Level Nyata', 'Super Resolution · 3 Real Levels')}
         title="Image Upscaler"
-        description="Perbesar resolusi foto, ilustrasi, atau tangkapan layar hingga 4× langsung di browser dengan 3 level pemrosesan piksel nyata (Lanczos-3, Anti-Ringing, Bilateral Denoise, & CAS)."
+        description={pick(
+          'Perjelas foto blur, ilustrasi, atau tangkapan layar hingga 4× langsung di browser lewat Fast DSP (0 KB) atau model ONNX AI ringan yang diunduh on-demand & di-cache lokal.',
+          'Sharpen blurry photos, illustrations, or screenshots up to 4× directly in your browser using Fast DSP (0 KB) or lightweight on-demand ONNX AI models cached locally.',
+        )}
         rightSlot={<JunSrSubNav />}
       />
 
@@ -118,37 +143,84 @@ export default function ImageUpscalerPage() {
             accept="image/*,.heic,.heif"
             title={
               isImporting
-                ? 'Membaca dan memvalidasi gambar…'
-                : `Tarik 1 gambar ke sini, pilih file, atau tempel dengan ${getPasteShortcutLabel()}`
+                ? pick('Membaca dan memvalidasi gambar…', 'Reading and validating image…')
+                : pick(
+                    `Tarik 1 gambar ke sini, pilih file, atau tempel dengan ${getPasteShortcutLabel()}`,
+                    `Drop 1 image here, browse file, or paste with ${getPasteShortcutLabel()}`,
+                  )
             }
-            subtitle={`JPG · PNG · WebP · HEIC · AVIF · Batas aman ${
-              isMobileViewport ? '12 MB / maks 9 MP output' : '25 MB / maks 16 MP output'
-            }`}
-            ariaLabel="Pilih satu gambar untuk di-upscale"
+            subtitle={pick(
+              `JPG · PNG · WebP · HEIC · AVIF · Batas aman ${
+                isMobileViewport ? '12 MB / maks 9 MP output' : '25 MB / maks 16 MP output'
+              }`,
+              `JPG · PNG · WebP · HEIC · AVIF · Safe ceiling ${
+                isMobileViewport ? '12 MB / max 9 MP output' : '25 MB / max 16 MP output'
+              }`,
+            )}
+            ariaLabel={pick('Pilih satu gambar untuk di-upscale', 'Choose one image to upscale')}
           />
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {LEVEL_ORDER.map((id) => {
               const spec = IMAGE_SR_LEVELS[id]
+              const isCached = spec.modelId ? cacheStatus[spec.modelId] : false
               return (
-                <div
-                  key={id}
-                  className="surface-panel rounded-lg p-3.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#38BDF8]">
+                <div key={id} className="surface-panel rounded-lg p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#38BDF8]">
+                      {spec.engineKind === 'ai' && (
+                        <Sparkles className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                      )}
                       {spec.badge}
                     </span>
-                    <span className="font-mono text-[10px] text-[#71717A]">
-                      {spec.allowedScales.map((s) => `${s}×`).join(' / ')}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      <span className="rounded border border-white/[0.08] bg-[#17191F] px-1.5 py-0.5 font-mono text-[9px] text-[#A1A1AA]">
+                        {spec.engineBadge}
+                      </span>
+                      {isCached && (
+                        <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
+                          {pick('Tersimpan', 'Cached')}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <p className="mt-1 text-xs font-semibold text-[#F4F4F5]">{spec.name}</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[#A1A1AA]">{spec.algorithm}</p>
+                  <p className="mt-1.5 text-xs font-semibold text-[#F4F4F5]">
+                    {pick(spec.name, spec.nameEn)}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-[#71717A]">
+                    {spec.allowedScales.map((s) => `${s}×`).join(' / ')} · {spec.algorithm}
+                  </p>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#A1A1AA]">
+                    {pick(spec.description, spec.descriptionEn)}
+                  </p>
                 </div>
               )
             })}
           </div>
+
+          {hasAnyCachedModel && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#111216] px-3.5 py-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 text-[#A1A1AA]">
+                <Database className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.5} aria-hidden="true" />
+                <span>
+                  {pick(
+                    'Model AI tersimpan offline di cache browser',
+                    'AI models cached locally for offline reuse',
+                  )}
+                </span>
+              </span>
+              <button
+                type="button"
+                id="sr-image-clear-cache-landing-btn"
+                disabled={clearingCache}
+                onClick={handleClearCache}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded border border-white/[0.08] bg-[#17191F] px-3 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[30px]"
+              >
+                <Trash2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                <span>{pick('Hapus Cache AI', 'Clear AI Cache')}</span>
+              </button>
+            </div>
+          )}
 
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -169,14 +241,16 @@ export default function ImageUpscalerPage() {
               />
               <div className="space-y-0.5">
                 <p className="font-medium text-[#F4F4F5]">
-                  Gambar sumber sudah menyamai atau melebihi batas aman kanvas perangkat (
-                  {targetEstimate.maxEdgeCeiling}px /{' '}
-                  {(targetEstimate.maxPixelCeiling / 1_000_000).toFixed(0)} MP).
+                  {pick(
+                    `Gambar sumber sudah menyamai atau melebihi batas aman kanvas perangkat (${targetEstimate.maxEdgeCeiling}px / ${(targetEstimate.maxPixelCeiling / 1_000_000).toFixed(0)} MP).`,
+                    `Source image already meets or exceeds device safe canvas ceiling (${targetEstimate.maxEdgeCeiling}px / ${(targetEstimate.maxPixelCeiling / 1_000_000).toFixed(0)} MP).`,
+                  )}
                 </p>
                 <p className="text-[#A1A1AA]">
-                  Demi menjaga stabilitas RAM tab browser, resolusi tidak dapat diperbesar lebih
-                  jauh dari batas perangkat ini; pemrosesan akan berfokus pada penajaman detail
-                  piksel (CAS / Lanczos).
+                  {pick(
+                    'Demi menjaga stabilitas RAM tab browser, resolusi tidak dapat diperbesar lebih jauh dari batas perangkat ini; pemrosesan akan berfokus pada restorasi & penajaman piksel.',
+                    'To keep browser tab memory stable, dimensions cannot expand further; processing focuses on pixel restoration and sharpening.',
+                  )}
                 </p>
               </div>
             </div>
@@ -194,16 +268,16 @@ export default function ImageUpscalerPage() {
                 aria-hidden="true"
               />
               <p className="text-[#A1A1AA]">
-                Dimensi target disesuaikan otomatis dari{' '}
+                {pick('Dimensi target disesuaikan otomatis dari ', 'Target dimensions clamped from ')}
                 <span className="font-mono text-[#F4F4F5]">
                   {targetEstimate.requestedWidth}×{targetEstimate.requestedHeight}
                 </span>{' '}
-                menjadi{' '}
+                {pick('menjadi ', 'to ')}
                 <span className="font-mono text-[#F4F4F5]">
                   {targetEstimate.targetWidth}×{targetEstimate.targetHeight}
                 </span>{' '}
-                agar tetap aman di memori perangkat ({targetEstimate.estimatedMegapixels} MP · est.{' '}
-                ~{targetEstimate.estimatedRamMb} MB RAM).
+                {pick('agar tetap aman di memori perangkat', 'to stay safe within device memory')} (
+                {targetEstimate.estimatedMegapixels} MP · est. ~{targetEstimate.estimatedRamMb} MB RAM).
               </p>
             </div>
           )}
@@ -214,7 +288,7 @@ export default function ImageUpscalerPage() {
                 current={progress.percent}
                 total={100}
                 label={progress.stageLabel}
-                sublabel={`${image.name} · ${activeLevelSpec.name} (${settings.scale}×)`}
+                sublabel={`${image.name} · ${pick(activeLevelSpec.name, activeLevelSpec.nameEn)} (${settings.scale}×)`}
               />
               <WakeLockNotice active={wakeLockActive} />
             </div>
@@ -231,13 +305,29 @@ export default function ImageUpscalerPage() {
                   >
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
                             <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                           </span>
                           <p className="text-sm font-medium text-[#F4F4F5]">
-                            Upscale selesai ({(result.elapsedMs / 1000).toFixed(2)} dtk)
+                            {pick(
+                              `Upscale selesai (${(result.elapsedMs / 1000).toFixed(2)} dtk)`,
+                              `Upscale complete (${(result.elapsedMs / 1000).toFixed(2)} s)`,
+                            )}
                           </p>
+                          <span
+                            data-testid="sr-image-engine-badge"
+                            className="rounded border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#38BDF8]"
+                          >
+                            {result.engineLabel}
+                          </span>
+                          {result.fromCache !== undefined && (
+                            <span className="rounded border border-white/[0.08] bg-[#17191F] px-2 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
+                              {result.fromCache
+                                ? pick('Cache Hit', 'Cache Hit')
+                                : pick('Model Di-cache', 'Cached Now')}
+                            </span>
+                          )}
                         </div>
                         <p className="pl-7 font-mono text-xs tabular-nums text-[#A1A1AA]">
                           {result.inputWidth}×{result.inputHeight} →{' '}
@@ -256,7 +346,12 @@ export default function ImageUpscalerPage() {
                           className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
                         >
                           <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Unduh {mimeExt(result.mime).toUpperCase()}</span>
+                          <span>
+                            {pick(
+                              `Unduh ${mimeExt(result.mime).toUpperCase()}`,
+                              `Download ${mimeExt(result.mime).toUpperCase()}`,
+                            )}
+                          </span>
                         </button>
                         <ShareFileButton
                           id="sr-image-share-btn"
@@ -304,11 +399,12 @@ export default function ImageUpscalerPage() {
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[34px]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Ganti Gambar</span>
+                      <span>{pick('Ganti Gambar', 'Change Image')}</span>
                     </button>
                   </div>
 
                   <div
+                    data-theme-preserve="dark"
                     className={`flex max-h-[420px] items-center justify-center p-4 ${
                       image.hasAlpha ? 'checker-preview' : 'bg-[#0A0A0C]'
                     }`}
@@ -325,7 +421,7 @@ export default function ImageUpscalerPage() {
               {result && (
                 <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#111216] px-4 py-2.5 text-xs text-[#A1A1AA]">
                   <span className="truncate font-mono text-[11px]">
-                    Sumber: {image.name} ({image.naturalWidth}×{image.naturalHeight})
+                    {pick('Sumber', 'Source')}: {image.name} ({image.naturalWidth}×{image.naturalHeight})
                   </span>
                   <button
                     type="button"
@@ -334,18 +430,21 @@ export default function ImageUpscalerPage() {
                     className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 font-medium text-[#F4F4F5] hover:text-[#38BDF8] sm:min-h-[28px]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Ganti Gambar</span>
+                    <span>{pick('Ganti Gambar', 'Change Image')}</span>
                   </button>
                 </div>
               )}
             </div>
 
             {/* Right ~30%: Sticky 3-Level Inspector */}
-            <aside aria-label="Pengaturan Super Resolution Gambar" className="w-full lg:sticky lg:top-[72px]">
+            <aside
+              aria-label={pick('Pengaturan Super Resolution Gambar', 'Image Super Resolution Settings')}
+              className="w-full lg:sticky lg:top-[72px]"
+            >
               <div className="surface-panel overflow-hidden rounded-lg">
                 <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
                   <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
-                    Pipeline Super Resolution
+                    {pick('Pipeline Super Resolution', 'Super Resolution Pipeline')}
                   </h2>
                   <span className="font-mono text-[11px] text-[#38BDF8]">
                     {activeLevelSpec.badge}
@@ -366,7 +465,9 @@ export default function ImageUpscalerPage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#F4F4F5]">Pengaturan Upscale</p>
+                      <p className="text-xs font-semibold text-[#F4F4F5]">
+                        {pick('Pengaturan Upscale', 'Upscale Settings')}
+                      </p>
                       <p className="truncate font-mono text-[11px] text-[#71717A]">
                         {activeLevelSpec.badge} · {settings.scale}× ·{' '}
                         {mimeExt(settings.outputMime).toUpperCase()}
@@ -392,7 +493,7 @@ export default function ImageUpscalerPage() {
                       className="rounded-md border border-white/[0.06] bg-[#0A0A0C] p-3 font-mono text-xs"
                     >
                       <div className="flex items-center justify-between text-[10px] text-[#71717A]">
-                        <span>ESTIMASI OUTPUT</span>
+                        <span>{pick('ESTIMASI OUTPUT', 'OUTPUT ESTIMATE')}</span>
                         <span>{targetEstimate.estimatedMegapixels} MP</span>
                       </div>
                       <p className="mt-1 text-sm font-semibold tabular-nums text-[#F4F4F5]">
@@ -400,8 +501,8 @@ export default function ImageUpscalerPage() {
                         {targetEstimate.targetHeight}
                       </p>
                       <p className="mt-0.5 text-[10px] text-[#71717A]">
-                        Skala efektif {targetEstimate.effectiveScaleX.toFixed(2)}× · est. RAM ~
-                        {targetEstimate.estimatedRamMb} MB
+                        {pick('Skala efektif', 'Effective scale')} {targetEstimate.effectiveScaleX.toFixed(2)}× ·
+                        est. RAM ~{targetEstimate.estimatedRamMb} MB
                       </p>
                     </div>
                   )}
@@ -409,12 +510,13 @@ export default function ImageUpscalerPage() {
                   {/* 3 Level Cards */}
                   <fieldset disabled={isProcessing} className="space-y-1.5">
                     <legend className="text-[11px] font-medium text-[#A1A1AA]">
-                      Level Pemrosesan Nyata
+                      {pick('Level AI & DSP Nyata', 'Real AI & DSP Levels')}
                     </legend>
                     <div className="space-y-2">
                       {LEVEL_ORDER.map((id) => {
                         const spec = IMAGE_SR_LEVELS[id]
                         const active = settings.level === id
+                        const isCached = spec.modelId ? cacheStatus[spec.modelId] : false
                         return (
                           <button
                             key={id}
@@ -430,7 +532,7 @@ export default function ImageUpscalerPage() {
                             }`}
                           >
                             <div className="min-w-0 space-y-0.5">
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span
                                   className={`font-mono text-[10px] uppercase ${
                                     active ? 'text-[#38BDF8]' : 'text-[#71717A]'
@@ -443,14 +545,22 @@ export default function ImageUpscalerPage() {
                                     active ? 'text-[#F4F4F5]' : 'text-[#A1A1AA]'
                                   }`}
                                 >
-                                  {spec.name}
+                                  {pick(spec.name, spec.nameEn)}
                                 </span>
+                                <span className="rounded border border-white/[0.08] bg-[#111216] px-1.5 py-0.5 font-mono text-[9px] text-[#A1A1AA]">
+                                  {spec.engineBadge}
+                                </span>
+                                {isCached && (
+                                  <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
+                                    {pick('Cache', 'Cached')}
+                                  </span>
+                                )}
                               </div>
                               <p className="font-mono text-[10px] text-[#71717A]">
                                 {spec.algorithm}
                               </p>
                               <p className="text-[11px] leading-snug text-[#A1A1AA]">
-                                {spec.description}
+                                {pick(spec.description, spec.descriptionEn)}
                               </p>
                             </div>
                             <span
@@ -465,10 +575,29 @@ export default function ImageUpscalerPage() {
                     </div>
                   </fieldset>
 
+                  {hasAnyCachedModel && (
+                    <div className="flex items-center justify-between gap-2 rounded-md border border-white/[0.06] bg-[#0A0A0C] px-3 py-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+                        <Database className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.5} aria-hidden="true" />
+                        <span>{pick('Model AI di Cache Lokal', 'AI Models Cached')}</span>
+                      </span>
+                      <button
+                        type="button"
+                        id="sr-image-clear-cache-btn"
+                        disabled={isProcessing || clearingCache}
+                        onClick={handleClearCache}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded px-2 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[28px]"
+                      >
+                        <Trash2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                        <span>{pick('Hapus Cache', 'Clear')}</span>
+                      </button>
+                    </div>
+                  )}
+
                   {/* Scale Selector */}
                   <fieldset disabled={isProcessing} className="space-y-1.5">
                     <legend className="text-[11px] font-medium text-[#A1A1AA]">
-                      Faktor Skala ({activeLevelSpec.badge})
+                      {pick(`Faktor Skala (${activeLevelSpec.badge})`, `Scale Factor (${activeLevelSpec.badge})`)}
                     </legend>
                     <div
                       className={`grid gap-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5 ${
@@ -499,7 +628,9 @@ export default function ImageUpscalerPage() {
 
                   {/* Output Format */}
                   <fieldset disabled={isProcessing} className="space-y-1.5">
-                    <legend className="text-[11px] font-medium text-[#A1A1AA]">Format Output</legend>
+                    <legend className="text-[11px] font-medium text-[#A1A1AA]">
+                      {pick('Format Output', 'Output Format')}
+                    </legend>
                     <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
                       {OUTPUT_FORMAT_OPTIONS.map((opt) => {
                         const active = settings.outputMime === opt.value
@@ -530,7 +661,7 @@ export default function ImageUpscalerPage() {
                           htmlFor="sr-image-quality-slider"
                           className="text-[11px] font-medium text-[#A1A1AA]"
                         >
-                          Kualitas Encode
+                          {pick('Kualitas Encode', 'Encode Quality')}
                         </label>
                         <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
                           {settings.qualityPercent}%
@@ -558,7 +689,7 @@ export default function ImageUpscalerPage() {
                       htmlFor="sr-image-filename-input"
                       className="block text-[11px] font-medium text-[#A1A1AA]"
                     >
-                      Nama File Output
+                      {pick('Nama File Output', 'Output Filename')}
                     </label>
                     <input
                       id="sr-image-filename-input"
@@ -587,7 +718,12 @@ export default function ImageUpscalerPage() {
                     {isProcessing ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Memproses ({progress?.percent ?? 0}%)…</span>
+                        <span>
+                          {pick(
+                            `Memproses (${progress?.percent ?? 0}%)…`,
+                            `Processing (${progress?.percent ?? 0}%)…`,
+                          )}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -602,10 +738,10 @@ export default function ImageUpscalerPage() {
                       type="button"
                       id="sr-image-cancel-btn"
                       onClick={cancelUpscale}
-                      className="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[36px]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Batalkan</span>
+                      <span>{pick('Batalkan', 'Cancel')}</span>
                     </button>
                   )}
                 </div>
@@ -621,10 +757,12 @@ export default function ImageUpscalerPage() {
             }
             subsummary={
               canDownloadMobile && result
-                ? `Selesai · ${formatBytes(result.outputSize)}`
+                ? `${pick('Selesai', 'Done')} · ${formatBytes(result.outputSize)}`
                 : `${activeLevelSpec.badge} · ${settings.scale}×`
             }
-            actionLabel={canDownloadMobile ? 'Unduh Hasil' : `Upscale ${settings.scale}×`}
+            actionLabel={
+              canDownloadMobile ? pick('Unduh Hasil', 'Download') : `Upscale ${settings.scale}×`
+            }
             onAction={canDownloadMobile ? downloadResult : startUpscale}
             disabled={isImporting}
             isLoading={isProcessing}

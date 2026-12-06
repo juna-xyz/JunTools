@@ -15,6 +15,7 @@ import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
+import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { ImageGrid } from './components/ImageGrid'
 import { PdfResultBanner } from './components/PdfResultBanner'
@@ -24,6 +25,7 @@ import { useClipboardPaste } from './hooks/useClipboardPaste'
 import { useJpgToPdf } from './hooks/useJpgToPdf'
 
 export default function JpgToPdfPage() {
+  const { locale, pick } = useT()
   const {
     items,
     rejectedFiles,
@@ -57,18 +59,27 @@ export default function JpgToPdfPage() {
   useClipboardPaste(addFiles, !isConverting)
 
   useEffect(() => {
-    document.title = 'Image to PDF (JPG/PNG/WebP/HEIC) — JunFiles | JunTools'
-  }, [])
+    document.title =
+      locale === 'en'
+        ? 'Image to PDF (JPG/PNG/WebP/HEIC) — JunFiles | JunTools'
+        : 'Image to PDF (JPG/PNG/WebP/HEIC) — JunFiles | JunTools'
+  }, [locale])
 
   const progressLabel = (() => {
     if (!progress) return ''
     if (progress.stage === 'loading-engine') {
-      return 'Menyiapkan mesin PDF lokal…'
+      return pick('Menyiapkan mesin PDF lokal…', 'Preparing local PDF engine…')
     }
     if (progress.stage === 'saving-pdf') {
-      return `Menyusun dokumen PDF (${progress.total} halaman)…`
+      return pick(
+        `Menyusun dokumen PDF (${progress.total} halaman)…`,
+        `Building PDF document (${progress.total} pages)…`,
+      )
     }
-    return `Memproses ${progress.current} dari ${progress.total}...`
+    return pick(
+      `Memproses ${progress.current} dari ${progress.total}...`,
+      `Processing ${progress.current} of ${progress.total}...`,
+    )
   })()
 
   const hasItems = items.length > 0
@@ -80,7 +91,10 @@ export default function JpgToPdfPage() {
         suiteName="JunFiles"
         categoryLabel="PDF"
         title="Image to PDF"
-        description="Gabungkan gambar JPG, PNG, WebP, & HEIC (foto iPhone) menjadi satu dokumen PDF di browser."
+        description={pick(
+          'Gabungkan gambar JPG, PNG, WebP, & HEIC (foto iPhone) menjadi satu dokumen PDF di browser.',
+          'Combine JPG, PNG, WebP & HEIC (iPhone) photos into a single PDF document inside your browser.',
+        )}
         rightSlot={
           hasItems ? (
             <div className="hidden sm:block">
@@ -104,7 +118,12 @@ export default function JpgToPdfPage() {
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <span>{rejectedFiles.length} file dilewati (file valid tetap diproses)</span>
+              <span>
+                {pick(
+                  `${rejectedFiles.length} file dilewati (file valid tetap diproses)`,
+                  `${rejectedFiles.length} file(s) skipped (valid files kept)`,
+                )}
+              </span>
             </div>
             <button
               type="button"
@@ -112,7 +131,7 @@ export default function JpgToPdfPage() {
               onClick={clearRejectedFiles}
               className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F4F5] sm:min-h-[28px] sm:px-2"
             >
-              Tutup Semua
+              {pick('Tutup Semua', 'Dismiss All')}
             </button>
           </div>
 
@@ -135,7 +154,10 @@ export default function JpgToPdfPage() {
                 <button
                   type="button"
                   onClick={() => dismissRejectedFile(entry.id)}
-                  aria-label={`Tutup peringatan untuk ${entry.fileName}`}
+                  aria-label={pick(
+                    `Tutup peringatan untuk ${entry.fileName}`,
+                    `Dismiss warning for ${entry.fileName}`,
+                  )}
                   className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5] sm:min-h-[28px] sm:min-w-[28px]"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -166,8 +188,14 @@ export default function JpgToPdfPage() {
             onFilesSelected={addFiles}
             disabled={isConverting}
             accept="image/*,.heic,.heif"
-            title={`Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan ${getPasteShortcutLabel()}`}
-            subtitle="JPG · PNG · WebP · HEIC/HEIF (iPhone) · Tanpa batas jumlah file"
+            title={pick(
+              `Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan ${getPasteShortcutLabel()}`,
+              `Drop JPG, PNG, WebP or HEIC images here, browse files, or paste with ${getPasteShortcutLabel()}`,
+            )}
+            subtitle={pick(
+              'JPG · PNG · WebP · HEIC/HEIF (iPhone) · Tanpa batas jumlah file',
+              'JPG · PNG · WebP · HEIC/HEIF (iPhone) · Unlimited images',
+            )}
           />
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -196,7 +224,7 @@ export default function JpgToPdfPage() {
                 sublabel={
                   progress.fileName
                     ? progress.fileName
-                    : 'Memproses secara sekuensial di Web Worker'
+                    : pick('Memproses secara sekuensial di Web Worker', 'Processing sequentially in Web Worker')
                 }
                 indeterminate={
                   progress.stage === 'loading-engine' || progress.stage === 'saving-pdf'
@@ -225,7 +253,7 @@ export default function JpgToPdfPage() {
                     data-testid="queue-summary"
                     className="font-mono text-xs tabular-nums text-[#F4F4F5]"
                   >
-                    {items.length} gambar · {formatBytes(totalInputBytes)}
+                    {items.length} {pick('gambar', 'images')} · {formatBytes(totalInputBytes)}
                   </span>
                   {isImporting && (
                     <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
@@ -234,7 +262,7 @@ export default function JpgToPdfPage() {
                         strokeWidth={1.5}
                         aria-hidden="true"
                       />
-                      <span>memvalidasi…</span>
+                      <span>{pick('memvalidasi…', 'validating…')}</span>
                     </span>
                   )}
                 </div>
@@ -270,7 +298,7 @@ export default function JpgToPdfPage() {
                     className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[30px] sm:px-2"
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Hapus Semua</span>
+                    <span>{pick('Hapus Semua', 'Clear All')}</span>
                   </button>
                 </div>
               </div>
@@ -311,13 +339,21 @@ export default function JpgToPdfPage() {
           </div>
 
           <StickyMobileBar
-            summary={`${items.length} gambar · ${formatBytes(totalInputBytes)}`}
-            subsummary={result ? `PDF siap (${formatBytes(result.outputSize)})` : `${settings.pageSize.toUpperCase()} · ${settings.compression}`}
-            actionLabel={result && !isConverting ? 'Unduh PDF' : 'Konversi PDF'}
+            summary={`${items.length} ${pick('gambar', 'images')} · ${formatBytes(totalInputBytes)}`}
+            subsummary={
+              result
+                ? `${pick('PDF siap', 'PDF ready')} (${formatBytes(result.outputSize)})`
+                : `${settings.pageSize.toUpperCase()} · ${settings.compression}`
+            }
+            actionLabel={
+              result && !isConverting
+                ? pick('Unduh PDF', 'Download PDF')
+                : pick('Konversi PDF', 'Convert PDF')
+            }
             onAction={result && !isConverting ? downloadResult : convertToPdf}
             disabled={items.length === 0 || isImporting}
             isLoading={isConverting}
-            loadingLabel="Membuat…"
+            loadingLabel={pick('Membuat…', 'Building…')}
             onCancel={isConverting ? cancelConversion : undefined}
           />
         </div>

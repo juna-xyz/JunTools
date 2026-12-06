@@ -19,20 +19,11 @@ import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
+import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
 import { useImageCompressor } from './hooks/useImageCompressor'
 import type { CompressorFormatStrategy, CompressorPreset } from './types'
-
-const PRESET_OPTIONS: ReadonlyArray<{
-  value: CompressorPreset
-  label: string
-  spec: string
-}> = [
-  { value: 'balanced', label: 'Balanced', spec: 'Kualitas 80% · maks 2000px' },
-  { value: 'lms-small', label: 'LMS-Ready / Small', spec: 'Kualitas 65% · maks 1400px' },
-  { value: 'custom', label: 'Custom', spec: 'Atur kualitas & lebar maksimal sendiri' },
-]
 
 const FORMAT_STRATEGY_OPTIONS: ReadonlyArray<{ value: CompressorFormatStrategy; label: string }> = [
   { value: 'auto', label: 'Auto' },
@@ -56,6 +47,7 @@ function formatDeltaBadge(inputBytes: number, outputBytes: number): { text: stri
 }
 
 export default function ImageCompressorPage() {
+  const { locale, pick } = useT()
   const {
     items,
     completedItems,
@@ -85,8 +77,33 @@ export default function ImageCompressorPage() {
   useClipboardPaste(addFiles, !isCompressing)
 
   useEffect(() => {
-    document.title = 'Image Compressor — JunPicts | JunTools'
-  }, [])
+    document.title =
+      locale === 'en'
+        ? 'Image Compressor — JunPicts | JunTools'
+        : 'Image Compressor — JunPicts | JunTools'
+  }, [locale])
+
+  const presetOptions: ReadonlyArray<{
+    value: CompressorPreset
+    label: string
+    spec: string
+  }> = [
+    {
+      value: 'balanced',
+      label: 'Balanced',
+      spec: pick('Kualitas 80% · maks 2000px', '80% quality · max 2000px'),
+    },
+    {
+      value: 'lms-small',
+      label: 'LMS-Ready / Small',
+      spec: pick('Kualitas 65% · maks 1400px', '65% quality · max 1400px'),
+    },
+    {
+      value: 'custom',
+      label: 'Custom',
+      spec: pick('Atur kualitas & lebar maksimal sendiri', 'Set custom quality & max width'),
+    },
+  ]
 
   const hasItems = items.length > 0
   const presetLabel =
@@ -100,9 +117,12 @@ export default function ImageCompressorPage() {
     <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
       <ToolHeader
         suiteName="JunPicts / JunVids"
-        categoryLabel="Gambar"
+        categoryLabel={pick('Gambar', 'Images')}
         title="Image Compressor"
-        description="Kompresi batch JPG, PNG, WebP, & HEIC di Web Worker dengan metrik penghematan ukuran real-time."
+        description={pick(
+          'Kompresi batch JPG, PNG, WebP, & HEIC di Web Worker dengan metrik penghematan ukuran real-time.',
+          'Batch compress JPG, PNG, WebP & HEIC in a Web Worker with real-time size-savings metrics.',
+        )}
         rightSlot={
           hasItems ? (
             <div className="hidden sm:block">
@@ -120,14 +140,16 @@ export default function ImageCompressorPage() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F5]">
               <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
-              <span>{rejectedFiles.length} file dilewati</span>
+              <span>
+                {pick(`${rejectedFiles.length} file dilewati`, `${rejectedFiles.length} file(s) skipped`)}
+              </span>
             </div>
             <button
               type="button"
               onClick={clearRejected}
               className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[28px] sm:px-2"
             >
-              Tutup Semua
+              {pick('Tutup Semua', 'Dismiss All')}
             </button>
           </div>
           <ul className="mt-2.5 space-y-1.5">
@@ -143,7 +165,10 @@ export default function ImageCompressorPage() {
                 <button
                   type="button"
                   onClick={() => dismissRejected(entry.id)}
-                  aria-label={`Tutup peringatan untuk ${entry.fileName}`}
+                  aria-label={pick(
+                    `Tutup peringatan untuk ${entry.fileName}`,
+                    `Dismiss warning for ${entry.fileName}`,
+                  )}
                   className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded text-[#71717A] hover:text-[#F4F4F5] sm:min-h-[28px] sm:min-w-[28px]"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -171,9 +196,15 @@ export default function ImageCompressorPage() {
             onFilesSelected={addFiles}
             disabled={isCompressing}
             accept="image/*,.heic,.heif"
-            title={`Tarik gambar JPG, PNG, WebP, atau HEIC untuk dikompresi, atau tempel ${getPasteShortcutLabel()}`}
-            subtitle="JPG · PNG · WebP · HEIC · Preset Balanced, LMS-Ready, & Custom"
-            ariaLabel="Pilih atau tarik gambar untuk dikompresi"
+            title={pick(
+              `Tarik gambar JPG, PNG, WebP, atau HEIC untuk dikompresi, atau tempel ${getPasteShortcutLabel()}`,
+              `Drop JPG, PNG, WebP, or HEIC images to compress, or paste ${getPasteShortcutLabel()}`,
+            )}
+            subtitle={pick(
+              'JPG · PNG · WebP · HEIC · Preset Balanced, LMS-Ready, & Custom',
+              'JPG · PNG · WebP · HEIC · Balanced, LMS-Ready & Custom presets',
+            )}
+            ariaLabel={pick('Pilih atau tarik gambar untuk dikompresi', 'Choose or drop images to compress')}
           />
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -186,8 +217,11 @@ export default function ImageCompressorPage() {
               <ProgressBar
                 current={progress.current}
                 total={progress.total}
-                label={`Mengompresi ${progress.current} dari ${progress.total}...`}
-                sublabel={progress.fileName || 'Memproses di Web Worker'}
+                label={pick(
+                  `Mengompresi ${progress.current} dari ${progress.total}...`,
+                  `Compressing ${progress.current} of ${progress.total}...`,
+                )}
+                sublabel={progress.fileName || pick('Memproses di Web Worker', 'Processing in Web Worker')}
               />
               <WakeLockNotice active={wakeLockActive} />
             </div>
@@ -201,7 +235,10 @@ export default function ImageCompressorPage() {
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-medium text-[#F4F4F5]">
-                    {completedItems.length} gambar selesai dikompresi
+                    {pick(
+                      `${completedItems.length} gambar selesai dikompresi`,
+                      `${completedItems.length} image(s) compressed`,
+                    )}
                   </p>
                   {totals.savingsPercent > 0 && (
                     <span
@@ -218,7 +255,7 @@ export default function ImageCompressorPage() {
                   {totals.savedBytes > 0 && (
                     <span className="text-[#71717A]">
                       {' '}
-                      (hemat {formatBytes(totals.savedBytes)})
+                      ({pick('hemat', 'saved')} {formatBytes(totals.savedBytes)})
                     </span>
                   )}
                 </p>
@@ -247,12 +284,12 @@ export default function ImageCompressorPage() {
               <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-white/[0.08] bg-[#111216] px-3 py-2">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
-                    {items.length} gambar · {formatBytes(totals.inputBytes)}
+                    {items.length} {pick('gambar', 'images')} · {formatBytes(totals.inputBytes)}
                   </span>
                   {isImporting && (
                     <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
                       <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} aria-hidden="true" />
-                      <span>memuat…</span>
+                      <span>{pick('memuat…', 'loading…')}</span>
                     </span>
                   )}
                 </div>
@@ -265,7 +302,7 @@ export default function ImageCompressorPage() {
                   className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-xs font-medium text-[#A1A1AA] hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:min-h-[30px] sm:px-2"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Hapus Semua</span>
+                  <span>{pick('Hapus Semua', 'Clear All')}</span>
                 </button>
               </div>
 
@@ -275,8 +312,11 @@ export default function ImageCompressorPage() {
                 onFilesSelected={addFiles}
                 disabled={isCompressing}
                 accept="image/*,.heic,.heif"
-                compactTitle="Tambah gambar"
-                compactHint={`tarik ke sini, pilih file, atau tempel ${getPasteShortcutLabel()}`}
+                compactTitle={pick('Tambah gambar', 'Add images')}
+                compactHint={pick(
+                  `tarik ke sini, pilih file, atau tempel ${getPasteShortcutLabel()}`,
+                  `drop here, select files, or paste ${getPasteShortcutLabel()}`,
+                )}
               />
 
               <ul data-testid="compressor-item-list" className="space-y-2">
@@ -293,6 +333,7 @@ export default function ImageCompressorPage() {
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <div
+                          data-theme-preserve="dark"
                           className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/[0.06] ${
                             item.sourceMime === 'image/png' || item.sourceMime === 'image/webp'
                               ? 'checker-preview'
@@ -363,13 +404,13 @@ export default function ImageCompressorPage() {
                               className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.24] sm:min-h-[32px] sm:px-2.5"
                             >
                               <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                              <span>Unduh</span>
+                              <span>{pick('Unduh', 'Download')}</span>
                             </button>
                             <ShareFileButton
                               compact
                               blob={item.output.blob}
                               fileName={item.output.fileName}
-                              label="Bagikan"
+                              label={pick('Bagikan', 'Share')}
                             />
                           </>
                         )}
@@ -378,7 +419,7 @@ export default function ImageCompressorPage() {
                           type="button"
                           disabled={isCompressing}
                           onClick={() => removeItem(item.id)}
-                          aria-label={`Hapus ${item.name}`}
+                          aria-label={pick(`Hapus ${item.name}`, `Remove ${item.name}`)}
                           className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-white/[0.08] bg-[#17191F] text-[#71717A] hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:h-8 sm:w-8"
                         >
                           <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -391,11 +432,11 @@ export default function ImageCompressorPage() {
             </div>
 
             {/* Right ~30%: Sticky Inspector */}
-            <aside aria-label="Pengaturan Kompresi" className="w-full lg:sticky lg:top-[72px]">
+            <aside aria-label={pick('Pengaturan Kompresi', 'Compression Settings')} className="w-full lg:sticky lg:top-[72px]">
               <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
                 <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
                   <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
-                    Pengaturan Kompresi
+                    {pick('Pengaturan Kompresi', 'Compression Settings')}
                   </h2>
                   <span className="font-mono text-[11px] text-[#71717A]">{presetLabel}</span>
                 </div>
@@ -413,7 +454,9 @@ export default function ImageCompressorPage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#F4F4F5]">Pengaturan Kompresi</p>
+                      <p className="text-xs font-semibold text-[#F4F4F5]">
+                        {pick('Pengaturan Kompresi', 'Compression Settings')}
+                      </p>
                       <p className="truncate font-mono text-[11px] text-[#71717A]">{presetLabel}</p>
                     </div>
                   </div>
@@ -431,7 +474,7 @@ export default function ImageCompressorPage() {
                   <fieldset disabled={isCompressing} className="space-y-1.5">
                     <legend className="text-[11px] font-medium text-[#A1A1AA]">Preset</legend>
                     <div className="space-y-1.5">
-                      {PRESET_OPTIONS.map((opt) => {
+                      {presetOptions.map((opt) => {
                         const active = settings.preset === opt.value
                         return (
                           <button
@@ -479,7 +522,7 @@ export default function ImageCompressorPage() {
                             htmlFor="compressor-custom-quality"
                             className="text-[11px] font-medium text-[#A1A1AA]"
                           >
-                            Kualitas
+                            {pick('Kualitas', 'Quality')}
                           </label>
                           <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
                             {settings.customQuality}%
@@ -502,7 +545,7 @@ export default function ImageCompressorPage() {
 
                       <div className="space-y-1.5">
                         <span className="block text-[11px] font-medium text-[#A1A1AA]">
-                          Lebar Maksimal
+                          {pick('Lebar Maksimal', 'Max Width')}
                         </span>
                         <div className="grid grid-cols-2 gap-1.5">
                           {CUSTOM_WIDTH_PRESETS.map((w) => {
@@ -530,7 +573,9 @@ export default function ImageCompressorPage() {
 
                   {/* Format Strategy */}
                   <fieldset disabled={isCompressing} className="space-y-1.5">
-                    <legend className="text-[11px] font-medium text-[#A1A1AA]">Format Hasil</legend>
+                    <legend className="text-[11px] font-medium text-[#A1A1AA]">
+                      {pick('Format Hasil', 'Output Format')}
+                    </legend>
                     <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
                       {FORMAT_STRATEGY_OPTIONS.map((opt) => {
                         const active = settings.formatStrategy === opt.value
@@ -552,7 +597,10 @@ export default function ImageCompressorPage() {
                       })}
                     </div>
                     <p className="font-mono text-[10px] text-[#71717A]">
-                      Mode Auto menjaga transparansi PNG lewat WebP dan mengompresi foto ke JPG.
+                      {pick(
+                        'Mode Auto menjaga transparansi PNG lewat WebP dan mengompresi foto ke JPG.',
+                        'Auto preserves PNG transparency via WebP and compresses photos to JPG.',
+                      )}
                     </p>
                   </fieldset>
                 </div>
@@ -568,10 +616,15 @@ export default function ImageCompressorPage() {
                     {isCompressing ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Mengompresi…</span>
+                        <span>{pick('Mengompresi…', 'Compressing…')}</span>
                       </>
                     ) : (
-                      <span>Kompres {items.length} Gambar</span>
+                      <span>
+                        {pick(
+                          `Kompres ${items.length} Gambar`,
+                          `Compress ${items.length} Image(s)`,
+                        )}
+                      </span>
                     )}
                   </button>
 
@@ -579,10 +632,10 @@ export default function ImageCompressorPage() {
                     <button
                       type="button"
                       onClick={cancelCompression}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[34px]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Batalkan</span>
+                      <span>{pick('Batalkan', 'Cancel')}</span>
                     </button>
                   )}
                 </div>
@@ -591,21 +644,23 @@ export default function ImageCompressorPage() {
           </div>
 
           <StickyMobileBar
-            summary={`${items.length} gambar · ${formatBytes(totals.inputBytes)}`}
+            summary={`${items.length} ${pick('gambar', 'images')} · ${formatBytes(totals.inputBytes)}`}
             subsummary={
               completedItems.length > 0
                 ? `${totals.savingsPercent > 0 ? `-${totals.savingsPercent}% · ` : ''}${formatBytes(totals.completedOutputBytes)}`
                 : presetLabel
             }
             actionLabel={
-              completedItems.length > 0 && !isCompressing ? 'Unduh ZIP' : `Kompres (${items.length})`
+              completedItems.length > 0 && !isCompressing
+                ? pick('Unduh ZIP', 'Download ZIP')
+                : pick(`Kompres (${items.length})`, `Compress (${items.length})`)
             }
             onAction={
               completedItems.length > 0 && !isCompressing ? downloadAllZip : compressAll
             }
             disabled={isImporting || items.length === 0 || isZipping}
             isLoading={isCompressing || isZipping}
-            loadingLabel={isZipping ? 'ZIP…' : 'Kompres…'}
+            loadingLabel={isZipping ? 'ZIP…' : pick('Kompres…', 'Compress…')}
             onCancel={isCompressing ? cancelCompression : undefined}
           />
         </div>

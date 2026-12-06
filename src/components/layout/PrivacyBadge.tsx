@@ -1,4 +1,5 @@
 import { Lock } from 'lucide-react'
+import { useT } from '../../core/preferences'
 
 interface PrivacyBadgeProps {
   variant?: 'default' | 'compact'
@@ -6,6 +7,8 @@ interface PrivacyBadgeProps {
 }
 
 export function PrivacyBadge({ variant = 'default', className = '' }: PrivacyBadgeProps) {
+  const { pick } = useT()
+
   if (variant === 'compact') {
     return (
       <span
@@ -17,7 +20,7 @@ export function PrivacyBadge({ variant = 'default', className = '' }: PrivacyBad
           aria-hidden="true"
           className="status-dot-live h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
         />
-        <span>100% client-side</span>
+        <span>{pick('100% lokal di browser', '100% client-side')}</span>
       </span>
     )
   }
@@ -33,7 +36,12 @@ export function PrivacyBadge({ variant = 'default', className = '' }: PrivacyBad
         className="status-dot-live h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
       />
       <Lock className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
-      <span>100% Lokal di Browser — File tidak pernah diunggah</span>
+      <span>
+        {pick(
+          '100% Lokal di Browser — File tidak pernah diunggah',
+          '100% Local in Browser — Files are never uploaded',
+        )}
+      </span>
     </p>
   )
 }

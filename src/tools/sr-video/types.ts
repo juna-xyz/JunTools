@@ -1,31 +1,50 @@
 import type { VideoFormatLabel } from '../../core/file-validator'
+import type { AiSrModelId } from '../../core/sr/ai-sr-engine'
 
 export type VideoSrLevelId = 'l1-fast' | 'l2-balanced' | 'l3-ultra'
+
+export type VideoAiFps = 10 | 12 | 15 | 24
 
 export interface VideoSrLevelSpec {
   id: VideoSrLevelId
   badge: string
   name: string
+  nameEn: string
+  engineKind: 'dsp' | 'ai'
+  modelId?: AiSrModelId
+  engineBadge: string
   scaleFactor: number
   algorithm: string
   description: string
+  descriptionEn: string
   maxWidthDesktop: number
   maxHeightDesktop: number
   maxWidthMobile: number
   maxHeightMobile: number
   crf: number
   audioBitrate: string
+  aiMaxBytesDesktop?: number
+  aiMaxBytesMobile?: number
+  aiMaxDurationDesktopSec?: number
+  aiMaxDurationMobileSec?: number
+  aiMaxFramesDesktop?: number
+  aiMaxFramesMobile?: number
 }
 
 export const VIDEO_SR_LEVELS: Record<VideoSrLevelId, VideoSrLevelSpec> = {
   'l1-fast': {
     id: 'l1-fast',
     badge: 'Level 1',
-    name: 'Fast Crisp (1.5×)',
+    name: 'Fast DSP (1.5×)',
+    nameEn: 'Fast DSP (1.5×)',
+    engineKind: 'dsp',
+    engineBadge: 'FFmpeg · 0 KB',
     scaleFactor: 1.5,
     algorithm: 'Lanczos + Unsharp 3×3 · Maks 1080p',
     description:
-      'Resampling Lanczos akurat dengan penajaman cepat untuk memperjelas video 480p/720p menjadi Full HD.',
+      'Tanpa unduh model AI (0 KB). Resampling Lanczos cepat di FFmpeg WASM untuk memperjelas video 480p/720p ke 1080p.',
+    descriptionEn:
+      'Zero model download (0 KB). Fast FFmpeg WASM Lanczos resampling + unsharp for crisp 480p/720p to 1080p upgrades.',
     maxWidthDesktop: 1920,
     maxHeightDesktop: 1080,
     maxWidthMobile: 1920,
@@ -36,38 +55,65 @@ export const VIDEO_SR_LEVELS: Record<VideoSrLevelId, VideoSrLevelSpec> = {
   'l2-balanced': {
     id: 'l2-balanced',
     badge: 'Level 2',
-    name: 'Balanced Detail (2×)',
+    name: 'Balanced AI (2×)',
+    nameEn: 'Balanced AI (2×)',
+    engineKind: 'ai',
+    modelId: 'espcn-x3',
+    engineBadge: 'AI · ~242 KB',
     scaleFactor: 2,
-    algorithm: 'hqdn3d + Lanczos + CAS · Maks 1440p',
+    algorithm: 'ESPCN ONNX Frame-by-Frame · Maks 1080p',
     description:
-      'Denoise temporal ringan (hqdn3d), upscale Lanczos penuh chroma, lalu Contrast Adaptive Sharpen (CAS).',
-    maxWidthDesktop: 2560,
-    maxHeightDesktop: 1440,
-    maxWidthMobile: 1920,
-    maxHeightMobile: 1080,
+      'Inferensi AI per-frame memakai ESPCN (~242 KB, cache lokal) + re-mux H.264 untuk klip singkat hingga 15 detik.',
+    descriptionEn:
+      'Frame-by-frame client-side ESPCN AI inference (~242 KB, cached locally) + H.264 mux for short clips up to 15s.',
+    maxWidthDesktop: 1920,
+    maxHeightDesktop: 1080,
+    maxWidthMobile: 1280,
+    maxHeightMobile: 720,
     crf: 20,
     audioBitrate: '128k',
+    aiMaxBytesDesktop: 50 * 1024 * 1024,
+    aiMaxBytesMobile: 20 * 1024 * 1024,
+    aiMaxDurationDesktopSec: 15,
+    aiMaxDurationMobileSec: 10,
+    aiMaxFramesDesktop: 180,
+    aiMaxFramesMobile: 90,
   },
   'l3-ultra': {
     id: 'l3-ultra',
     badge: 'Level 3',
-    name: 'High-Detail Multi-Pass (3×)',
+    name: 'High-Detail AI + Deblur (3×)',
+    nameEn: 'High-Detail AI + Deblur (3×)',
+    engineKind: 'ai',
+    modelId: 'realesr-general-x4v3',
+    engineBadge: 'AI Deblur · ~4.6 MB',
     scaleFactor: 3,
-    algorithm: 'hqdn3d + 2-Pass Lanczos + CAS · Maks 4K',
+    algorithm: 'Real-ESRGAN Compact v3 (Tiled AI) · Maks 1440p',
     description:
-      'Denoise 3D kuat, upscale progresif 2 tahap dengan penajaman antar-tahap, serta CAS tinggi hingga 4K (desktop).',
-    maxWidthDesktop: 3840,
-    maxHeightDesktop: 2160,
-    maxWidthMobile: 2560,
-    maxHeightMobile: 1440,
+      'Restorasi AI & deblur per-frame dengan Real-ESRGAN Compact (~4.6 MB, tiled aman RAM) untuk klip blur ≤ 10 detik.',
+    descriptionEn:
+      'Per-frame AI restoration & deblurring via Real-ESRGAN Compact (~4.6 MB, memory-safe tiling) for blurry clips ≤ 10s.',
+    maxWidthDesktop: 2560,
+    maxHeightDesktop: 1440,
+    maxWidthMobile: 1920,
+    maxHeightMobile: 1080,
     crf: 18,
     audioBitrate: '160k',
+    aiMaxBytesDesktop: 30 * 1024 * 1024,
+    aiMaxBytesMobile: 12 * 1024 * 1024,
+    aiMaxDurationDesktopSec: 10,
+    aiMaxDurationMobileSec: 6,
+    aiMaxFramesDesktop: 90,
+    aiMaxFramesMobile: 45,
   },
 }
+
+export const VIDEO_AI_FPS_OPTIONS: readonly VideoAiFps[] = [10, 12, 15, 24]
 
 export interface VideoSrSettings {
   level: VideoSrLevelId
   muteAudio: boolean
+  aiFps: VideoAiFps
 }
 
 export interface LoadedSrVideoInfo {
@@ -95,11 +141,15 @@ export interface VideoSrResult {
   level: VideoSrLevelId
   elapsedMs: number
   threadingMode: 'multi-thread' | 'single-thread'
+  aiBackend?: string
+  processedFrames?: number
+  fromCache?: boolean
 }
 
 export const DEFAULT_VIDEO_SR_SETTINGS: VideoSrSettings = {
   level: 'l1-fast',
   muteAudio: false,
+  aiFps: 12,
 }
 
 export const SR_VIDEO_HARD_MAX_DESKTOP_BYTES = 120 * 1024 * 1024 // 120 MB
@@ -184,24 +234,6 @@ export function buildSrVideoFilterChain(
 
   if (levelId === 'l2-balanced') {
     return `hqdn3d=1.2:0.9:2.5:2.0,scale=${wExpr}:${hExpr}:flags=lanczos+accurate_rnd+full_chroma_int,cas=strength=0.35,unsharp=5:5:0.45:5:5:0.0`
-  }
-
-  // Level 3: multi-pass progressive enhancement
-  if (
-    target &&
-    target.midWidth > 2 &&
-    target.midHeight > 2 &&
-    target.midWidth < target.targetWidth &&
-    target.midHeight < target.targetHeight
-  ) {
-    return [
-      'hqdn3d=2.0:1.5:3.5:2.5',
-      `scale=${target.midWidth}:${target.midHeight}:flags=lanczos+accurate_rnd+full_chroma_int`,
-      'unsharp=3:3:0.30:3:3:0.0',
-      `scale=${wExpr}:${hExpr}:flags=lanczos+accurate_rnd+full_chroma_int`,
-      'cas=strength=0.55',
-      'unsharp=5:5:0.55:5:5:0.0',
-    ].join(',')
   }
 
   return [

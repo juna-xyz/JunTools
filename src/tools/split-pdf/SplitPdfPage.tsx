@@ -17,9 +17,11 @@ import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { sanitizePdfFileName } from '../../core/download'
 import { formatBytes } from '../../core/format'
+import { useT } from '../../core/preferences'
 import { useSplitPdf } from './hooks/useSplitPdf'
 
 export default function SplitPdfPage() {
+  const { locale, pick } = useT()
   const {
     pdf,
     mode,
@@ -42,8 +44,11 @@ export default function SplitPdfPage() {
   } = useSplitPdf()
 
   useEffect(() => {
-    document.title = 'Split & Extract PDF — JunFiles | JunTools'
-  }, [])
+    document.title =
+      locale === 'en'
+        ? 'Split & Extract PDF — JunFiles | JunTools'
+        : 'Split & Extract PDF — JunFiles | JunTools'
+  }, [locale])
 
   const applyOddPages = () => {
     if (!pdf) return
@@ -71,7 +76,10 @@ export default function SplitPdfPage() {
         suiteName="JunFiles"
         categoryLabel="PDF"
         title="Split & Extract PDF"
-        description="Ekstrak rentang halaman tertentu atau pecah seluruh halaman PDF menjadi file terpisah (.zip)."
+        description={pick(
+          'Ekstrak rentang halaman tertentu atau pecah seluruh halaman PDF menjadi file terpisah (.zip).',
+          'Extract specific page ranges or split every PDF page into separate documents (.zip).',
+        )}
         rightSlot={
           pdf ? (
             <div className="hidden sm:block">
@@ -102,11 +110,20 @@ export default function SplitPdfPage() {
             accept="application/pdf,.pdf"
             title={
               isLoadingFile
-                ? 'Membaca struktur halaman PDF…'
-                : 'Tarik 1 file PDF ke sini atau pilih dokumen dari perangkat'
+                ? pick('Membaca struktur halaman PDF…', 'Reading PDF page structure…')
+                : pick(
+                    'Tarik 1 file PDF ke sini atau pilih dokumen dari perangkat',
+                    'Drop 1 PDF file here or choose from device',
+                  )
             }
-            subtitle="PDF · Extract rentang (1-3, 5, 8-10) atau Split All Pages ke .zip"
-            ariaLabel="Pilih satu file PDF untuk dipisahkan"
+            subtitle={pick(
+              'PDF · Extract rentang (1-3, 5, 8-10) atau Split All Pages ke .zip',
+              'PDF · Extract ranges (1-3, 5, 8-10) or Split All Pages into .zip',
+            )}
+            ariaLabel={pick(
+              'Pilih satu file PDF untuk dipisahkan',
+              'Choose one PDF file to split',
+            )}
           />
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -130,8 +147,10 @@ export default function SplitPdfPage() {
                   {pdf.name}
                 </p>
                 <p className="mt-0.5 font-mono text-xs tabular-nums text-[#A1A1AA]">
-                  <span data-testid="split-total-pages">{pdf.pageCount} halaman</span> ·{' '}
-                  {formatBytes(pdf.size)}
+                  <span data-testid="split-total-pages">
+                    {pdf.pageCount} {pick('halaman', 'pages')}
+                  </span>{' '}
+                  · {formatBytes(pdf.size)}
                 </p>
               </div>
             </div>
@@ -144,7 +163,7 @@ export default function SplitPdfPage() {
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[34px]"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-              <span>Ganti PDF</span>
+              <span>{pick('Ganti PDF', 'Change PDF')}</span>
             </button>
           </div>
 
@@ -172,8 +191,14 @@ export default function SplitPdfPage() {
                     </span>
                     <p className="text-sm font-medium text-[#F4F4F5]">
                       {result.kind === 'pdf'
-                        ? `PDF hasil ekstraksi siap (${result.pageCount} halaman)`
-                        : `${result.pageCount} halaman dipisahkan ke arsip ZIP`}
+                        ? pick(
+                            `PDF hasil ekstraksi siap (${result.pageCount} halaman)`,
+                            `Extracted PDF ready (${result.pageCount} pages)`,
+                          )
+                        : pick(
+                            `${result.pageCount} halaman dipisahkan ke arsip ZIP`,
+                            `${result.pageCount} pages split into ZIP archive`,
+                          )}
                     </p>
                   </div>
                   <p className="pl-7 font-mono text-xs text-[#A1A1AA]">
@@ -196,7 +221,11 @@ export default function SplitPdfPage() {
                     ) : (
                       <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     )}
-                    <span>{result.kind === 'zip' ? 'Unduh ZIP' : 'Unduh PDF'}</span>
+                    <span>
+                      {result.kind === 'zip'
+                        ? pick('Unduh ZIP', 'Download ZIP')
+                        : pick('Unduh PDF', 'Download PDF')}
+                    </span>
                   </button>
                   <ShareFileButton
                     id="split-share-btn"
@@ -217,7 +246,9 @@ export default function SplitPdfPage() {
             <div className="space-y-5 p-4 sm:p-5">
               {/* Mode Switcher */}
               <fieldset disabled={isProcessing} className="space-y-1.5">
-                <legend className="text-[11px] font-medium text-[#A1A1AA]">Mode Pemisahan</legend>
+                <legend className="text-[11px] font-medium text-[#A1A1AA]">
+                  {pick('Mode Pemisahan', 'Split Mode')}
+                </legend>
                 <div className="grid grid-cols-2 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
                   <button
                     type="button"
@@ -230,7 +261,7 @@ export default function SplitPdfPage() {
                         : 'text-[#71717A] hover:text-[#A1A1AA]'
                     }`}
                   >
-                    Extract Range (1 PDF)
+                    {pick('Extract Range (1 PDF)', 'Extract Range (1 PDF)')}
                   </button>
                   <button
                     type="button"
@@ -243,7 +274,7 @@ export default function SplitPdfPage() {
                         : 'text-[#71717A] hover:text-[#A1A1AA]'
                     }`}
                   >
-                    Split All Pages (.zip)
+                    {pick('Split All Pages (.zip)', 'Split All Pages (.zip)')}
                   </button>
                 </div>
               </fieldset>
@@ -256,7 +287,7 @@ export default function SplitPdfPage() {
                         htmlFor="split-range-input"
                         className="text-[11px] font-medium text-[#A1A1AA]"
                       >
-                        Rentang Halaman (1–{pdf.pageCount})
+                        {pick('Rentang Halaman', 'Page Range')} (1–{pdf.pageCount})
                       </label>
 
                       <div className="flex items-center gap-1.5">
@@ -266,7 +297,7 @@ export default function SplitPdfPage() {
                           onClick={applyOddPages}
                           className="min-h-[44px] rounded border border-white/[0.08] bg-[#17191F] px-3 font-mono text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[26px] sm:px-2 sm:text-[10px]"
                         >
-                          Ganjil
+                          {pick('Ganjil', 'Odd')}
                         </button>
                         {pdf.pageCount >= 2 && (
                           <button
@@ -275,7 +306,7 @@ export default function SplitPdfPage() {
                             onClick={applyEvenPages}
                             className="min-h-[44px] rounded border border-white/[0.08] bg-[#17191F] px-3 font-mono text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[26px] sm:px-2 sm:text-[10px]"
                           >
-                            Genap
+                            {pick('Genap', 'Even')}
                           </button>
                         )}
                       </div>
@@ -287,7 +318,7 @@ export default function SplitPdfPage() {
                       value={rangeExpression}
                       disabled={isProcessing}
                       onChange={(e) => updateRangeExpression(e.target.value)}
-                      placeholder="Contoh: 1-3, 5, 8-10"
+                      placeholder={pick('Contoh: 1-3, 5, 8-10', 'Example: 1-3, 5, 8-10')}
                       className={`min-h-[44px] w-full rounded-md border bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none sm:min-h-[36px] ${
                         parsedRange && !parsedRange.valid
                           ? 'border-red-500/50 focus:border-red-400'
@@ -304,7 +335,7 @@ export default function SplitPdfPage() {
                         }`}
                       >
                         {parsedRange.valid
-                          ? `${parsedRange.pages.length} halaman terpilih: ${parsedRange.pages
+                          ? `${parsedRange.pages.length} ${pick('halaman terpilih', 'pages selected')}: ${parsedRange.pages
                               .slice(0, 14)
                               .join(', ')}${parsedRange.pages.length > 14 ? ', …' : ''}`
                           : parsedRange.error}
@@ -317,7 +348,7 @@ export default function SplitPdfPage() {
                       htmlFor="split-filename-input"
                       className="block text-[11px] font-medium text-[#A1A1AA]"
                     >
-                      Nama File Output
+                      {pick('Nama File Output', 'Output Filename')}
                     </label>
                     <input
                       id="split-filename-input"
@@ -331,10 +362,10 @@ export default function SplitPdfPage() {
                 </div>
               ) : (
                 <div className="rounded-md border border-white/[0.06] bg-[#0A0A0C] p-3.5 text-xs text-[#A1A1AA]">
-                  Setiap halaman (<span className="font-mono text-[#F4F4F5]">1</span> hingga{' '}
-                  <span className="font-mono text-[#F4F4F5]">{pdf.pageCount}</span>) akan disimpan
-                  menjadi file PDF individual lalu dikemas otomatis ke dalam satu arsip{' '}
-                  <span className="font-mono text-[#F4F4F5]">.zip</span> secara lokal.
+                  {pick(
+                    `Setiap halaman (1 hingga ${pdf.pageCount}) akan disimpan menjadi file PDF individual lalu dikemas otomatis ke dalam satu arsip .zip secara lokal.`,
+                    `Every page (1 through ${pdf.pageCount}) will be saved as its own PDF file and bundled automatically into one .zip archive locally.`,
+                  )}
                 </div>
               )}
             </div>
@@ -350,15 +381,19 @@ export default function SplitPdfPage() {
                 {isProcessing ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Memproses…</span>
+                    <span>{pick('Memproses…', 'Processing…')}</span>
                   </>
                 ) : mode === 'range' ? (
                   <span>
-                    Ekstrak{' '}
-                    {parsedRange?.valid ? `${parsedRange.pages.length} Halaman` : 'Halaman'} ke PDF
+                    {pick(
+                      `Ekstrak ${parsedRange?.valid ? `${parsedRange.pages.length} Halaman` : 'Halaman'} ke PDF`,
+                      `Extract ${parsedRange?.valid ? `${parsedRange.pages.length} Pages` : 'Pages'} to PDF`,
+                    )}
                   </span>
                 ) : (
-                  <span>Pecah {pdf.pageCount} Halaman ke ZIP</span>
+                  <span>
+                    {pick(`Pecah ${pdf.pageCount} Halaman ke ZIP`, `Split ${pdf.pageCount} Pages to ZIP`)}
+                  </span>
                 )}
               </button>
 
@@ -366,31 +401,31 @@ export default function SplitPdfPage() {
                 <button
                   type="button"
                   onClick={cancelProcessing}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[34px]"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Batalkan</span>
+                  <span>{pick('Batalkan', 'Cancel')}</span>
                 </button>
               )}
             </div>
           </div>
 
           <StickyMobileBar
-            summary={`${pdf.pageCount} halaman · ${mode === 'range' ? 'Extract' : 'Split All'}`}
-            subsummary={result ? `Siap (${formatBytes(result.outputSize)})` : pdf.name}
+            summary={`${pdf.pageCount} ${pick('halaman', 'pages')} · ${mode === 'range' ? 'Extract' : 'Split All'}`}
+            subsummary={result ? `${pick('Siap', 'Ready')} (${formatBytes(result.outputSize)})` : pdf.name}
             actionLabel={
               result && !isProcessing
                 ? result.kind === 'zip'
-                  ? 'Unduh ZIP'
-                  : 'Unduh PDF'
+                  ? pick('Unduh ZIP', 'Download ZIP')
+                  : pick('Unduh PDF', 'Download PDF')
                 : mode === 'range'
-                  ? 'Ekstrak PDF'
-                  : 'Pecah ke ZIP'
+                  ? pick('Ekstrak PDF', 'Extract PDF')
+                  : pick('Pecah ke ZIP', 'Split to ZIP')
             }
             onAction={result && !isProcessing ? downloadResult : executeSplit}
             disabled={!result && !canRun}
             isLoading={isProcessing}
-            loadingLabel="Proses…"
+            loadingLabel={pick('Proses…', 'Working…')}
             onCancel={isProcessing ? cancelProcessing : undefined}
           />
         </div>

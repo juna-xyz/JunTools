@@ -22,25 +22,37 @@ export interface SizeComparison {
   summary: string
 }
 
-export function compareByteSizes(inputBytes: number, outputBytes: number): SizeComparison {
+export function compareByteSizes(
+  inputBytes: number,
+  outputBytes: number,
+  locale: 'id' | 'en' = 'id',
+): SizeComparison {
   if (inputBytes <= 0 || outputBytes <= 0) {
-    return { percentChange: 0, direction: 'same', summary: 'Ukuran identik' }
+    return {
+      percentChange: 0,
+      direction: 'same',
+      summary: locale === 'en' ? 'Identical size' : 'Ukuran identik',
+    }
   }
   const diff = outputBytes - inputBytes
   const ratio = Math.round((Math.abs(diff) / inputBytes) * 100)
   if (ratio === 0) {
-    return { percentChange: 0, direction: 'same', summary: 'Ukuran hampir identik' }
+    return {
+      percentChange: 0,
+      direction: 'same',
+      summary: locale === 'en' ? 'Nearly identical size' : 'Ukuran hampir identik',
+    }
   }
   if (diff < 0) {
     return {
       percentChange: ratio,
       direction: 'smaller',
-      summary: `Hemat ${ratio}% lebih kecil`,
+      summary: locale === 'en' ? `Saved ${ratio}%` : `Hemat ${ratio}% lebih kecil`,
     }
   }
   return {
     percentChange: ratio,
     direction: 'larger',
-    summary: `+${ratio}% dari total input`,
+    summary: locale === 'en' ? `+${ratio}% vs total input` : `+${ratio}% dari total input`,
   }
 }

@@ -1,0 +1,854 @@
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  Check,
+  Crop,
+  Download,
+  FileArchive,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  Plus,
+  RefreshCw,
+  RotateCw,
+  ScanLine,
+  Share2,
+  Sparkles,
+  Trash2,
+  Upload,
+  VideoOff,
+} from 'lucide-react'
+import { useEffect, useRef, type ChangeEvent } from 'react'
+import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
+import { ToolHeader } from '../../components/layout/ToolHeader'
+import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
+import type { DocFilterId } from '../../core/doc-scanner/vision'
+import { sanitizeFileNameWithExt, sanitizePdfFileName } from '../../core/download'
+import { formatBytes } from '../../core/format'
+import { useT } from '../../core/preferences'
+import { CornerCropEditor } from './components/CornerCropEditor'
+import { useDocScanner } from './hooks/useDocScanner'
+import type { DocExportImageFormat } from './types'
+
+const DOC_FILTERS: ReadonlyArray<{
+  id: DocFilterId
+  labelId: string
+  labelEn: string
+  hintId: string
+  hintEn: string
+}> = [
+  {
+    id: 'original',
+    labelId: 'Original',
+    labelEn: 'Original',
+    hintId: 'Tanpa filter',
+    hintEn: 'Unfiltered',
+  },
+  {
+    id: 'magic',
+    labelId: 'Magic Color',
+    labelEn: 'Magic Color',
+    hintId: 'Bersih & tinta tajam',
+    hintEn: 'Shadow-free & crisp',
+  },
+  {
+    id: 'grayscale',
+    labelId: 'Grayscale',
+    labelEn: 'Grayscale',
+    hintId: 'Abu-abu merata',
+    hintEn: 'Balanced gray',
+  },
+  {
+    id: 'bw',
+    labelId: 'B&W Teks',
+    labelEn: 'B&W Print',
+    hintId: 'Hitam putih kontras',
+    hintEn: 'Adaptive B&W ink',
+  },
+]
+
+const IMAGE_EXPORT_FORMATS: readonly DocExportImageFormat[] = ['jpg', 'png', 'webp']
+
+export default function DocScannerPage() {
+  const { locale, pick } = useT()
+  const {
+    captureMode,
+    setCaptureMode,
+    cameraStatus,
+    facingMode,
+    liveQuad,
+    autoStabilityProgress,
+    autoCaptureFlash,
+    pages,
+    activePage,
+    selectedPageId,
+    setSelectedPageId,
+    pendingCrop,
+    outputBaseName,
+    setOutputBaseName,
+    zipImageFormat,
+    setZipImageFormat,
+    isBusy,
+    isExporting,
+    statusMessage,
+    error,
+    setVideoRef,
+    startCamera,
+    stopCamera,
+    switchCamera,
+    captureManualShutter,
+    uploadFiles,
+    autoDetectCropDraft,
+    confirmCropDraft,
+    cancelCropDraft,
+    openEditCorners,
+    rotatePage,
+    setPageFilter,
+    applyFilterToAll,
+    movePage,
+    deletePage,
+    clearAllPages,
+    downloadPdf,
+    downloadActiveImage,
+    downloadZip,
+    shareDocument,
+  } = useDocScanner()
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const addMoreFileInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    document.title =
+      locale === 'en'
+        ? 'Document Scanner (Auto/Manual Camera & PDF) — JunFiles | JunTools'
+        : 'Foto Dokumen (Scan Auto/Manual & PDF) — JunFiles | JunTools'
+  }, [locale])
+
+  const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : []
+    e.target.value = ''
+    if (files.length > 0) {
+      void uploadFiles(files)
+    }
+  }
+
+  const activeIndex = activePage ? pages.findIndex((p) => p.id === activePage.id) : -1
+  const pdfNamePreview = sanitizePdfFileName(outputBaseName || 'scan-dokumen')
+  const zipNamePreview = sanitizeFileNameWithExt(outputBaseName || 'scan-dokumen', 'zip')
+  const livePolygonPts = liveQuad
+    ? liveQuad.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(' ')
+    : ''
+
+  return (
+    <div className={`space-y-6 ${pages.length > 0 ? 'pb-24 md:pb-0' : ''}`}>
+      <ToolHeader
+        suiteName="JunFiles"
+        categoryLabel={pick('Dokumen · Kamera & Perspektif Lokal', 'Document · Camera & Local Deskew')}
+        title={pick('Foto Dokumen', 'Document Scanner')}
+        description={pick(
+          'Scan dokumen lewat kamera (mode Auto deteksi kertas & capture otomatis, atau mode Manual 4 sudut draggable) maupun unggah foto langsung — tanpa unggah ke server.',
+          'Scan physical documents using camera Auto capture (live edge tracking & auto-deskew) or Manual 4-corner adjustment, or upload existing photos — 100% locally in your browser.',
+        )}
+        rightSlot={
+          <div
+            role="group"
+            aria-label={pick('Mode Pengambilan Dokumen', 'Document Capture Mode')}
+            className="inline-flex items-center rounded-md border border-white/[0.08] bg-[#111216] p-0.5"
+          >
+            <button
+              type="button"
+              id="doc-mode-auto-btn"
+              data-testid="doc-mode-auto-btn"
+              aria-pressed={captureMode === 'auto'}
+              onClick={() => setCaptureMode('auto')}
+              className={`min-h-[44px] rounded px-3 text-xs font-medium transition-colors sm:min-h-[32px] ${
+                captureMode === 'auto'
+                  ? 'bg-[#17191F] text-[#38BDF8] ring-1 ring-white/[0.10]'
+                  : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+              }`}
+            >
+              {pick('Mode Auto', 'Auto Mode')}
+            </button>
+            <button
+              type="button"
+              id="doc-mode-manual-btn"
+              data-testid="doc-mode-manual-btn"
+              aria-pressed={captureMode === 'manual'}
+              onClick={() => setCaptureMode('manual')}
+              className={`min-h-[44px] rounded px-3 text-xs font-medium transition-colors sm:min-h-[32px] ${
+                captureMode === 'manual'
+                  ? 'bg-[#17191F] text-[#38BDF8] ring-1 ring-white/[0.10]'
+                  : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+              }`}
+            >
+              {pick('Mode Manual', 'Manual Mode')}
+            </button>
+          </div>
+        }
+      />
+
+      {error && (
+        <div
+          role="alert"
+          data-testid="doc-scanner-error-banner"
+          className="flex items-center gap-2.5 rounded-lg border border-red-500/25 bg-[#111216] px-3.5 py-3 text-xs text-[#F4F4F5]"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {statusMessage && !error && (
+        <div
+          role="status"
+          data-testid="doc-scanner-status-banner"
+          className="flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-[#111216] px-3.5 py-2.5 text-xs text-[#F4F4F5]"
+        >
+          <Check className="h-4 w-4 shrink-0 text-emerald-400" strokeWidth={2} aria-hidden="true" />
+          <span className="font-mono">
+            {pick('Siap / Diekspor:', 'Ready / Exported:')} {statusMessage}
+          </span>
+        </div>
+      )}
+
+      {/* Hidden inputs for file fallback */}
+      <input
+        ref={fileInputRef}
+        id="doc-scanner-upload-input"
+        data-testid="doc-scanner-upload-input"
+        type="file"
+        multiple
+        accept="image/*,.heic,.heif"
+        onChange={handleFileInputChange}
+        className="sr-only"
+      />
+      <input
+        ref={addMoreFileInputRef}
+        id="doc-scanner-add-input"
+        data-testid="doc-scanner-add-input"
+        type="file"
+        multiple
+        accept="image/*,.heic,.heif"
+        onChange={handleFileInputChange}
+        className="sr-only"
+      />
+
+      {/* Interactive 4-corner draft crop modal/card */}
+      {pendingCrop && (
+        <CornerCropEditor
+          draft={pendingCrop}
+          isBusy={isBusy}
+          onAutoDetect={autoDetectCropDraft}
+          onConfirm={confirmCropDraft}
+          onCancel={cancelCropDraft}
+        />
+      )}
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        {/* Left Column: Viewfinder & Active Page Deck */}
+        <div className="min-w-0 space-y-5">
+          {/* Camera Viewfinder + Fallback Drop */}
+          <section
+            data-testid="doc-camera-section"
+            className="surface-panel overflow-hidden rounded-lg"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
+              <div className="flex items-center gap-2">
+                <ScanLine className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.6} aria-hidden="true" />
+                <span className="text-xs font-semibold text-[#F4F4F5]">
+                  {captureMode === 'auto'
+                    ? pick('Kamera · Deteksi Tepi & Auto-Capture', 'Camera · Live Edge Auto-Capture')
+                    : pick('Kamera · Foto Manual + Crop 4 Sudut', 'Camera · Manual Capture + 4-Corner Crop')}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {cameraStatus === 'active' && (
+                  <>
+                    <button
+                      type="button"
+                      id="doc-camera-switch-btn"
+                      data-testid="doc-camera-switch-btn"
+                      onClick={() => void switchCamera()}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F4F5] sm:min-h-[32px]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>
+                        {facingMode === 'environment'
+                          ? pick('Ganti Depan', 'Front Cam')
+                          : pick('Ganti Belakang', 'Rear Cam')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      id="doc-camera-stop-btn"
+                      data-testid="doc-camera-stop-btn"
+                      onClick={stopCamera}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] hover:border-red-500/30 hover:text-[#F4F4F5] sm:min-h-[32px]"
+                    >
+                      <VideoOff className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>{pick('Tutup Kamera', 'Stop Camera')}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div
+              data-theme-preserve="dark"
+              className="relative flex min-h-[260px] flex-col items-center justify-center bg-[#0A0A0C] sm:min-h-[320px]"
+            >
+              <video
+                ref={setVideoRef}
+                data-testid="doc-camera-video"
+                autoPlay
+                playsInline
+                muted
+                className={
+                  cameraStatus === 'active'
+                    ? 'max-h-[440px] w-full bg-black object-contain'
+                    : 'hidden'
+                }
+              />
+
+              {cameraStatus === 'active' && liveQuad && (
+                <svg
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                >
+                  <polygon
+                    points={livePolygonPts}
+                    fill={
+                      autoStabilityProgress >= 0.75
+                        ? 'rgba(16, 185, 129, 0.14)'
+                        : 'rgba(56, 189, 248, 0.10)'
+                    }
+                    stroke={autoStabilityProgress >= 0.75 ? '#34D399' : '#38BDF8'}
+                    strokeWidth="0.7"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </svg>
+              )}
+
+              {cameraStatus === 'active' && captureMode === 'auto' && (
+                <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#0A0A0C]/85 px-3 py-1 font-mono text-[11px] text-[#F4F4F5]">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      autoStabilityProgress > 0.25 ? 'bg-emerald-400' : 'bg-[#38BDF8]'
+                    }`}
+                  />
+                  <span>
+                    {autoStabilityProgress > 0.1
+                      ? pick(
+                          `Mengunci tepi kertas (${Math.round(autoStabilityProgress * 100)}%)…`,
+                          `Locking edges (${Math.round(autoStabilityProgress * 100)}%)…`,
+                        )
+                      : pick('Arahkan ke dokumen agar tepi terdeteksi', 'Point at document edges')}
+                  </span>
+                </div>
+              )}
+
+              {autoCaptureFlash && (
+                <div
+                  aria-live="polite"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center bg-emerald-500/20"
+                >
+                  <span className="rounded-md bg-[#0A0A0C]/90 px-3.5 py-2 font-mono text-xs font-medium text-emerald-300">
+                    {pick('Halaman terscan otomatis!', 'Page auto-captured!')}
+                  </span>
+                </div>
+              )}
+
+              {cameraStatus !== 'active' && (
+                <div className="flex max-w-md flex-col items-center gap-4 px-5 py-10 text-center">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/[0.08] bg-[#17191F] text-[#38BDF8]">
+                    <Camera className="h-5 w-5" strokeWidth={1.6} aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-[#F4F4F5]">
+                      {cameraStatus === 'requesting'
+                        ? pick('Meminta izin kamera…', 'Requesting camera permission…')
+                        : pick(
+                            'Aktifkan Kamera atau Unggah Foto Dokumen',
+                            'Enable Camera or Upload Document Photos',
+                          )}
+                    </p>
+                    <p className="text-xs leading-relaxed text-[#A1A1AA]">
+                      {pick(
+                        'Default menggunakan kamera belakang agar dokumen terbaca tajam. Bisa juga mengunggah foto JPG/PNG/WebP/HEIC dari galeri.',
+                        'Defaults to rear camera for crisp document capture. You can also upload JPG/PNG/WebP/HEIC images from device storage.',
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      id="doc-start-camera-btn"
+                      data-testid="doc-start-camera-btn"
+                      disabled={cameraStatus === 'requesting' || isBusy}
+                      onClick={() => void startCamera('environment')}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50"
+                    >
+                      {cameraStatus === 'requesting' ? (
+                        <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                      ) : (
+                        <Camera className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                      <span>{pick('Aktifkan Kamera', 'Enable Camera')}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      id="doc-upload-photo-btn"
+                      data-testid="doc-upload-photo-btn"
+                      disabled={isBusy}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-white/[0.12] bg-[#17191F] px-4 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-[#38BDF8]/50 disabled:opacity-50"
+                    >
+                      <Upload className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.6} aria-hidden="true" />
+                      <span>{pick('Upload Foto Dokumen', 'Upload Document Photos')}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {cameraStatus === 'active' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] px-4 py-3">
+                <button
+                  type="button"
+                  id="doc-upload-while-active-btn"
+                  disabled={isBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[36px]"
+                >
+                  <Upload className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  <span>{pick('Upload File', 'Upload File')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  id="doc-shutter-btn"
+                  data-testid="doc-shutter-btn"
+                  disabled={isBusy}
+                  onClick={() => void captureManualShutter()}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-[#F4F4F5] px-5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50 sm:min-h-[38px]"
+                >
+                  {isBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Camera className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span>
+                    {captureMode === 'manual'
+                      ? pick('Ambil Foto & Atur Sudut', 'Capture & Adjust Corners')
+                      : pick('Jepret Sekarang', 'Capture Now')}
+                  </span>
+                </button>
+              </div>
+            )}
+          </section>
+
+          {/* Active Page Preview & Filter Controls */}
+          {activePage && !pendingCrop && (
+            <section
+              data-testid="doc-active-page-card"
+              className="surface-panel animate-enter-up overflow-hidden rounded-lg"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#F4F4F5]">
+                    {pick(
+                      `Halaman ${activeIndex + 1} dari ${pages.length}`,
+                      `Page ${activeIndex + 1} of ${pages.length}`,
+                    )}
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-[#A1A1AA]">
+                    {activePage.width}×{activePage.height}px · {formatBytes(activePage.renderedBlob.size)} ·{' '}
+                    {activePage.sourceLabel}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    id="doc-edit-corners-btn"
+                    data-testid="doc-edit-corners-btn"
+                    disabled={isBusy}
+                    onClick={() => openEditCorners(activePage.id)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] hover:border-[#38BDF8]/40 disabled:opacity-40 sm:min-h-[32px]"
+                  >
+                    <Crop className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.6} aria-hidden="true" />
+                    <span>{pick('Edit Sudut', 'Adjust Corners')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    id="doc-rotate-page-btn"
+                    data-testid="doc-rotate-page-btn"
+                    disabled={isBusy}
+                    onClick={() => rotatePage(activePage.id)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[32px]"
+                  >
+                    <RotateCw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>{pick('Putar 90°', 'Rotate 90°')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    id="doc-delete-page-btn"
+                    disabled={isBusy}
+                    onClick={() => deletePage(activePage.id)}
+                    aria-label={pick('Hapus halaman aktif', 'Delete active page')}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:min-h-[32px]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="sr-only sm:not-sr-only">{pick('Hapus', 'Delete')}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div
+                data-theme-preserve="dark"
+                className="flex max-h-[480px] items-center justify-center bg-[#0A0A0C] p-4"
+              >
+                <img
+                  src={activePage.previewUrl}
+                  alt={pick(`Pratinjau halaman ${activeIndex + 1}`, `Preview page ${activeIndex + 1}`)}
+                  className="max-h-[430px] max-w-full rounded object-contain shadow-2xl"
+                />
+              </div>
+
+              {/* Filter Ribbon */}
+              <div className="space-y-2.5 border-t border-white/[0.08] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#A1A1AA]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.6} aria-hidden="true" />
+                    <span>{pick('Filter Dokumen', 'Document Filter')}</span>
+                  </span>
+                  {pages.length > 1 && (
+                    <button
+                      type="button"
+                      id="doc-apply-filter-all-btn"
+                      disabled={isBusy}
+                      onClick={() => void applyFilterToAll(activePage.filter)}
+                      className="inline-flex min-h-[44px] items-center rounded border border-white/[0.08] bg-[#17191F] px-2.5 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[28px]"
+                    >
+                      {pick('Terapkan ke Semua Halaman', 'Apply to All Pages')}
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {DOC_FILTERS.map((f) => {
+                    const active = activePage.filter === f.id
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        id={`doc-filter-${f.id}`}
+                        data-testid={`doc-filter-${f.id}`}
+                        disabled={isBusy}
+                        aria-pressed={active}
+                        onClick={() => setPageFilter(activePage.id, f.id)}
+                        className={`min-h-[44px] rounded-md border px-2.5 py-2 text-left transition-colors ${
+                          active
+                            ? 'border-[#38BDF8]/50 bg-[#17191F]'
+                            : 'border-white/[0.06] bg-[#0A0A0C] hover:border-white/[0.14]'
+                        }`}
+                      >
+                        <p className={`text-xs font-semibold ${active ? 'text-[#F4F4F5]' : 'text-[#A1A1AA]'}`}>
+                          {pick(f.labelId, f.labelEn)}
+                        </p>
+                        <p className="text-[10px] text-[#71717A]">{pick(f.hintId, f.hintEn)}</p>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Unlimited Multi-Page Deck */}
+          {pages.length > 0 && (
+            <section
+              data-testid="doc-pages-deck"
+              className="surface-panel space-y-3 rounded-lg p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-[#F4F4F5]">
+                    {pick('Daftar Halaman Scan', 'Scanned Pages Deck')}
+                  </span>
+                  <span className="rounded bg-[#17191F] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#38BDF8]">
+                    {pages.length} {pick('halaman', pages.length === 1 ? 'page' : 'pages')}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    id="doc-add-pages-btn"
+                    disabled={isBusy}
+                    onClick={() => addMoreFileInputRef.current?.click()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.10] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] hover:border-[#38BDF8]/40 disabled:opacity-40 sm:min-h-[32px]"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
+                    <span>{pick('Tambah Foto', 'Add Photos')}</span>
+                  </button>
+
+                  {pages.length > 1 && (
+                    <button
+                      type="button"
+                      id="doc-clear-pages-btn"
+                      disabled={isBusy}
+                      onClick={clearAllPages}
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-2.5 text-xs text-[#71717A] hover:text-red-400 disabled:opacity-40 sm:min-h-[32px]"
+                    >
+                      <span>{pick('Kosongkan', 'Clear All')}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+                {pages.map((p, idx) => {
+                  const selected = p.id === selectedPageId
+                  return (
+                    <div
+                      key={p.id}
+                      data-testid={`doc-page-card-${idx}`}
+                      className={`overflow-hidden rounded-md border transition-colors ${
+                        selected
+                          ? 'border-[#38BDF8]/60 bg-[#17191F]'
+                          : 'border-white/[0.08] bg-[#0A0A0C]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPageId(p.id)}
+                        className="block w-full text-left"
+                      >
+                        <div
+                          data-theme-preserve="dark"
+                          className="relative flex aspect-[3/4] items-center justify-center overflow-hidden bg-black p-1.5"
+                        >
+                          <img
+                            src={p.previewUrl}
+                            alt={`Halaman ${idx + 1}`}
+                            className="max-h-full max-w-full object-contain"
+                          />
+                          <span className="absolute top-1.5 left-1.5 rounded bg-[#0A0A0C]/85 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#F4F4F5]">
+                            #{idx + 1}
+                          </span>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center justify-between gap-1 border-t border-white/[0.06] px-1.5 py-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0 || isBusy}
+                          onClick={() => movePage(p.id, -1)}
+                          aria-label={pick(`Geser halaman ${idx + 1} ke kiri`, `Move page ${idx + 1} left`)}
+                          className="inline-flex h-11 w-11 items-center justify-center rounded text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-30 sm:h-7 sm:w-7"
+                        >
+                          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === pages.length - 1 || isBusy}
+                          onClick={() => movePage(p.id, 1)}
+                          aria-label={pick(`Geser halaman ${idx + 1} ke kanan`, `Move page ${idx + 1} right`)}
+                          className="inline-flex h-11 w-11 items-center justify-center rounded text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-30 sm:h-7 sm:w-7"
+                        >
+                          <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => deletePage(p.id)}
+                          aria-label={pick(`Hapus halaman ${idx + 1}`, `Delete page ${idx + 1}`)}
+                          className="inline-flex h-11 w-11 items-center justify-center rounded text-[#71717A] hover:text-red-400 disabled:opacity-30 sm:h-7 sm:w-7"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Right Column: Export All Formats + Web Share */}
+        <aside
+          aria-label={pick('Ekspor Dokumen Scan', 'Export Scanned Document')}
+          className="w-full space-y-4 lg:sticky lg:top-[72px]"
+        >
+          <div className="surface-panel overflow-hidden rounded-lg">
+            <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+              <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
+                {pick('Ekspor & Bagikan', 'Export & Share')}
+              </h2>
+              <span className="font-mono text-[11px] tabular-nums text-[#38BDF8]">
+                {pages.length} {pick('hal.', pages.length === 1 ? 'pg' : 'pgs')}
+              </span>
+            </div>
+
+            <div className="space-y-4 p-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="doc-output-filename-input"
+                  className="block text-[11px] font-medium text-[#A1A1AA]"
+                >
+                  {pick('Nama File Dokumen', 'Document Filename')}
+                </label>
+                <input
+                  id="doc-output-filename-input"
+                  type="text"
+                  value={outputBaseName}
+                  disabled={isExporting}
+                  onChange={(e) => setOutputBaseName(e.target.value)}
+                  className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none disabled:opacity-50 sm:min-h-[34px]"
+                />
+                <p className="truncate font-mono text-[10px] text-[#71717A]">
+                  {pdfNamePreview} · {zipNamePreview}
+                </p>
+              </div>
+
+              {/* Primary PDF & Web Share */}
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  id="doc-export-pdf-btn"
+                  data-testid="doc-export-pdf-btn"
+                  disabled={pages.length === 0 || isExporting || isBusy}
+                  onClick={() => void downloadPdf()}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A]"
+                >
+                  {isExporting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <FileText className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span>
+                    {pages.length > 1
+                      ? pick(`Download PDF (${pages.length} Halaman)`, `Download PDF (${pages.length} Pages)`)
+                      : pick('Download PDF', 'Download PDF')}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  id="doc-share-btn"
+                  data-testid="doc-share-btn"
+                  disabled={pages.length === 0 || isExporting || isBusy}
+                  onClick={() => void shareDocument()}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-white/[0.10] bg-[#17191F] px-4 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-[#38BDF8]/50 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[38px]"
+                >
+                  <Share2 className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.6} aria-hidden="true" />
+                  <span>{pick('Bagikan Dokumen (Web Share)', 'Share Document (Web Share)')}</span>
+                </button>
+              </div>
+
+              {/* Single-Page Image Formats: JPG / PNG / WebP */}
+              <div className="space-y-1.5 border-t border-white/[0.06] pt-3">
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#A1A1AA]">
+                  <ImageIcon className="h-3.5 w-3.5 text-[#71717A]" strokeWidth={1.5} aria-hidden="true" />
+                  <span>
+                    {pick(
+                      'Download Gambar Halaman Aktif',
+                      'Download Active Page as Image',
+                    )}
+                  </span>
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {IMAGE_EXPORT_FORMATS.map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      id={`doc-export-${fmt}-btn`}
+                      data-testid={`doc-export-${fmt}-btn`}
+                      disabled={!activePage || isExporting || isBusy}
+                      onClick={() => void downloadActiveImage(fmt)}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] font-mono text-xs font-medium text-[#F4F4F5] transition-colors hover:border-[#38BDF8]/40 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[34px]"
+                    >
+                      <Download className="h-3 w-3 text-[#38BDF8]" strokeWidth={1.6} aria-hidden="true" />
+                      <span>{fmt.toUpperCase()}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Batch Multi-Page ZIP Archive */}
+              <div className="space-y-2 border-t border-white/[0.06] pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#A1A1AA]">
+                    <FileArchive className="h-3.5 w-3.5 text-[#71717A]" strokeWidth={1.5} aria-hidden="true" />
+                    <span>{pick('Bundel Semua Halaman (ZIP)', 'Bundle All Pages (ZIP)')}</span>
+                  </span>
+                  <div className="inline-flex rounded border border-white/[0.08] bg-[#0A0A0C] p-0.5">
+                    {IMAGE_EXPORT_FORMATS.map((fmt) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        disabled={isExporting}
+                        onClick={() => setZipImageFormat(fmt)}
+                        className={`min-h-[44px] min-w-[44px] rounded px-2 font-mono text-[10px] uppercase sm:min-h-[26px] sm:min-w-0 ${
+                          zipImageFormat === fmt
+                            ? 'bg-[#17191F] text-[#38BDF8]'
+                            : 'text-[#71717A] hover:text-[#A1A1AA]'
+                        }`}
+                      >
+                        {fmt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  id="doc-export-zip-btn"
+                  data-testid="doc-export-zip-btn"
+                  disabled={pages.length === 0 || isExporting || isBusy}
+                  onClick={() => void downloadZip(zipImageFormat)}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-[#38BDF8]/50 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[36px]"
+                >
+                  <FileArchive className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.6} aria-hidden="true" />
+                  <span>
+                    {pick(
+                      `Download ZIP (${zipImageFormat.toUpperCase()} · ${pages.length} hal.)`,
+                      `Download ZIP (${zipImageFormat.toUpperCase()} · ${pages.length} pgs)`,
+                    )}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-center">
+            <PrivacyBadge />
+          </div>
+        </aside>
+      </div>
+
+      {pages.length > 0 && !pendingCrop && (
+        <StickyMobileBar
+          summary={`${pages.length} ${pick('Halaman', pages.length === 1 ? 'Page' : 'Pages')}`}
+          subsummary={activePage ? `${activePage.width}×${activePage.height} · ${activePage.filter}` : ''}
+          actionLabel={pick('Download PDF', 'Download PDF')}
+          onAction={() => void downloadPdf()}
+          disabled={isBusy}
+          isLoading={isExporting}
+          loadingLabel={pick('Menyimpan…', 'Exporting…')}
+        />
+      )}
+    </div>
+  )
+}

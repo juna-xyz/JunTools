@@ -1,7 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { applyInitialPreferences, PreferencesProvider } from './core/preferences'
 import './index.css'
+
+applyInitialPreferences()
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {
@@ -10,6 +13,8 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <PreferencesProvider>
+      <App />
+    </PreferencesProvider>
   </StrictMode>,
 )

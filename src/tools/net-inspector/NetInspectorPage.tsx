@@ -25,6 +25,7 @@ import {
   JunNetSubNav,
 } from '../junnet/ConsentPanel'
 import { useJunNetConsent } from '../junnet/consent-store'
+import { useT } from '../../core/preferences'
 
 const CIDR_EXAMPLES = [
   '192.168.1.10/24',
@@ -34,11 +35,12 @@ const CIDR_EXAMPLES = [
   '203.0.113.9/32',
 ] as const
 
-function formatInt(value: number): string {
-  return value.toLocaleString('id-ID')
+function formatInt(value: number, locale: 'id' | 'en'): string {
+  return value.toLocaleString(locale === 'en' ? 'en-US' : 'id-ID')
 }
 
 export default function NetInspectorPage() {
+  const { locale, pick } = useT()
   const consent = useJunNetConsent()
   const [device] = useState(() => collectDeviceProfile())
 
@@ -54,7 +56,13 @@ export default function NetInspectorPage() {
   const traceAbortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    document.title = 'Subnet/CIDR & Client Privacy Inspector — JunNet | JunTools'
+    document.title =
+      locale === 'en'
+        ? 'Subnet/CIDR & Client Privacy Inspector — JunNet | JunTools'
+        : 'Subnet/CIDR & Client Privacy Inspector — JunNet | JunTools'
+  }, [locale])
+
+  useEffect(() => {
     return () => {
       traceAbortRef.current?.abort()
     }
@@ -85,8 +93,11 @@ export default function NetInspectorPage() {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
         setTraceError(
           error instanceof Error
-            ? `Gagal menghubungi endpoint trace (${error.message}). Kemungkinan diblokir adblocker/firewall atau offline.`
-            : 'Gagal menghubungi endpoint trace.',
+            ? pick(
+                `Gagal menghubungi endpoint trace (${error.message}). Kemungkinan diblokir adblocker/firewall atau offline.`,
+                `Failed to reach trace endpoint (${error.message}). Likely blocked by an adblocker/firewall or offline.`,
+              )
+            : pick('Gagal menghubungi endpoint trace.', 'Failed to reach trace endpoint.'),
         )
       }
     } finally {
@@ -123,15 +134,18 @@ export default function NetInspectorPage() {
     {
       label: 'Secure Context (HTTPS/TLS)',
       value: device.isSecureContext
-        ? `Aktif (${device.protocol.replace(':', '').toUpperCase()})`
-        : `Tidak aman (${device.protocol.replace(':', '').toUpperCase()})`,
+        ? `${pick('Aktif', 'Active')} (${device.protocol.replace(':', '').toUpperCase()})`
+        : `${pick('Tidak aman', 'Insecure')} (${device.protocol.replace(':', '').toUpperCase()})`,
       testId: 'privacy-secure-context',
     },
     {
-      label: 'Versi TLS / HTTP (Browser JS)',
+      label: pick('Versi TLS / HTTP (Browser JS)', 'TLS / HTTP Version (Browser JS)'),
       value: traceInfo
         ? `${traceInfo.tls ?? '—'} · ${traceInfo.http ?? '—'} (via Cloudflare Edge ${traceInfo.colo ?? '—'})`
-        : 'Disembunyikan oleh sandbox browser (klik Verifikasi TLS di bawah jika ingin uji opt-in)',
+        : pick(
+            'Disembunyikan oleh sandbox browser (klik Verifikasi TLS di bawah jika ingin uji opt-in)',
+            'Hidden by browser sandbox (click Verify TLS below to run an opt-in check)',
+          ),
     },
     {
       label: 'Network Information API',
@@ -144,8 +158,8 @@ export default function NetInspectorPage() {
             device.connection.saveData !== null ? `saveData=${device.connection.saveData ? 'on' : 'off'}` : null,
           ]
             .filter(Boolean)
-            .join(' · ') || 'Didukung (nilai belum tersedia)'
-        : 'Tidak diekspos browser (normal di Safari / Firefox)',
+            .join(' · ') || pick('Didukung (nilai belum tersedia)', 'Supported (value unavailable)')
+        : pick('Tidak diekspos browser (normal di Safari / Firefox)', 'Not exposed by browser (normal in Safari / Firefox)'),
       testId: 'privacy-network-info',
     },
     {
@@ -158,28 +172,32 @@ export default function NetInspectorPage() {
     },
     {
       label: 'User-Agent',
-      value: device.userAgent || 'Tidak diekspos',
+      value: device.userAgent || pick('Tidak diekspos', 'Not exposed'),
       testId: 'privacy-user-agent',
     },
     {
-      label: 'Timezone & Bahasa',
+      label: pick('Timezone & Bahasa', 'Timezone & Language'),
       value: `${device.timeZone} · ${device.languages.length ? device.languages.join(', ') : device.language}`,
       testId: 'privacy-timezone',
     },
     {
-      label: 'Hardware & Layar',
+      label: pick('Hardware & Layar', 'Hardware & Display'),
       value: [
-        device.hardwareConcurrency !== null ? `${device.hardwareConcurrency} core` : 'core: tidak diekspos',
-        device.deviceMemoryGb !== null ? `~${device.deviceMemoryGb} GB RAM` : 'RAM: tidak diekspos',
+        device.hardwareConcurrency !== null
+          ? `${device.hardwareConcurrency} ${pick('core', 'cores')}`
+          : pick('core: tidak diekspos', 'cores: not exposed'),
+        device.deviceMemoryGb !== null
+          ? `~${device.deviceMemoryGb} GB RAM`
+          : pick('RAM: tidak diekspos', 'RAM: not exposed'),
         `${device.screenWidth}×${device.screenHeight} @${device.devicePixelRatio}x`,
       ].join(' · '),
     },
     {
-      label: 'Sinyal Privasi Browser',
+      label: pick('Sinyal Privasi Browser', 'Browser Privacy Signals'),
       value: [
-        `Cookies=${device.cookieEnabled ? 'aktif' : 'nonaktif'}`,
-        `DNT=${device.doNotTrack ?? 'tidak diatur'}`,
-        `GPC=${device.globalPrivacyControl === null ? 'tidak didukung' : device.globalPrivacyControl ? 'aktif' : 'nonaktif'}`,
+        `Cookies=${device.cookieEnabled ? pick('aktif', 'enabled') : pick('nonaktif', 'disabled')}`,
+        `DNT=${device.doNotTrack ?? pick('tidak diatur', 'unset')}`,
+        `GPC=${device.globalPrivacyControl === null ? pick('tidak didukung', 'unsupported') : device.globalPrivacyControl ? pick('aktif', 'enabled') : pick('nonaktif', 'disabled')}`,
       ].join(' · '),
     },
   ]
@@ -191,12 +209,20 @@ export default function NetInspectorPage() {
         suiteName="JunNet"
         categoryLabel="Subnet & Privacy Diagnostics"
         title="Subnet / CIDR Calculator & Client Privacy Inspector"
-        description="Kalkulator IPv4 CIDR real-time lengkap dengan representasi biner 32-bit, serta inspeksi transparan atas metadata koneksi & jejak privasi yang diekspos browser Anda."
+        description={pick(
+          'Kalkulator IPv4 CIDR real-time lengkap dengan representasi biner 32-bit, serta inspeksi transparan atas metadata koneksi & jejak privasi yang diekspos browser Anda.',
+          'Real-time IPv4 CIDR calculator with 32-bit binary representation, plus transparent inspection of connection metadata and browser privacy signals.',
+        )}
         rightSlot={<JunNetSubNav />}
       />
 
       {!consent.granted ? (
-        <ConsentPanel toolPurpose="Subnet/CIDR Calculator berjalan 100% offline di memori. Privacy Inspector membaca metadata lokal browser (UA, timezone, Network Info API) dan menyediakan uji opt-in WebRTC lokal serta verifikasi TLS." />
+        <ConsentPanel
+          toolPurpose={pick(
+            'Subnet/CIDR Calculator berjalan 100% offline di memori. Privacy Inspector membaca metadata lokal browser (UA, timezone, Network Info API) dan menyediakan uji opt-in WebRTC lokal serta verifikasi TLS.',
+            'Subnet/CIDR Calculator runs 100% offline in memory. Privacy Inspector reads local browser metadata (UA, timezone, Network Info API) and provides opt-in local WebRTC and TLS checks.',
+          )}
+        />
       ) : (
         <div className="space-y-6">
           <JunNetContextStrip />
@@ -213,10 +239,15 @@ export default function NetInspectorPage() {
                   className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
                 >
                   <Network className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Kalkulator Subnet / CIDR IPv4 Real-Time</span>
+                  <span>{pick('Kalkulator Subnet / CIDR IPv4 Real-Time', 'Real-Time IPv4 Subnet / CIDR Calculator')}</span>
                 </h2>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                  Masukkan notasi IPv4 CIDR (mis. <span className="font-mono text-[#F4F4F5]">192.168.1.10/24</span>) untuk menghitung rentang host, mask, wildcard, dan bit biner.
+                  {pick('Masukkan notasi IPv4 CIDR (mis.', 'Enter IPv4 CIDR notation (e.g.')}{' '}
+                  <span className="font-mono text-[#F4F4F5]">192.168.1.10/24</span>
+                  {pick(
+                    ') untuk menghitung rentang host, mask, wildcard, dan bit biner.',
+                    ') to compute host range, mask, wildcard, and 32-bit binary layout.',
+                  )}
                 </p>
               </div>
 
@@ -229,12 +260,12 @@ export default function NetInspectorPage() {
                 {copiedKey === 'cidr' ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Tersalin</span>
+                    <span>{pick('Tersalin', 'Copied')}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Salin Ringkasan</span>
+                    <span>{pick('Salin Ringkasan', 'Copy Summary')}</span>
                   </>
                 )}
               </button>
@@ -242,7 +273,9 @@ export default function NetInspectorPage() {
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <label className="flex-1">
-                <span className="sr-only">Alamat IPv4 dan Prefix CIDR</span>
+                <span className="sr-only">
+                  {pick('Alamat IPv4 dan Prefix CIDR', 'IPv4 Address and CIDR Prefix')}
+                </span>
                 <input
                   type="text"
                   id="cidr-input"
@@ -312,7 +345,9 @@ export default function NetInspectorPage() {
                   </div>
 
                   <div className="rounded-md border border-white/[0.06] bg-[#0A0A0C]/70 p-3">
-                    <p className="font-mono text-[11px] text-[#71717A]">Rentang Host Aktif</p>
+                    <p className="font-mono text-[11px] text-[#71717A]">
+                      {pick('Rentang Host Aktif', 'Usable Host Range')}
+                    </p>
                     <p className="mt-1 font-mono text-sm font-semibold text-[#F4F4F5]">
                       <span data-testid="cidr-first-host">{cidrOutcome.data.firstUsableHost}</span>
                       <span className="mx-1 text-[#71717A]">–</span>
@@ -321,13 +356,15 @@ export default function NetInspectorPage() {
                   </div>
 
                   <div className="rounded-md border border-white/[0.06] bg-[#0A0A0C]/70 p-3">
-                    <p className="font-mono text-[11px] text-[#71717A]">Usable / Total Alamat</p>
+                    <p className="font-mono text-[11px] text-[#71717A]">
+                      {pick('Usable / Total Alamat', 'Usable / Total Addresses')}
+                    </p>
                     <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#F4F4F5]">
                       <span data-testid="cidr-usable-hosts">
-                        {formatInt(cidrOutcome.data.usableHosts)}
+                        {formatInt(cidrOutcome.data.usableHosts, locale)}
                       </span>
                       <span className="ml-1.5 text-xs font-normal text-[#71717A]">
-                        / {formatInt(cidrOutcome.data.totalAddresses)}
+                        / {formatInt(cidrOutcome.data.totalAddresses, locale)}
                       </span>
                     </p>
                   </div>
@@ -353,7 +390,9 @@ export default function NetInspectorPage() {
                   </div>
 
                   <div className="rounded-md border border-white/[0.06] bg-[#0A0A0C]/70 p-3 sm:col-span-2">
-                    <p className="font-mono text-[11px] text-[#71717A]">Kelas &amp; Cakupan Alamat</p>
+                    <p className="font-mono text-[11px] text-[#71717A]">
+                      {pick('Kelas & Cakupan Alamat', 'IP Class & Address Scope')}
+                    </p>
                     <p className="mt-1 font-mono text-xs font-medium text-[#F4F4F5]">
                       {cidrOutcome.data.ipClass} · {cidrOutcome.data.addressScope}
                     </p>
@@ -364,7 +403,7 @@ export default function NetInspectorPage() {
                 <div className="rounded-md border border-white/[0.06] bg-[#0A0A0C]/70 p-3.5">
                   <p className="mb-2 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wide text-[#71717A]">
                     <Binary className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Representasi Biner 32-Bit</span>
+                    <span>{pick('Representasi Biner 32-Bit', '32-Bit Binary Representation')}</span>
                   </p>
                   <div className="overflow-x-auto">
                     <dl className="min-w-[300px] space-y-1 font-mono text-[11px] tabular-nums">
@@ -409,8 +448,10 @@ export default function NetInspectorPage() {
                 <span>Client Connection &amp; Privacy Inspector</span>
               </h2>
               <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                Menampilkan informasi koneksi &amp; sidik jari teknis yang benar-benar terlihat oleh
-                skrip sisi-klien di browser Anda saat ini.
+                {pick(
+                  'Menampilkan informasi koneksi & sidik jari teknis yang benar-benar terlihat oleh skrip sisi-klien di browser Anda saat ini.',
+                  'Shows connection metadata and technical signals actually exposed to client-side scripts in your current browser.',
+                )}
               </p>
             </div>
 
@@ -439,11 +480,20 @@ export default function NetInspectorPage() {
                   <div>
                     <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#F4F4F5]">
                       <Radio className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Uji Kebocoran Kandidat Lokal WebRTC (Opt-In)</span>
+                      <span>
+                        {pick(
+                          'Uji Kebocoran Kandidat Lokal WebRTC (Opt-In)',
+                          'WebRTC Local Candidate Leak Check (Opt-In)',
+                        )}
+                      </span>
                     </h3>
                     <p className="mt-1 text-[11px] leading-relaxed text-[#71717A]">
-                      Menjalankan <span className="font-mono">RTCPeerConnection</span> tanpa server
-                      STUN/TURN (0 trafik keluar) untuk mengecek apakah browser memakai proteksi mDNS{' '}
+                      {pick('Menjalankan', 'Runs')}{' '}
+                      <span className="font-mono">RTCPeerConnection</span>{' '}
+                      {pick(
+                        'tanpa server STUN/TURN (0 trafik keluar) untuk mengecek apakah browser memakai proteksi mDNS',
+                        'without any STUN/TURN servers (zero outbound traffic) to verify whether your browser masks candidates via mDNS',
+                      )}{' '}
                       <span className="font-mono">.local</span>.
                     </p>
                   </div>
@@ -458,7 +508,11 @@ export default function NetInspectorPage() {
                   className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/[0.12] bg-[#17191F] px-3.5 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] disabled:opacity-50 sm:min-h-[34px]"
                 >
                   <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  <span>{webrtcRunning ? 'Memeriksa kandidat WebRTC…' : 'Cek WebRTC Lokal'}</span>
+                  <span>
+                    {webrtcRunning
+                      ? pick('Memeriksa kandidat WebRTC…', 'Inspecting WebRTC candidates…')
+                      : pick('Cek WebRTC Lokal', 'Check Local WebRTC')}
+                  </span>
                 </button>
 
                 {webrtcResult && (
@@ -489,11 +543,17 @@ export default function NetInspectorPage() {
                 <div>
                   <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#F4F4F5]">
                     <Lock className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Verifikasi Versi TLS &amp; HTTP (Opt-In)</span>
+                    <span>
+                      {pick('Verifikasi Versi TLS & HTTP (Opt-In)', 'Verify TLS & HTTP Version (Opt-In)')}
+                    </span>
                   </h3>
                   <p className="mt-1 text-[11px] leading-relaxed text-[#71717A]">
-                    Menghubungi <span className="font-mono">speed.cloudflare.com/cdn-cgi/trace</span>{' '}
-                    satu kali untuk membaca versi TLS &amp; HTTP nyata yang dinegosiasikan browser.
+                    {pick('Menghubungi', 'Requests')}{' '}
+                    <span className="font-mono">speed.cloudflare.com/cdn-cgi/trace</span>{' '}
+                    {pick(
+                      'satu kali untuk membaca versi TLS & HTTP nyata yang dinegosiasikan browser.',
+                      'once to read the real TLS & HTTP versions negotiated by your browser.',
+                    )}
                   </p>
                 </div>
 
@@ -506,7 +566,11 @@ export default function NetInspectorPage() {
                   className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/[0.12] bg-[#17191F] px-3.5 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] disabled:opacity-50 sm:min-h-[34px]"
                 >
                   <Lock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  <span>{traceRunning ? 'Menghubungi trace…' : 'Verifikasi TLS & Edge'}</span>
+                  <span>
+                    {traceRunning
+                      ? pick('Menghubungi trace…', 'Contacting trace…')
+                      : pick('Verifikasi TLS & Edge', 'Verify TLS & Edge')}
+                  </span>
                 </button>
 
                 {traceError && (

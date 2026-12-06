@@ -19,6 +19,7 @@ import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { compareByteSizes, formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
+import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import type { OutputImageMime } from '../../workers/image-process.types'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
@@ -44,6 +45,7 @@ function formatShortTarget(mime: OutputImageMime): string {
 }
 
 export default function ImageConverterPage() {
+  const { locale, pick } = useT()
   const {
     items,
     completedItems,
@@ -73,14 +75,17 @@ export default function ImageConverterPage() {
   useClipboardPaste(addFiles, !isProcessing)
 
   useEffect(() => {
-    document.title = 'Image Converter (HEIC, WebP, PNG, JPG) — JunPicts | JunTools'
-  }, [])
+    document.title =
+      locale === 'en'
+        ? 'Image Converter (HEIC, WebP, PNG, JPG) — JunPicts | JunTools'
+        : 'Image Converter (HEIC, WebP, PNG, JPG) — JunPicts | JunTools'
+  }, [locale])
 
   const hasItems = items.length > 0
   const isLosslessPng = settings.outputMime === 'image/png'
   const totalComparison =
     completedItems.length > 0
-      ? compareByteSizes(totals.completedInputBytes, totals.completedOutputBytes)
+      ? compareByteSizes(totals.completedInputBytes, totals.completedOutputBytes, locale)
       : null
 
   return (
@@ -88,9 +93,12 @@ export default function ImageConverterPage() {
       {/* Compact Header */}
       <ToolHeader
         suiteName="JunPicts / JunVids"
-        categoryLabel="Gambar"
+        categoryLabel={pick('Gambar', 'Images')}
         title="Image Converter"
-        description="Konversi HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG, & PNG ke JPG, PNG, atau WebP secara lokal."
+        description={pick(
+          'Konversi HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG, & PNG ke JPG, PNG, atau WebP secara lokal.',
+          'Convert HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG & PNG to JPG, PNG, or WebP locally.',
+        )}
         rightSlot={
           hasItems ? (
             <div className="hidden sm:block">
@@ -110,14 +118,16 @@ export default function ImageConverterPage() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F5]">
               <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
-              <span>{rejectedFiles.length} file dilewati</span>
+              <span>
+                {pick(`${rejectedFiles.length} file dilewati`, `${rejectedFiles.length} file(s) skipped`)}
+              </span>
             </div>
             <button
               type="button"
               onClick={clearRejected}
               className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F4F5] sm:min-h-[28px] sm:px-2"
             >
-              Tutup Semua
+              {pick('Tutup Semua', 'Dismiss All')}
             </button>
           </div>
           <ul className="mt-2.5 space-y-1.5">
@@ -133,7 +143,10 @@ export default function ImageConverterPage() {
                 <button
                   type="button"
                   onClick={() => dismissRejected(entry.id)}
-                  aria-label={`Tutup peringatan untuk ${entry.fileName}`}
+                  aria-label={pick(
+                    `Tutup peringatan untuk ${entry.fileName}`,
+                    `Dismiss warning for ${entry.fileName}`,
+                  )}
                   className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded text-[#71717A] hover:text-[#F4F4F5] sm:min-h-[28px] sm:min-w-[28px]"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -162,9 +175,12 @@ export default function ImageConverterPage() {
             onFilesSelected={addFiles}
             disabled={isProcessing}
             accept="image/*,.heic,.heif"
-            title={`Tarik gambar HEIC, WebP, AVIF, PNG, atau JPG ke sini, atau tempel dengan ${getPasteShortcutLabel()}`}
+            title={pick(
+              `Tarik gambar HEIC, WebP, AVIF, PNG, atau JPG ke sini, atau tempel dengan ${getPasteShortcutLabel()}`,
+              `Drop HEIC, WebP, AVIF, PNG, or JPG images here, or paste with ${getPasteShortcutLabel()}`,
+            )}
             subtitle="HEIC · HEIF · WebP · AVIF · BMP · GIF · JPG · PNG"
-            ariaLabel="Pilih atau tarik gambar untuk dikonversi"
+            ariaLabel={pick('Pilih atau tarik gambar untuk dikonversi', 'Choose or drop images to convert')}
           />
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -178,8 +194,11 @@ export default function ImageConverterPage() {
               <ProgressBar
                 current={progress.current}
                 total={progress.total}
-                label={`Mengonversi ${progress.current} dari ${progress.total}...`}
-                sublabel={progress.fileName || 'Memproses di Web Worker'}
+                label={pick(
+                  `Mengonversi ${progress.current} dari ${progress.total}...`,
+                  `Converting ${progress.current} of ${progress.total}...`,
+                )}
+                sublabel={progress.fileName || pick('Memproses di Web Worker', 'Processing in Web Worker')}
               />
               <WakeLockNotice active={wakeLockActive} />
             </div>
@@ -192,8 +211,10 @@ export default function ImageConverterPage() {
             >
               <div className="space-y-0.5">
                 <p className="text-sm font-medium text-[#F4F4F5]">
-                  {completedItems.length} gambar selesai dikonversi ke{' '}
-                  {formatShortTarget(settings.outputMime)}
+                  {pick(
+                    `${completedItems.length} gambar selesai dikonversi ke ${formatShortTarget(settings.outputMime)}`,
+                    `${completedItems.length} image(s) converted to ${formatShortTarget(settings.outputMime)}`,
+                  )}
                 </p>
                 <p className="font-mono text-xs tabular-nums text-[#A1A1AA]">
                   {formatBytes(totals.completedInputBytes)} →{' '}
@@ -214,7 +235,7 @@ export default function ImageConverterPage() {
                 ) : (
                   <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 )}
-                <span>Download All (.zip)</span>
+                <span>{pick('Download All (.zip)', 'Download All (.zip)')}</span>
               </button>
             </div>
           )}
@@ -225,12 +246,12 @@ export default function ImageConverterPage() {
               <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-white/[0.08] bg-[#111216] px-3 py-2">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
-                    {items.length} gambar · {formatBytes(totals.inputBytes)}
+                    {items.length} {pick('gambar', 'images')} · {formatBytes(totals.inputBytes)}
                   </span>
                   {isImporting && (
                     <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
                       <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} aria-hidden="true" />
-                      <span>memuat…</span>
+                      <span>{pick('memuat…', 'loading…')}</span>
                     </span>
                   )}
                 </div>
@@ -243,7 +264,7 @@ export default function ImageConverterPage() {
                   className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:min-h-[30px] sm:px-2"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Hapus Semua</span>
+                  <span>{pick('Hapus Semua', 'Clear All')}</span>
                 </button>
               </div>
 
@@ -253,14 +274,17 @@ export default function ImageConverterPage() {
                 onFilesSelected={addFiles}
                 disabled={isProcessing}
                 accept="image/*,.heic,.heif"
-                compactTitle="Tambah gambar"
-                compactHint={`tarik ke sini, pilih file, atau tempel ${getPasteShortcutLabel()}`}
+                compactTitle={pick('Tambah gambar', 'Add images')}
+                compactHint={pick(
+                  `tarik ke sini, pilih file, atau tempel ${getPasteShortcutLabel()}`,
+                  `drop here, select files, or paste ${getPasteShortcutLabel()}`,
+                )}
               />
 
               <ul data-testid="converter-item-list" className="space-y-2">
                 {items.map((item) => {
                   const delta = item.output
-                    ? compareByteSizes(item.size, item.output.size)
+                    ? compareByteSizes(item.size, item.output.size, locale)
                     : null
 
                   return (
@@ -271,6 +295,7 @@ export default function ImageConverterPage() {
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <div
+                          data-theme-preserve="dark"
                           className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/[0.06] ${
                             item.sourceMime === 'image/png' || item.sourceMime === 'image/webp'
                               ? 'checker-preview'
@@ -341,13 +366,13 @@ export default function ImageConverterPage() {
                               className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] sm:min-h-[32px] sm:px-2.5"
                             >
                               <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                              <span>Unduh</span>
+                              <span>{pick('Unduh', 'Download')}</span>
                             </button>
                             <ShareFileButton
                               compact
                               blob={item.output.blob}
                               fileName={item.output.fileName}
-                              label="Bagikan"
+                              label={pick('Bagikan', 'Share')}
                             />
                           </>
                         )}
@@ -356,7 +381,7 @@ export default function ImageConverterPage() {
                           type="button"
                           disabled={isProcessing}
                           onClick={() => removeItem(item.id)}
-                          aria-label={`Hapus ${item.name}`}
+                          aria-label={pick(`Hapus ${item.name}`, `Remove ${item.name}`)}
                           className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-white/[0.08] bg-[#17191F] text-[#71717A] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:h-8 sm:w-8"
                         >
                           <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -369,11 +394,11 @@ export default function ImageConverterPage() {
             </div>
 
             {/* Right ~30%: Sticky Inspector */}
-            <aside aria-label="Pengaturan Konversi" className="w-full lg:sticky lg:top-[72px]">
+            <aside aria-label={pick('Pengaturan Konversi', 'Conversion Settings')} className="w-full lg:sticky lg:top-[72px]">
               <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
                 <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
                   <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
-                    Pengaturan Output
+                    {pick('Pengaturan Output', 'Output Settings')}
                   </h2>
                   <span className="font-mono text-[11px] text-[#71717A]">
                     {formatShortTarget(settings.outputMime)}
@@ -393,7 +418,9 @@ export default function ImageConverterPage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#F4F4F5]">Pengaturan Output</p>
+                      <p className="text-xs font-semibold text-[#F4F4F5]">
+                        {pick('Pengaturan Output', 'Output Settings')}
+                      </p>
                       <p className="truncate font-mono text-[11px] text-[#71717A]">
                         {formatShortTarget(settings.outputMime)} ·{' '}
                         {isLosslessPng ? 'Lossless' : `${settings.qualityPercent}%`} ·{' '}
@@ -413,7 +440,9 @@ export default function ImageConverterPage() {
                 >
                   {/* Target Format */}
                   <fieldset disabled={isProcessing} className="space-y-1.5">
-                    <legend className="text-[11px] font-medium text-[#A1A1AA]">Format Output</legend>
+                    <legend className="text-[11px] font-medium text-[#A1A1AA]">
+                      {pick('Format Output', 'Output Format')}
+                    </legend>
                     <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
                       {OUTPUT_FORMAT_OPTIONS.map((opt) => {
                         const active = settings.outputMime === opt.value
@@ -437,7 +466,10 @@ export default function ImageConverterPage() {
                     </div>
                     {settings.outputMime === 'image/jpeg' && (
                       <p className="font-mono text-[10px] text-[#71717A]">
-                        Area transparan otomatis diisi latar putih (#FFFFFF).
+                        {pick(
+                          'Area transparan otomatis diisi latar putih (#FFFFFF).',
+                          'Transparent areas are automatically filled with white (#FFFFFF).',
+                        )}
                       </p>
                     )}
                   </fieldset>
@@ -446,7 +478,7 @@ export default function ImageConverterPage() {
                   <fieldset disabled={isProcessing || isLosslessPng} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label htmlFor="converter-quality-slider" className="text-[11px] font-medium text-[#A1A1AA]">
-                        Kualitas
+                        {pick('Kualitas', 'Quality')}
                       </label>
                       <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
                         {isLosslessPng ? 'Lossless' : `${settings.qualityPercent}%`}
@@ -472,7 +504,9 @@ export default function ImageConverterPage() {
 
                   {/* Resize */}
                   <fieldset disabled={isProcessing} className="space-y-1.5">
-                    <legend className="text-[11px] font-medium text-[#A1A1AA]">Resize (Sisi Terpanjang)</legend>
+                    <legend className="text-[11px] font-medium text-[#A1A1AA]">
+                      {pick('Resize (Sisi Terpanjang)', 'Resize (Longest Side)')}
+                    </legend>
                     <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
                       {RESIZE_OPTIONS.map((opt) => {
                         const active = settings.resize === opt.value
@@ -509,11 +543,14 @@ export default function ImageConverterPage() {
                     {isProcessing ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Mengonversi…</span>
+                        <span>{pick('Mengonversi…', 'Converting…')}</span>
                       </>
                     ) : (
                       <span>
-                        Konversi {items.length} Gambar ke {formatShortTarget(settings.outputMime)}
+                        {pick(
+                          `Konversi ${items.length} Gambar ke ${formatShortTarget(settings.outputMime)}`,
+                          `Convert ${items.length} Image(s) to ${formatShortTarget(settings.outputMime)}`,
+                        )}
                       </span>
                     )}
                   </button>
@@ -522,10 +559,10 @@ export default function ImageConverterPage() {
                     <button
                       type="button"
                       onClick={cancelProcessing}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[34px]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Batalkan</span>
+                      <span>{pick('Batalkan', 'Cancel')}</span>
                     </button>
                   )}
                 </div>
@@ -534,23 +571,29 @@ export default function ImageConverterPage() {
           </div>
 
           <StickyMobileBar
-            summary={`${items.length} gambar · ${formatBytes(totals.inputBytes)}`}
+            summary={`${items.length} ${pick('gambar', 'images')} · ${formatBytes(totals.inputBytes)}`}
             subsummary={
               completedItems.length > 0
-                ? `${completedItems.length} siap (${formatBytes(totals.completedOutputBytes)})`
+                ? pick(
+                    `${completedItems.length} siap (${formatBytes(totals.completedOutputBytes)})`,
+                    `${completedItems.length} ready (${formatBytes(totals.completedOutputBytes)})`,
+                  )
                 : `Output ${formatShortTarget(settings.outputMime)}`
             }
             actionLabel={
               completedItems.length > 0 && !isProcessing
-                ? 'Unduh ZIP'
-                : `Konversi ${formatShortTarget(settings.outputMime)}`
+                ? pick('Unduh ZIP', 'Download ZIP')
+                : pick(
+                    `Konversi ${formatShortTarget(settings.outputMime)}`,
+                    `Convert to ${formatShortTarget(settings.outputMime)}`,
+                  )
             }
             onAction={
               completedItems.length > 0 && !isProcessing ? downloadAllZip : convertAll
             }
             disabled={isImporting || items.length === 0 || isZipping}
             isLoading={isProcessing || isZipping}
-            loadingLabel={isZipping ? 'ZIP…' : 'Proses…'}
+            loadingLabel={isZipping ? 'ZIP…' : pick('Proses…', 'Working…')}
             onCancel={isProcessing ? cancelProcessing : undefined}
           />
         </div>
