@@ -1,6 +1,7 @@
 import { Plus, Upload } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { getPasteShortcutLabel } from '../../core/platform'
+import { useT } from '../../core/preferences'
 
 interface DropzoneProps {
   onFilesSelected: (files: File[]) => void
@@ -26,18 +27,39 @@ export function Dropzone({
   compact = false,
   id = 'file-dropzone',
   title,
-  dragTitle = 'Lepaskan file untuk menambahkan ke antrean',
-  subtitle = 'JPG / PNG / WebP / HEIC · Multi-file tanpa batas · Validasi magic bytes',
-  compactTitle = 'Tambah file',
+  dragTitle,
+  subtitle,
+  compactTitle,
   compactHint,
-  buttonLabel = 'Pilih File',
-  ariaLabel = 'Unggah atau tarik file ke area ini',
+  buttonLabel,
+  ariaLabel,
 }: DropzoneProps) {
+  const { pick } = useT()
   const pasteShortcut = getPasteShortcutLabel()
+  const resolvedDragTitle =
+    dragTitle ?? pick('Lepaskan file untuk menambahkan ke antrean', 'Drop files to add to queue')
+  const resolvedSubtitle =
+    subtitle ??
+    pick(
+      'JPG / PNG / WebP / HEIC · Multi-file tanpa batas · Validasi magic bytes',
+      'JPG / PNG / WebP / HEIC · Unlimited batch · Magic-bytes validation',
+    )
+  const resolvedCompactTitle = compactTitle ?? pick('Tambah file', 'Add files')
+  const resolvedButtonLabel = buttonLabel ?? pick('Pilih File', 'Choose Files')
+  const resolvedAriaLabel =
+    ariaLabel ?? pick('Unggah atau tarik file ke area ini', 'Upload or drag files into this area')
   const resolvedTitle =
     title ??
-    `Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan ${pasteShortcut}`
-  const resolvedCompactHint = compactHint ?? `tarik ke sini, pilih file, atau tempel ${pasteShortcut}`
+    pick(
+      `Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan ${pasteShortcut}`,
+      `Drag JPG, PNG, WebP, or HEIC images here, choose files, or paste with ${pasteShortcut}`,
+    )
+  const resolvedCompactHint =
+    compactHint ??
+    pick(
+      `tarik ke sini, pilih file, atau tempel ${pasteShortcut}`,
+      `drop here, choose files, or paste ${pasteShortcut}`,
+    )
   const inputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
   const [isDraggingOver, setIsDraggingOver] = useState(false)
@@ -106,7 +128,7 @@ export function Dropzone({
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled}
-        aria-label={ariaLabel}
+        aria-label={resolvedAriaLabel}
         onClick={handleOpenPicker}
         onKeyDown={handleKeyDown}
         onDragEnter={handleDragEnter}
@@ -134,12 +156,12 @@ export function Dropzone({
         <div className="flex min-w-0 items-center gap-2.5 text-left">
           <Plus className="h-4 w-4 shrink-0 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
           <p className="truncate text-xs text-[#A1A1AA]">
-            <span className="font-medium text-[#F4F4F5]">{compactTitle}</span> —{' '}
+            <span className="font-medium text-[#F4F4F5]">{resolvedCompactTitle}</span> —{' '}
             {resolvedCompactHint}
           </p>
         </div>
         <span className="shrink-0 rounded-md border border-white/[0.12] bg-[#17191F] px-2.5 py-1 text-xs font-medium text-[#F4F4F5]">
-          {buttonLabel}
+          {resolvedButtonLabel}
         </span>
       </div>
     )
@@ -158,7 +180,7 @@ export function Dropzone({
       role="button"
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled}
-      aria-label={ariaLabel}
+      aria-label={resolvedAriaLabel}
       onClick={handleOpenPicker}
       onKeyDown={handleKeyDown}
       onDragEnter={handleDragEnter}
@@ -216,13 +238,13 @@ export function Dropzone({
       </span>
 
       <p className="max-w-md text-sm font-medium text-[#F4F4F5] sm:text-base">
-        {isDraggingOver ? dragTitle : resolvedTitle}
+        {isDraggingOver ? resolvedDragTitle : resolvedTitle}
       </p>
 
-      <p className="mt-1.5 font-mono text-xs text-[#71717A]">{subtitle}</p>
+      <p className="mt-1.5 font-mono text-xs text-[#71717A]">{resolvedSubtitle}</p>
 
       <span className="mt-6 inline-flex min-h-[44px] items-center rounded-md bg-[#F4F4F5] px-5 text-xs font-semibold text-[#0A0A0C] transition-colors group-hover:bg-white sm:min-h-[36px] sm:px-4">
-        {buttonLabel}
+        {resolvedButtonLabel}
       </span>
     </div>
   )

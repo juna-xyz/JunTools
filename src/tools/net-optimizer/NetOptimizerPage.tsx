@@ -41,6 +41,7 @@ import {
   JunNetSubNav,
 } from '../junnet/ConsentPanel'
 import { useJunNetConsent, useJunNetMetrics } from '../junnet/consent-store'
+import { useT } from '../../core/preferences'
 
 function defaultTabForOs(os: DetectedOs): ScriptTargetOs {
   if (os === 'windows' || os === 'macos' || os === 'linux' || os === 'android' || os === 'ios') {
@@ -64,6 +65,7 @@ const LINK_TYPES: ReadonlyArray<{ id: ConnectionLinkType; label: string; hint: s
 ]
 
 export default function NetOptimizerPage() {
+  const { locale, pick } = useT()
   const consent = useJunNetConsent()
   const metrics = useJunNetMetrics()
   const [device] = useState(() => collectDeviceProfile())
@@ -93,12 +95,15 @@ export default function NetOptimizerPage() {
   const [managedApNotice, setManagedApNotice] = useState<string | undefined>(
     initialPreset.managedApNotice,
   )
-  const [presetBadge, setPresetBadge] = useState<string | null>(null)
+  const [presetBadgeKey, setPresetBadgeKey] = useState<'doh' | 'profile' | null>(null)
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null)
 
   useEffect(() => {
-    document.title = 'Network Optimizer & OS Script Generator — JunNet | JunTools'
-  }, [])
+    document.title =
+      locale === 'en'
+        ? 'Network Optimizer & OS Script Generator — JunNet | JunTools'
+        : 'Network Optimizer & OS Script Generator — JunNet | JunTools'
+  }, [locale])
 
   const regDomain = useMemo(() => getWifiRegDomain(consent.regionCode), [consent.regionCode])
   const bandChannels = useMemo(
@@ -124,12 +129,15 @@ export default function NetOptimizerPage() {
       return {
         ok: false as const,
         errors: {
-          mtu: 'MTU harus bilangan bulat 576–9000 tanpa karakter lain (mis. 1500 atau 1492).',
+          mtu: pick(
+            'MTU harus bilangan bulat 576–9000 tanpa karakter lain (mis. 1500 atau 1492).',
+            'MTU must be an integer between 576 and 9000 with no extra characters (e.g. 1500 or 1492).',
+          ),
         },
       }
     }
     return generateOsScripts(effectiveConfig)
-  }, [effectiveConfig, mtuInput])
+  }, [effectiveConfig, mtuInput, pick])
 
   const tradeoffs = useMemo(() => evaluateTradeoffs(config, environment), [config, environment])
 
@@ -149,12 +157,21 @@ export default function NetOptimizerPage() {
     setMtuInput(String(out.config.mtu))
     setRationale(out.rationale)
     setManagedApNotice(out.managedApNotice)
-    setPresetBadge(
-      out.usedMeasuredDoh
-        ? 'Preset optimal diterapkan (memakai hasil benchmark DoH lokal Anda).'
-        : 'Preset optimal diterapkan sesuai profil perangkat, lingkungan, & regulasi region.',
-    )
+    setPresetBadgeKey(out.usedMeasuredDoh ? 'doh' : 'profile')
   }
+
+  const presetBadge =
+    presetBadgeKey === 'doh'
+      ? pick(
+          'Preset optimal diterapkan (memakai hasil benchmark DoH lokal Anda).',
+          'Optimal preset applied (using your local DoH benchmark results).',
+        )
+      : presetBadgeKey === 'profile'
+        ? pick(
+            'Preset optimal diterapkan sesuai profil perangkat, lingkungan, & regulasi region.',
+            'Optimal preset applied based on device profile, environment & region rules.',
+          )
+        : null
 
   const handleSelectResolver = (resolverValue: string) => {
     if (resolverValue === 'custom') {
@@ -173,7 +190,7 @@ export default function NetOptimizerPage() {
       dotHostname: found.dot,
       dohTemplate: found.doh,
     }))
-    setPresetBadge(null)
+    setPresetBadgeKey(null)
   }
 
   const handleBandChange = (nextBand: WifiBand) => {
@@ -211,7 +228,7 @@ export default function NetOptimizerPage() {
   const activeInterfaceField =
     activeOsTab === 'windows'
       ? {
-          label: 'Nama Interface Windows (Alias)',
+          label: pick('Nama Interface Windows (Alias)', 'Windows Interface Name (Alias)'),
           value: config.interfaceWindows,
           error: validationErrors.interfaceWindows,
           placeholder: 'Wi-Fi',
@@ -219,7 +236,7 @@ export default function NetOptimizerPage() {
         }
       : activeOsTab === 'macos'
         ? {
-            label: 'Nama Layanan Jaringan macOS',
+            label: pick('Nama Layanan Jaringan macOS', 'macOS Network Service Name'),
             value: config.interfaceMacOs,
             error: validationErrors.interfaceMacOs,
             placeholder: 'Wi-Fi',
@@ -227,7 +244,7 @@ export default function NetOptimizerPage() {
           }
         : activeOsTab === 'linux'
           ? {
-              label: 'Nama Profil Koneksi Linux (nmcli)',
+              label: pick('Nama Profil Koneksi Linux (nmcli)', 'Linux Connection Profile (nmcli)'),
               value: config.interfaceLinux,
               error: validationErrors.interfaceLinux,
               placeholder: 'Wi-Fi',
@@ -242,7 +259,10 @@ export default function NetOptimizerPage() {
         suiteName="JunNet"
         categoryLabel="Optimizer & OS Scripts"
         title="Network Optimizer & Real OS Script Generator"
-        description="Rekomendasi DNS, band/kanal Wi-Fi, dan MTU yang jujur sesuai perangkat & regulasi region, lengkap dengan generator skrip OS tervalidasi anti-injeksi."
+        description={pick(
+          'Rekomendasi DNS, band/kanal Wi-Fi, dan MTU yang jujur sesuai perangkat & regulasi region, lengkap dengan generator skrip OS tervalidasi anti-injeksi.',
+          'Honest DNS, Wi-Fi band/channel, and MTU recommendations tuned to your device and regional rules, with injection-validated OS script generation.',
+        )}
         rightSlot={<JunNetSubNav />}
       />
 
@@ -253,17 +273,29 @@ export default function NetOptimizerPage() {
       >
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
         <p>
-          <span className="font-semibold text-[#F4F4F5]">Transparansi Sandbox Browser:</span> Aplikasi
-          web tidak dapat dan tidak seharusnya mengubah konfigurasi DNS OS, MTU, atau kanal router
-          secara otomatis dari browser. JunNet menyusun parameter optimal lalu menghasilkan skrip OS
-          nyata (<span className="font-mono text-[#F4F4F5]">.ps1</span> /{' '}
-          <span className="font-mono text-[#F4F4F5]">.sh</span> / Private DNS) agar dapat Anda tinjau
-          sebelum dijalankan.
+          <span className="font-semibold text-[#F4F4F5]">
+            {pick('Transparansi Sandbox Browser:', 'Browser Sandbox Transparency:')}
+          </span>{' '}
+          {pick(
+            'Aplikasi web tidak dapat dan tidak seharusnya mengubah konfigurasi DNS OS, MTU, atau kanal router secara otomatis dari browser. JunNet menyusun parameter optimal lalu menghasilkan skrip OS nyata (',
+            'Web apps cannot and should not silently alter OS DNS, MTU, or router channels from the browser. JunNet computes optimal parameters and produces real OS scripts (',
+          )}
+          <span className="font-mono text-[#F4F4F5]">.ps1</span> /{' '}
+          <span className="font-mono text-[#F4F4F5]">.sh</span> /{' '}
+          {pick(
+            'Private DNS) agar dapat Anda tinjau sebelum dijalankan.',
+            'Private DNS) so you can inspect them before running.',
+          )}
         </p>
       </aside>
 
       {!consent.granted ? (
-        <ConsentPanel toolPurpose="Network Optimizer menggunakan profil OS/perangkat lokal dan kode region untuk menentukan kanal Wi-Fi legal serta template skrip OS yang tepat." />
+        <ConsentPanel
+          toolPurpose={pick(
+            'Network Optimizer menggunakan profil OS/perangkat lokal dan kode region untuk menentukan kanal Wi-Fi legal serta template skrip OS yang tepat.',
+            'Network Optimizer uses your local OS/device profile and region code to select legal Wi-Fi channels and matching OS script templates.',
+          )}
+        />
       ) : (
         <div className="space-y-6">
           <JunNetContextStrip />
@@ -284,11 +316,15 @@ export default function NetOptimizerPage() {
                       className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
                     >
                       <Sparkles className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                      <span>1. Profil Lingkungan &amp; Preset Optimal</span>
+                      <span>
+                        {pick('1. Profil Lingkungan & Preset Optimal', '1. Environment Profile & Optimal Preset')}
+                      </span>
                     </h2>
                     <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                      Pilih kondisi jaringan Anda lalu terapkan kombinasi DNS, kanal Wi-Fi, dan MTU
-                      terbaik secara otomatis.
+                      {pick(
+                        'Pilih kondisi jaringan Anda lalu terapkan kombinasi DNS, kanal Wi-Fi, dan MTU terbaik secara otomatis.',
+                        'Pick your network environment to apply the best DNS, Wi-Fi channel, and MTU combination automatically.',
+                      )}
                     </p>
                   </div>
 
@@ -300,14 +336,14 @@ export default function NetOptimizerPage() {
                     className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px]"
                   >
                     <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Terapkan Preset Optimal</span>
+                    <span>{pick('Terapkan Preset Optimal', 'Apply Optimal Preset')}</span>
                   </button>
                 </div>
 
                 {/* Environment Cards */}
                 <div
                   role="radiogroup"
-                  aria-label="Profil lingkungan jaringan"
+                  aria-label={pick('Profil lingkungan jaringan', 'Network environment profile')}
                   className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
                 >
                   {ENVIRONMENT_PROFILES.map((prof) => {
@@ -340,7 +376,9 @@ export default function NetOptimizerPage() {
 
                 {/* Connection Link Type */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] text-[#71717A]">Jenis tautan:</span>
+                  <span className="font-mono text-[11px] text-[#71717A]">
+                    {pick('Jenis tautan:', 'Link type:')}
+                  </span>
                   {LINK_TYPES.map((lt) => {
                     const active = linkType === lt.id
                     return (
@@ -385,14 +423,17 @@ export default function NetOptimizerPage() {
                 <div className="space-y-1.5 rounded-md border border-white/[0.06] bg-[#0A0A0C]/60 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-mono text-[11px] font-medium uppercase tracking-wide text-[#71717A]">
-                      Alasan Teknis Rekomendasi
+                      {pick('Alasan Teknis Rekomendasi', 'Technical Rationale')}
                     </p>
                     {!metrics.dohResults && (
                       <Link
                         to="/net-speedtest"
                         className="inline-flex min-h-[44px] items-center font-mono text-[11px] text-[#38BDF8] hover:underline sm:min-h-0"
                       >
-                        Jalankan Uji DoH untuk DNS tercepat →
+                        {pick(
+                          'Jalankan Uji DoH untuk DNS tercepat →',
+                          'Run DoH Benchmark for fastest DNS →',
+                        )}
                       </Link>
                     )}
                   </div>
@@ -421,11 +462,13 @@ export default function NetOptimizerPage() {
                         strokeWidth={1.5}
                         aria-hidden="true"
                       />
-                      <span>2. Mode Power User (Manual Tuner)</span>
+                      <span>{pick('2. Mode Power User (Manual Tuner)', '2. Power User Mode (Manual Tuner)')}</span>
                     </h2>
                     <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                      Seluruh kolom divalidasi ketat (IPv4/IPv6/hostname/MTU) untuk mencegah command
-                      injection pada skrip.
+                      {pick(
+                        'Seluruh kolom divalidasi ketat (IPv4/IPv6/hostname/MTU) untuk mencegah command injection pada skrip.',
+                        'All fields are strictly validated (IPv4/IPv6/hostname/MTU) to prevent command injection in generated scripts.',
+                      )}
                     </p>
                   </div>
                 </div>
@@ -433,9 +476,11 @@ export default function NetOptimizerPage() {
                 {/* DNS Preset Picker */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="space-y-1 sm:col-span-2">
-                    <span className="text-xs font-medium text-[#A1A1AA]">Preset Resolver DNS</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('Preset Resolver DNS', 'DNS Resolver Preset')}
+                    </span>
                     <select
-                      aria-label="Preset Resolver DNS"
+                      aria-label={pick('Preset Resolver DNS', 'DNS Resolver Preset')}
                       data-testid="select-dns-resolver"
                       value={config.resolverId}
                       onChange={(e) => handleSelectResolver(e.target.value)}
@@ -446,12 +491,14 @@ export default function NetOptimizerPage() {
                           {res.name} — {res.policy}
                         </option>
                       ))}
-                      <option value="custom">Kustom (Manual)</option>
+                      <option value="custom">{pick('Kustom (Manual)', 'Custom (Manual)')}</option>
                     </select>
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-xs font-medium text-[#A1A1AA]">DNS Utama (IPv4) *</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('DNS Utama (IPv4) *', 'Primary DNS (IPv4) *')}
+                    </span>
                     <input
                       type="text"
                       spellCheck={false}
@@ -474,7 +521,9 @@ export default function NetOptimizerPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-xs font-medium text-[#A1A1AA]">DNS Sekunder (IPv4)</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('DNS Sekunder (IPv4)', 'Secondary DNS (IPv4)')}
+                    </span>
                     <input
                       type="text"
                       spellCheck={false}
@@ -497,7 +546,9 @@ export default function NetOptimizerPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-xs font-medium text-[#A1A1AA]">DNS Utama (IPv6, opsional)</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('DNS Utama (IPv6, opsional)', 'Primary DNS (IPv6, optional)')}
+                    </span>
                     <input
                       type="text"
                       spellCheck={false}
@@ -520,7 +571,9 @@ export default function NetOptimizerPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-xs font-medium text-[#A1A1AA]">DNS Sekunder (IPv6, opsional)</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('DNS Sekunder (IPv6, opsional)', 'Secondary DNS (IPv6, optional)')}
+                    </span>
                     <input
                       type="text"
                       spellCheck={false}
@@ -543,7 +596,9 @@ export default function NetOptimizerPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-xs font-medium text-[#A1A1AA]">Hostname DoT / Private DNS</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('Hostname DoT / Private DNS', 'DoT / Private DNS Hostname')}
+                    </span>
                     <input
                       type="text"
                       spellCheck={false}
@@ -566,7 +621,9 @@ export default function NetOptimizerPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-xs font-medium text-[#A1A1AA]">URL DoH Template (opsional)</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('URL DoH Template (opsional)', 'DoH Template URL (optional)')}
+                    </span>
                     <input
                       type="text"
                       spellCheck={false}
@@ -592,9 +649,11 @@ export default function NetOptimizerPage() {
                 {/* Wi-Fi Band, Channel, Width & MTU */}
                 <div className="grid grid-cols-2 gap-3 border-t border-white/[0.06] pt-4 sm:grid-cols-4">
                   <label className="space-y-1">
-                    <span className="text-xs font-medium text-[#A1A1AA]">Band Wi-Fi</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('Band Wi-Fi', 'Wi-Fi Band')}
+                    </span>
                     <select
-                      aria-label="Band Wi-Fi"
+                      aria-label={pick('Band Wi-Fi', 'Wi-Fi Band')}
                       data-testid="select-wifi-band"
                       value={config.band}
                       onChange={(e) => handleBandChange(e.target.value as WifiBand)}
@@ -603,15 +662,20 @@ export default function NetOptimizerPage() {
                       <option value="2.4">2.4 GHz</option>
                       <option value="5">5 GHz</option>
                       <option value="6">
-                        6 GHz {!regDomain.band6Allowed ? '(Cek regulasi)' : '(Wi-Fi 6E/7)'}
+                        6 GHz{' '}
+                        {!regDomain.band6Allowed
+                          ? pick('(Cek regulasi)', '(Check regulations)')
+                          : '(Wi-Fi 6E/7)'}
                       </option>
                     </select>
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-xs font-medium text-[#A1A1AA]">Kanal ({consent.regionCode})</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('Kanal', 'Channel')} ({consent.regionCode})
+                    </span>
                     <select
-                      aria-label="Kanal Wi-Fi"
+                      aria-label={pick('Kanal Wi-Fi', 'Wi-Fi Channel')}
                       data-testid="select-wifi-channel"
                       value={config.channel}
                       onChange={(e) =>
@@ -628,9 +692,11 @@ export default function NetOptimizerPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-xs font-medium text-[#A1A1AA]">Lebar Kanal</span>
+                    <span className="text-xs font-medium text-[#A1A1AA]">
+                      {pick('Lebar Kanal', 'Channel Width')}
+                    </span>
                     <select
-                      aria-label="Lebar kanal Wi-Fi"
+                      aria-label={pick('Lebar kanal Wi-Fi', 'Wi-Fi Channel Width')}
                       data-testid="select-wifi-width"
                       value={config.channelWidth}
                       onChange={(e) =>
@@ -676,7 +742,12 @@ export default function NetOptimizerPage() {
                     onChange={(e) => setConfig((prev) => ({ ...prev, applyMtu: e.target.checked }))}
                     className="h-4 w-4 rounded border-white/20 bg-[#0A0A0C] accent-[#38BDF8]"
                   />
-                  <span>Sertakan perintah ubah MTU di skrip OS (aktif otomatis untuk PPPoE 1492)</span>
+                  <span>
+                    {pick(
+                      'Sertakan perintah ubah MTU di skrip OS (aktif otomatis untuk PPPoE 1492)',
+                      'Include MTU command in OS scripts (enabled automatically for PPPoE 1492)',
+                    )}
+                  </span>
                 </label>
               </section>
             </div>
@@ -686,27 +757,36 @@ export default function NetOptimizerPage() {
               <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4 sm:p-5">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F5]">
                   <Wifi className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Indikator Trade-off</span>
+                  <span>{pick('Indikator Trade-off', 'Trade-off Indicators')}</span>
                 </h2>
                 <p className="mt-1 text-xs text-[#71717A]">
-                  Ringkasan karakter konfigurasi Wi-Fi &amp; MTU yang sedang dipilih.
+                  {pick(
+                    'Ringkasan karakter konfigurasi Wi-Fi & MTU yang sedang dipilih.',
+                    'Summary of your selected Wi-Fi & MTU configuration characteristics.',
+                  )}
                 </p>
 
                 <dl className="mt-4 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between rounded-md border border-white/[0.06] bg-[#0A0A0C]/60 px-3 py-2">
-                    <dt className="text-[#A1A1AA]">Ketahanan Interferensi</dt>
+                    <dt className="text-[#A1A1AA]">
+                      {pick('Ketahanan Interferensi', 'Interference Resilience')}
+                    </dt>
                     <dd className="font-mono font-semibold text-[#F4F4F5]">
                       {tradeoffs.interferenceResistance}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between rounded-md border border-white/[0.06] bg-[#0A0A0C]/60 px-3 py-2">
-                    <dt className="text-[#A1A1AA]">Potensi Throughput</dt>
+                    <dt className="text-[#A1A1AA]">
+                      {pick('Potensi Throughput', 'Throughput Potential')}
+                    </dt>
                     <dd className="font-mono font-semibold text-[#F4F4F5]">
                       {tradeoffs.throughputPotential}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between rounded-md border border-white/[0.06] bg-[#0A0A0C]/60 px-3 py-2">
-                    <dt className="text-[#A1A1AA]">Kompatibilitas Klien</dt>
+                    <dt className="text-[#A1A1AA]">
+                      {pick('Kompatibilitas Klien', 'Client Compatibility')}
+                    </dt>
                     <dd className="font-mono font-semibold text-[#F4F4F5]">
                       {tradeoffs.deviceCompatibility}
                     </dd>
@@ -720,7 +800,8 @@ export default function NetOptimizerPage() {
                 </ul>
 
                 <div className="mt-4 rounded-md border border-white/[0.06] bg-[#17191F]/60 p-3 font-mono text-[11px] text-[#A1A1AA]">
-                  Target router: <span className="text-[#F4F4F5]">{config.band} GHz</span> · Ch{' '}
+                  {pick('Target router:', 'Router target:')}{' '}
+                  <span className="text-[#F4F4F5]">{config.band} GHz</span> · Ch{' '}
                   <span className="text-[#F4F4F5]">{config.channel}</span> ·{' '}
                   <span className="text-[#F4F4F5]">{config.channelWidth} MHz</span> · MTU{' '}
                   <span className="text-[#F4F4F5]">{mtuInput}</span>
@@ -741,11 +822,18 @@ export default function NetOptimizerPage() {
                   className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
                 >
                   <Terminal className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                  <span>3. Generator Skrip OS Nyata (Anti-Injection)</span>
+                  <span>
+                    {pick(
+                      '3. Generator Skrip OS Nyata (Anti-Injection)',
+                      '3. Real OS Script Generator (Anti-Injection)',
+                    )}
+                  </span>
                 </h2>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                  Tinjau perintah di bawah sebelum menyalin atau mengunduh. Seluruh argumen divalidasi
-                  ketat dan selalu memiliki perintah rollback ke DHCP otomatis.
+                  {pick(
+                    'Tinjau perintah di bawah sebelum menyalin atau mengunduh. Seluruh argumen divalidasi ketat dan selalu memiliki perintah rollback ke DHCP otomatis.',
+                    'Review the commands below before copying or downloading. Every argument is strictly validated and always includes an automatic DHCP rollback command.',
+                  )}
                 </p>
               </div>
             </div>
@@ -753,7 +841,7 @@ export default function NetOptimizerPage() {
             {/* OS Tabs */}
             <div
               role="tablist"
-              aria-label="Pilih target sistem operasi"
+              aria-label={pick('Pilih target sistem operasi', 'Select target operating system')}
               className="flex flex-wrap gap-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-1 sm:inline-flex sm:flex-nowrap sm:gap-0 sm:p-0.5"
             >
               {OS_TABS.map((tab) => {
@@ -815,11 +903,16 @@ export default function NetOptimizerPage() {
                 />
                 <div className="space-y-1.5">
                   <p className="font-semibold text-red-100">
-                    Generator skrip diblokir — input tidak lolos validasi keamanan
+                    {pick(
+                      'Generator skrip diblokir — input tidak lolos validasi keamanan',
+                      'Script generation blocked — input failed security validation',
+                    )}
                   </p>
                   <p className="text-red-200/90">
-                    Untuk mencegah command injection, skrip tidak akan dibuat selama ada karakter
-                    atau format ilegal pada kolom konfigurasi:
+                    {pick(
+                      'Untuk mencegah command injection, skrip tidak akan dibuat selama ada karakter atau format ilegal pada kolom konfigurasi:',
+                      'To prevent command injection, scripts cannot be generated while any configuration field contains invalid characters or formatting:',
+                    )}
                   </p>
                   <ul className="list-disc space-y-0.5 pl-4">
                     {Object.values(scriptOutcome.errors).map((err) => (
@@ -847,12 +940,12 @@ export default function NetOptimizerPage() {
                           {copiedTarget === activeOsTab ? (
                             <>
                               <Check className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.75} aria-hidden="true" />
-                              <span>Tersalin</span>
+                              <span>{pick('Tersalin', 'Copied')}</span>
                             </>
                           ) : (
                             <>
                               <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                              <span>Salin Skrip</span>
+                              <span>{pick('Salin Skrip', 'Copy Script')}</span>
                             </>
                           )}
                         </button>
@@ -870,7 +963,7 @@ export default function NetOptimizerPage() {
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[34px]"
                         >
                           <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Unduh {activeScript.filename}</span>
+                          <span>{pick('Unduh', 'Download')} {activeScript.filename}</span>
                         </button>
                       </div>
                     </div>
@@ -895,7 +988,7 @@ export default function NetOptimizerPage() {
                       data-testid="android-dot-value"
                       className="mt-1 font-mono text-base font-semibold text-[#F4F4F5]"
                     >
-                      {scriptOutcome.scripts.android.dotHostname || '(Belum diisi)'}
+                      {scriptOutcome.scripts.android.dotHostname || pick('(Belum diisi)', '(Not set)')}
                     </p>
                   </div>
                   <button
@@ -910,12 +1003,12 @@ export default function NetOptimizerPage() {
                     {copiedTarget === 'android-dot' ? (
                       <>
                         <Check className="h-3.5 w-3.5 text-emerald-700" strokeWidth={2} aria-hidden="true" />
-                        <span>Tersalin</span>
+                        <span>{pick('Tersalin', 'Copied')}</span>
                       </>
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Salin Hostname DoT</span>
+                        <span>{pick('Salin Hostname DoT', 'Copy DoT Hostname')}</span>
                       </>
                     )}
                   </button>
@@ -956,12 +1049,12 @@ export default function NetOptimizerPage() {
                       {copiedTarget === 'ios-dns' ? (
                         <>
                           <Check className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Tersalin</span>
+                          <span>{pick('Tersalin', 'Copied')}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                          <span>Salin IP DNS</span>
+                          <span>{pick('Salin IP DNS', 'Copy DNS IPs')}</span>
                         </>
                       )}
                     </button>
@@ -980,7 +1073,7 @@ export default function NetOptimizerPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#0A0A0C] hover:bg-white sm:min-h-[34px]"
                       >
                         <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Unduh .mobileconfig</span>
+                        <span>{pick('Unduh .mobileconfig', 'Download .mobileconfig')}</span>
                       </button>
                     )}
                   </div>

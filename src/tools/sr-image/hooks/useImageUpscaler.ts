@@ -11,6 +11,15 @@ import { assertSafeImageDimensions, clampCanvasDimensions } from '../../../core/
 import { formatBytes } from '../../../core/format'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
+import {
+  AI_SR_MODELS,
+  AiSrAbortedError,
+  clearAiModelCache,
+  getAiModelCacheStatus,
+  runAiSrOnRgba,
+  type AiExecutionBackend,
+  type AiSrModelId,
+} from '../../../core/sr/ai-sr-engine'
 import { upscaleImagePixels } from '../../../core/sr/image-sr-dsp'
 import {
   computeSafeSrImageTarget,
@@ -27,6 +36,12 @@ import {
   type ImageSrSettings,
   type LoadedSrImageInfo,
 } from '../types'
+
+function formatAiBackendLabel(backend: AiExecutionBackend): string {
+  if (backend === 'webgpu') return 'ONNX AI · WebGPU'
+  if (backend === 'wasm-mt') return 'ONNX AI · WASM Multi-Thread'
+  return 'ONNX AI · WASM'
+}
 
 function detectMobileViewport(): boolean {
   if (typeof window === 'undefined') return false
@@ -48,7 +63,7 @@ function mimeToExt(mime: ImageSrOutputMime): string {
 
 function defaultOutputStem(name: string, level: ImageSrLevelId, scale: number): string {
   const base = name.replace(/\.[^.]+$/, '').trim() || 'image'
-  const levelTag = level === 'l1-fast' ? 'L1' : level === 'l2-balanced' ? 'L2' : 'L3'
+  const levelTag = level === 'l1-fast' ? 'L1' : level === 'l2-balanced' ? 'L2-AI' : 'L3-AI'
   return `${base}-sr-${levelTag}-${scale}x`
 }
 
@@ -133,7 +148,15 @@ function renderPixelsToHtmlCanvasBlob(
 
 export function useImageUpscaler() {
   const [image, setImage] = useState<LoadedSrImageInfo | null>(null)
-  const [settings, setSettings] = useState<ImageSrSettings>(DEFAULT_IMAGE_SR_SETTINGS)
+  const [settings, setSettings] = useState<ImageSrSettings>(() => {
+    const mobile = detectMobileViewport()
+    return {
+      ...DEFAULT_IMAGE_SR_SETTINGS,
+      scale: mobile
+        ? IMAGE_SR_LEVELS[DEFAULT_IMAGE_SR_SETTINGS.level].defaultScaleMobile
+        : IMAGE_SR_LEVELS[DEFAULT_IMAGE_SR_SETTINGS.level].defaultScaleDesktop,
+    }
+  })
   const [outputFileName, setOutputFileName] = useState('')
   const [isImporting, setIsImporting] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
@@ -142,15 +165,36 @@ export function useImageUpscaler() {
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
+  const [cacheStatus, setCacheStatus] = useState<Record<AiSrModelId, boolean>>({
+    'espcn-x3': false,
+    'realesr-general-x4v3': false,
+  })
 
   const urlRegistryRef = useRef<ObjectUrlRegistry>(new ObjectUrlRegistry())
   const sourcePreviewUrlRef = useRef<string | null>(null)
   const resultPreviewUrlRef = useRef<string | null>(null)
   const workerRef = useRef<Worker | null>(null)
+  const aiAbortRef = useRef<AbortController | null>(null)
   const activeJobIdRef = useRef<string | null>(null)
   const isMountedRef = useRef(true)
 
+  const refreshCacheStatus = useCallback(async () => {
+    const status = await getAiModelCacheStatus()
+    if (isMountedRef.current) {
+      setCacheStatus(status)
+    }
+  }, [])
+
+  const clearModelCache = useCallback(async () => {
+    await clearAiModelCache()
+    await refreshCacheStatus()
+  }, [refreshCacheStatus])
+
   const terminateWorker = useCallback(() => {
+    if (aiAbortRef.current) {
+      aiAbortRef.current.abort()
+      aiAbortRef.current = null
+    }
     if (workerRef.current) {
       workerRef.current.terminate()
       workerRef.current = null
@@ -163,6 +207,7 @@ export function useImageUpscaler() {
     const mediaQuery = window.matchMedia('(max-width: 767px)')
     const onMediaChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches)
     mediaQuery.addEventListener('change', onMediaChange)
+    void refreshCacheStatus()
 
     const registry = urlRegistryRef.current
     return () => {
@@ -173,7 +218,7 @@ export function useImageUpscaler() {
       resultPreviewUrlRef.current = null
       registry.revokeAll()
     }
-  }, [terminateWorker])
+  }, [refreshCacheStatus, terminateWorker])
 
   const loadFiles = useCallback(
     async (incoming: File[]) => {
@@ -444,6 +489,7 @@ export function useImageUpscaler() {
           outputHeight: dstH,
           level: currentSettings.level,
           elapsedMs: Math.round(performance.now() - startMs),
+          engineLabel: 'DSP Canvas',
         })
       } catch (err) {
         if (isMountedRef.current && activeJobIdRef.current === jobId) {
@@ -458,6 +504,189 @@ export function useImageUpscaler() {
       }
     },
     [isMobileViewport, outputFileName],
+  )
+
+  const runAiUpscale = useCallback(
+    async (
+      jobId: string,
+      loaded: LoadedSrImageInfo,
+      targetWidth: number,
+      targetHeight: number,
+      currentSettings: ImageSrSettings,
+    ) => {
+      const startMs = performance.now()
+      const abortController = new AbortController()
+      aiAbortRef.current = abortController
+      const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en'
+      const levelSpec = IMAGE_SR_LEVELS[currentSettings.level]
+      const modelId = levelSpec.modelId ?? 'espcn-x3'
+      const modelSpec = AI_SR_MODELS[modelId]
+
+      try {
+        setProgress({
+          percent: 3,
+          stageLabel: isEn ? 'Decoding source image…' : 'Mendekode gambar sumber…',
+        })
+        await new Promise((resolve) => window.setTimeout(resolve, 0))
+        if (abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
+          return
+        }
+
+        const decoded = await decodeImageSource(loaded.file, { formatLabel: loaded.formatLabel })
+        let srcPixels: Uint8ClampedArray
+        const srcW = decoded.width
+        const srcH = decoded.height
+        try {
+          assertSafeImageDimensions(srcW, srcH)
+          const srcCanvas = document.createElement('canvas')
+          srcCanvas.width = srcW
+          srcCanvas.height = srcH
+          try {
+            const ctx = srcCanvas.getContext('2d', { willReadFrequently: true })
+            if (!ctx) throw new Error('Konteks 2D Canvas sumber tidak tersedia.')
+            ctx.drawImage(decoded.source, 0, 0, srcW, srcH)
+            srcPixels = ctx.getImageData(0, 0, srcW, srcH).data
+          } finally {
+            srcCanvas.width = 0
+            srcCanvas.height = 0
+          }
+        } finally {
+          decoded.dispose()
+        }
+
+        if (abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
+          return
+        }
+
+        const safeDim = clampCanvasDimensions(targetWidth, targetHeight, isMobileViewport)
+        const dstW = safeDim.width
+        const dstH = safeDim.height
+
+        const aiResult = await runAiSrOnRgba({
+          rgba: srcPixels,
+          srcWidth: srcW,
+          srcHeight: srcH,
+          modelId,
+          targetWidth: dstW,
+          targetHeight: dstH,
+          isMobile: isMobileViewport,
+          signal: abortController.signal,
+          onProgress: (info) => {
+            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+            if (info.phase === 'download') {
+              const pct = Math.round(5 + info.percent * 0.2)
+              setProgress({
+                percent: pct,
+                stageLabel: info.fromCache
+                  ? isEn
+                    ? `Loading cached AI model (${modelSpec.label})…`
+                    : `Memuat model AI dari cache (${modelSpec.label})…`
+                  : isEn
+                    ? `Downloading AI model ${modelSpec.label} (${info.percent}%)…`
+                    : `Mengunduh model AI ${modelSpec.label} (${info.percent}%)…`,
+              })
+              return
+            }
+            if (info.phase === 'session') {
+              const pct = Math.round(25 + info.percent * 0.1)
+              setProgress({
+                percent: pct,
+                stageLabel: info.backend
+                  ? `${formatAiBackendLabel(info.backend)} siap…`
+                  : isEn
+                    ? 'Initializing ONNX Web runtime…'
+                    : 'Menyiapkan runtime ONNX AI…',
+              })
+              return
+            }
+            if (info.phase === 'inference') {
+              const pct = Math.round(35 + info.percent * 0.58)
+              const backendText = formatAiBackendLabel(info.backend ?? 'wasm-mt')
+              setProgress({
+                percent: pct,
+                stageLabel: `${backendText} · Tile ${info.tileIndex ?? 1}/${info.totalTiles ?? 1}`,
+              })
+              return
+            }
+            setProgress({
+              percent: 95,
+              stageLabel: isEn ? 'Adjusting final resolution…' : 'Menyesuaikan resolusi output…',
+            })
+          },
+        })
+
+        void refreshCacheStatus()
+        if (abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
+          return
+        }
+
+        setProgress({
+          percent: 97,
+          stageLabel: isEn ? 'Encoding output image…' : 'Mengkodekan gambar hasil…',
+        })
+        const encoded = await renderPixelsToHtmlCanvasBlob(
+          aiResult.rgba,
+          dstW,
+          dstH,
+          currentSettings.outputMime,
+          currentSettings.qualityPercent / 100,
+        )
+
+        if (abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
+          return
+        }
+
+        if (resultPreviewUrlRef.current) {
+          urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
+        }
+        const previewUrl = urlRegistryRef.current.create(encoded.blob)
+        resultPreviewUrlRef.current = previewUrl
+
+        const ext = mimeToExt(encoded.mime)
+        const safeName = sanitizeFileNameWithExt(
+          outputFileName || defaultOutputStem(loaded.name, currentSettings.level, currentSettings.scale),
+          ext,
+        )
+
+        setResult({
+          blob: encoded.blob,
+          previewUrl,
+          fileName: safeName,
+          mime: encoded.mime,
+          inputSize: loaded.size,
+          outputSize: encoded.blob.size,
+          inputWidth: loaded.naturalWidth,
+          inputHeight: loaded.naturalHeight,
+          outputWidth: dstW,
+          outputHeight: dstH,
+          level: currentSettings.level,
+          elapsedMs: Math.round(performance.now() - startMs),
+          engineLabel: formatAiBackendLabel(aiResult.backend),
+          fromCache: aiResult.fromCache,
+        })
+      } catch (err) {
+        if (
+          err instanceof AiSrAbortedError ||
+          (err instanceof Error && err.name === 'AbortError') ||
+          abortController.signal.aborted
+        ) {
+          return
+        }
+        if (isMountedRef.current && activeJobIdRef.current === jobId) {
+          setError(classifyImageDecodeError(err, { formatLabel: loaded.formatLabel }).message)
+        }
+      } finally {
+        if (aiAbortRef.current === abortController) {
+          aiAbortRef.current = null
+        }
+        if (isMountedRef.current && activeJobIdRef.current === jobId) {
+          activeJobIdRef.current = null
+          setIsProcessing(false)
+          setProgress(null)
+        }
+      }
+    },
+    [isMobileViewport, outputFileName, refreshCacheStatus],
   )
 
   const startUpscale = useCallback(() => {
@@ -477,6 +706,17 @@ export function useImageUpscaler() {
     const jobId = createJobId()
     activeJobIdRef.current = jobId
     const { targetWidth, targetHeight } = targetEstimate
+    const levelSpec = IMAGE_SR_LEVELS[settings.level]
+
+    if (levelSpec.engineKind === 'ai') {
+      const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en'
+      setProgress({
+        percent: 2,
+        stageLabel: isEn ? 'Preparing client-side AI runtime…' : 'Menyiapkan runtime AI client-side…',
+      })
+      void runAiUpscale(jobId, image, targetWidth, targetHeight, settings)
+      return
+    }
 
     setProgress({ percent: 2, stageLabel: 'Menyiapkan worker Super Resolution…' })
 
@@ -534,6 +774,7 @@ export function useImageUpscaler() {
           outputHeight: msg.outputHeight,
           level: settings.level,
           elapsedMs: msg.elapsedMs,
+          engineLabel: 'DSP Worker',
         })
 
         setIsProcessing(false)
@@ -580,6 +821,7 @@ export function useImageUpscaler() {
     image,
     isProcessing,
     outputFileName,
+    runAiUpscale,
     runMainThreadUpscale,
     settings,
     targetEstimate,
@@ -606,6 +848,8 @@ export function useImageUpscaler() {
     hasStaleResult: Boolean(result && settingsDirty),
     error,
     isMobileViewport,
+    cacheStatus,
+    clearModelCache,
     loadFiles,
     selectLevel,
     updateSettings,

@@ -22,9 +22,10 @@ import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { sanitizeFileNameWithExt } from '../../core/download'
 import { compareByteSizes, formatBytes } from '../../core/format'
+import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { useVideoCompressor } from './hooks/useVideoCompressor'
-import { VIDEO_PRESETS, type VideoCompressionPreset } from './types'
+import type { VideoCompressionPreset } from './types'
 
 const PRESET_ORDER: readonly VideoCompressionPreset[] = ['light', 'balanced', 'extra-small']
 
@@ -37,6 +38,7 @@ function formatDuration(seconds: number | null): string {
 }
 
 export default function VideoCompressorPage() {
+  const { locale, pick } = useT()
   const {
     engineState,
     runtimeInfo,
@@ -67,11 +69,35 @@ export default function VideoCompressorPage() {
   const wakeLockActive = useWakeLock(isCompressing)
 
   useEffect(() => {
-    document.title = 'Video Compressor (FFmpeg WASM) — JunPicts / JunVids | JunTools'
-  }, [])
+    document.title =
+      locale === 'en'
+        ? 'Video Compressor (FFmpeg WASM) — JunPicts / JunVids | JunTools'
+        : 'Video Compressor (FFmpeg WASM) — JunPicts / JunVids | JunTools'
+  }, [locale])
 
-  const activePreset = VIDEO_PRESETS[settings.preset]
-  const comparison = result ? compareByteSizes(result.inputSize, result.outputSize) : null
+  const getPresetText = (key: VideoCompressionPreset) => {
+    if (key === 'light') {
+      return {
+        label: pick('Ringan (WA / LMS)', 'Light (Chat / LMS)'),
+        specLabel: pick('Maks 720p · H.264 CRF 28 · cepat', 'Max 720p · H.264 CRF 28 · fast'),
+      }
+    }
+    if (key === 'balanced') {
+      return {
+        label: pick('Seimbang (HD)', 'Balanced (HD)'),
+        specLabel: pick('Maks 1080p · H.264 CRF 24 · tajam', 'Max 1080p · H.264 CRF 24 · crisp'),
+      }
+    }
+    return {
+      label: pick('Ekstra Kecil', 'Extra Small'),
+      specLabel: pick('Maks 480p · H.264 CRF 32 · hemat kuota', 'Max 480p · H.264 CRF 32 · compact'),
+    }
+  }
+
+  const activePresetText = getPresetText(settings.preset)
+  const comparison = result
+    ? compareByteSizes(result.inputSize, result.outputSize, locale)
+    : null
   const sanitizedPreview = sanitizeFileNameWithExt(outputFileName || 'video-compressed', 'mp4')
   const isMultiThread = runtimeInfo.mode === 'multi-thread'
   const canDownloadMobile = Boolean(result && !isCompressing && !hasStaleResult)
@@ -82,18 +108,27 @@ export default function VideoCompressorPage() {
         suiteName="JunPicts / JunVids"
         categoryLabel="Video · FFmpeg WASM"
         title="Video Compressor"
-        description="Kompres video MP4, MOV, WebM, & MKV ke MP4 (H.264) langsung di browser dengan FFmpeg WebAssembly."
+        description={pick(
+          'Kompres video MP4, MOV, WebM, & MKV ke MP4 (H.264) langsung di browser dengan FFmpeg WebAssembly.',
+          'Compress MP4, MOV, WebM & MKV videos to MP4 (H.264) inside your browser with FFmpeg WebAssembly.',
+        )}
         rightSlot={
           <div
             data-testid="ffmpeg-engine-status"
-            title={runtimeInfo.fallbackReason ?? 'SharedArrayBuffer aktif (COOP/COEP)'}
+            title={
+              runtimeInfo.fallbackReason ??
+              pick('SharedArrayBuffer aktif (COOP/COEP)', 'SharedArrayBuffer active (COOP/COEP)')
+            }
             className="inline-flex items-center gap-2 self-start rounded-md border border-white/[0.08] bg-[#111216] px-2.5 py-1.5 font-mono text-[11px] sm:self-auto"
           >
             {engineState === 'loading' && (
               <>
                 <Loader2 className="h-3 w-3 animate-spin text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
                 <span className="text-zinc-300">
-                  Memuat FFmpeg {isMultiThread ? 'Multi-Thread' : 'WASM'} (~32 MB, auto-cache)…
+                  {pick(
+                    `Memuat FFmpeg ${isMultiThread ? 'Multi-Thread' : 'WASM'} (~32 MB, auto-cache)…`,
+                    `Loading FFmpeg ${isMultiThread ? 'Multi-Thread' : 'WASM'} (~32 MB, auto-cached)…`,
+                  )}
                 </span>
               </>
             )}
@@ -104,26 +139,30 @@ export default function VideoCompressorPage() {
                   aria-hidden="true"
                 />
                 <span className="text-zinc-300">
-                  {isMultiThread ? 'FFmpeg Multi-Thread siap' : 'FFmpeg Single-Thread (fallback)'}
+                  {isMultiThread
+                    ? pick('FFmpeg Multi-Thread siap', 'FFmpeg Multi-Thread ready')
+                    : pick('FFmpeg Single-Thread (fallback)', 'FFmpeg Single-Thread (fallback)')}
                 </span>
               </>
             )}
             {engineState === 'idle' && (
               <>
                 <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" aria-hidden="true" />
-                <span className="text-zinc-500">FFmpeg siap dimuat ulang</span>
+                <span className="text-zinc-500">
+                  {pick('FFmpeg siap dimuat ulang', 'FFmpeg ready to load')}
+                </span>
               </>
             )}
             {engineState === 'error' && (
               <>
                 <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-hidden="true" />
-                <span className="text-red-400">Gagal memuat engine</span>
+                <span className="text-red-400">{pick('Gagal memuat engine', 'Failed to load engine')}</span>
                 <button
                   type="button"
                   onClick={() => void ensureEngineReady()}
                   className="inline-flex min-h-[44px] items-center px-1.5 text-zinc-200 underline hover:text-white sm:min-h-0 sm:px-0"
                 >
-                  Coba lagi
+                  {pick('Coba lagi', 'Retry')}
                 </button>
               </>
             )}
@@ -149,9 +188,15 @@ export default function VideoCompressorPage() {
             multiple={false}
             onFilesSelected={loadFile}
             accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv"
-            title="Tarik 1 file video MP4, MOV, WebM, atau MKV ke sini, atau pilih dari perangkat"
-            subtitle="MP4 · MOV · WebM · MKV → MP4 (H.264) · 1 file per sesi untuk stabilitas RAM"
-            ariaLabel="Pilih satu file video untuk dikompresi"
+            title={pick(
+              'Tarik 1 file video MP4, MOV, WebM, atau MKV ke sini, atau pilih dari perangkat',
+              'Drop 1 MP4, MOV, WebM, or MKV video file here, or select from your device',
+            )}
+            subtitle={pick(
+              'MP4 · MOV · WebM · MKV → MP4 (H.264) · 1 file per sesi untuk stabilitas RAM',
+              'MP4 · MOV · WebM · MKV → MP4 (H.264) · 1 file per session for memory stability',
+            )}
+            ariaLabel={pick('Pilih satu file video untuk dikompresi', 'Choose one video file to compress')}
           />
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -172,15 +217,19 @@ export default function VideoCompressorPage() {
               />
               <div className="space-y-0.5">
                 <p className="font-medium text-zinc-100">
-                  File video cukup besar ({formatBytes(video.size)} — melebihi batas saran{' '}
-                  {isMobileViewport ? '50 MB di mobile' : '100 MB di desktop'})
+                  {pick(
+                    `File video cukup besar (${formatBytes(video.size)} — melebihi batas saran ${isMobileViewport ? '50 MB di mobile' : '100 MB di desktop'})`,
+                    `Large video file (${formatBytes(video.size)} — above recommended ${isMobileViewport ? '50 MB mobile' : '100 MB desktop'} limit)`,
+                  )}
                 </p>
                 <p className="text-zinc-400">
-                  Kompresi tetap bisa dilanjutkan, namun karena berjalan 100% lokal (
-                  {isMultiThread ? 'multi-thread' : 'single-thread'} WebAssembly), proses dapat
-                  memakan waktu lebih lama dan memakai RAM browser yang tinggi. Disarankan memakai
-                  preset <span className="text-zinc-100">Ringan</span> atau{' '}
-                  <span className="text-zinc-100">Ekstra Kecil</span>.
+                  {pick(
+                    `Kompresi tetap bisa dilanjutkan, namun karena berjalan 100% lokal (${isMultiThread ? 'multi-thread' : 'single-thread'} WebAssembly), proses dapat memakan waktu lebih lama dan memakai RAM browser yang tinggi. Disarankan memakai preset `,
+                    `Compression can proceed, but since it runs 100% locally (${isMultiThread ? 'multi-thread' : 'single-thread'} WebAssembly), it may take longer and use significant browser RAM. We recommend `,
+                  )}
+                  <span className="text-zinc-100">{getPresetText('light').label}</span>{' '}
+                  {pick('atau', 'or')}{' '}
+                  <span className="text-zinc-100">{getPresetText('extra-small').label}</span>.
                 </p>
               </div>
             </div>
@@ -191,8 +240,8 @@ export default function VideoCompressorPage() {
               <ProgressBar
                 current={progressPercent}
                 total={100}
-                label={statusLabel || 'Mengompresi video…'}
-                sublabel={`${video.name} · ${activePreset.label}${settings.muteAudio ? ' · Tanpa Audio' : ''}`}
+                label={statusLabel || pick('Mengompresi video…', 'Compressing video…')}
+                sublabel={`${video.name} · ${activePresetText.label}${settings.muteAudio ? pick(' · Tanpa Audio', ' · Muted') : ''}`}
                 indeterminate={progressPercent === 0}
               />
               <WakeLockNotice active={wakeLockActive} />
@@ -241,11 +290,11 @@ export default function VideoCompressorPage() {
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-white/[0.16] hover:text-zinc-50 disabled:opacity-40 sm:min-h-[34px]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Ganti Video</span>
+                    <span>{pick('Ganti Video', 'Change Video')}</span>
                   </button>
                 </div>
 
-                <div className="bg-[#0A0A0C] p-3">
+                <div data-theme-preserve="dark" className="bg-[#0A0A0C] p-3">
                   <video
                     src={video.previewUrl}
                     controls
@@ -273,7 +322,10 @@ export default function VideoCompressorPage() {
                           <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                         </span>
                         <p className="text-sm font-medium text-zinc-50">
-                          Kompresi selesai ({(result.elapsedMs / 1000).toFixed(1)} dtk)
+                          {pick(
+                            `Kompresi selesai (${(result.elapsedMs / 1000).toFixed(1)} dtk)`,
+                            `Compression complete (${(result.elapsedMs / 1000).toFixed(1)}s)`,
+                          )}
                         </p>
                       </div>
                       <div
@@ -305,7 +357,7 @@ export default function VideoCompressorPage() {
                         className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
                       >
                         <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Unduh MP4</span>
+                        <span>{pick('Unduh MP4', 'Download MP4')}</span>
                       </button>
 
                       <ShareFileButton
@@ -316,7 +368,7 @@ export default function VideoCompressorPage() {
                     </div>
                   </div>
 
-                  <div className="bg-[#0A0A0C] p-3">
+                  <div data-theme-preserve="dark" className="bg-[#0A0A0C] p-3">
                     <video
                       src={result.previewUrl}
                       controls
@@ -330,11 +382,11 @@ export default function VideoCompressorPage() {
             </div>
 
             {/* Right ~30%: Sticky Desktop Inspector / Collapsible Mobile Accordion */}
-            <aside aria-label="Pengaturan Kompresi Video" className="w-full lg:sticky lg:top-[72px]">
+            <aside aria-label={pick('Pengaturan Kompresi Video', 'Video Compression Settings')} className="w-full lg:sticky lg:top-[72px]">
               <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
                 <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
                   <h2 className="text-xs font-semibold tracking-wide text-zinc-100 uppercase">
-                    Pengaturan Video
+                    {pick('Pengaturan Video', 'Video Settings')}
                   </h2>
                   <span className="font-mono text-[11px] text-zinc-500">MP4 · H.264</span>
                 </div>
@@ -353,9 +405,11 @@ export default function VideoCompressorPage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-zinc-100">Pengaturan Video</p>
+                      <p className="text-xs font-semibold text-zinc-100">
+                        {pick('Pengaturan Video', 'Video Settings')}
+                      </p>
                       <p className="truncate font-mono text-[11px] text-zinc-500">
-                        {activePreset.label}
+                        {activePresetText.label}
                         {settings.muteAudio ? ' · Mute' : ''}
                       </p>
                     </div>
@@ -373,11 +427,11 @@ export default function VideoCompressorPage() {
                   {/* Compression Presets */}
                   <fieldset disabled={isCompressing} className="space-y-1.5">
                     <legend className="text-[11px] font-medium text-zinc-400">
-                      Preset Kompresi
+                      {pick('Preset Kompresi', 'Compression Preset')}
                     </legend>
                     <div className="space-y-1.5">
                       {PRESET_ORDER.map((key) => {
-                        const preset = VIDEO_PRESETS[key]
+                        const presetText = getPresetText(key)
                         const active = settings.preset === key
                         return (
                           <button
@@ -398,10 +452,10 @@ export default function VideoCompressorPage() {
                                   active ? 'text-zinc-50' : 'text-zinc-400'
                                 }`}
                               >
-                                {preset.label}
+                                {presetText.label}
                               </p>
                               <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
-                                {preset.specLabel}
+                                {presetText.specLabel}
                               </p>
                             </div>
                             <span
@@ -438,9 +492,11 @@ export default function VideoCompressorPage() {
                           <Volume2 className="h-4 w-4 text-zinc-400" strokeWidth={1.5} aria-hidden="true" />
                         )}
                         <div>
-                          <p className="text-xs font-medium text-zinc-100">Hapus Audio (Mute)</p>
+                          <p className="text-xs font-medium text-zinc-100">
+                            {pick('Hapus Audio (Mute)', 'Remove Audio (Mute)')}
+                          </p>
                           <p className="font-mono text-[10px] text-zinc-500">
-                            Kecilkan ukuran lebih jauh
+                            {pick('Kecilkan ukuran lebih jauh', 'Reduce file size even further')}
                           </p>
                         </div>
                       </div>
@@ -465,7 +521,7 @@ export default function VideoCompressorPage() {
                       htmlFor="video-filename-input"
                       className="block text-[11px] font-medium text-zinc-400"
                     >
-                      Nama File Output
+                      {pick('Nama File Output', 'Output Filename')}
                     </label>
                     <input
                       id="video-filename-input"
@@ -493,10 +549,12 @@ export default function VideoCompressorPage() {
                     {isCompressing ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Mengompresi ({progressPercent}%)…</span>
+                        <span>
+                          {pick(`Mengompresi (${progressPercent}%)…`, `Compressing (${progressPercent}%)…`)}
+                        </span>
                       </>
                     ) : (
-                      <span>Kompres Video ke MP4</span>
+                      <span>{pick('Kompres Video ke MP4', 'Compress Video to MP4')}</span>
                     )}
                   </button>
 
@@ -505,10 +563,10 @@ export default function VideoCompressorPage() {
                       type="button"
                       id="video-cancel-btn"
                       onClick={cancelCompression}
-                      className="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-zinc-400 hover:text-zinc-100"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-zinc-400 hover:text-zinc-100 sm:min-h-[36px]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Batalkan</span>
+                      <span>{pick('Batalkan', 'Cancel')}</span>
                     </button>
                   )}
                 </div>
@@ -518,8 +576,16 @@ export default function VideoCompressorPage() {
 
           <StickyMobileBar
             summary={canDownloadMobile && result ? formatBytes(result.outputSize) : formatBytes(video.size)}
-            subsummary={canDownloadMobile && result ? `Hemat · ${activePreset.label}` : activePreset.label}
-            actionLabel={canDownloadMobile ? 'Unduh MP4' : 'Kompres Video'}
+            subsummary={
+              canDownloadMobile && result
+                ? `${pick('Hemat', 'Saved')} · ${activePresetText.label}`
+                : activePresetText.label
+            }
+            actionLabel={
+              canDownloadMobile
+                ? pick('Unduh MP4', 'Download MP4')
+                : pick('Kompres Video', 'Compress Video')
+            }
             onAction={canDownloadMobile ? downloadResult : compressVideo}
             disabled={false}
             isLoading={isCompressing}

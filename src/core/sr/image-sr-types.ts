@@ -1,3 +1,5 @@
+import type { AiSrModelId } from './ai-sr-engine'
+
 export type ImageSrLevelId = 'l1-fast' | 'l2-balanced' | 'l3-ultra'
 
 export type ImageSrScale = 1.5 | 2 | 3 | 4
@@ -8,8 +10,13 @@ export interface ImageSrLevelSpec {
   id: ImageSrLevelId
   badge: string
   name: string
+  nameEn: string
+  engineKind: 'dsp' | 'ai'
+  modelId?: AiSrModelId
+  engineBadge: string
   algorithm: string
   description: string
+  descriptionEn: string
   allowedScales: readonly ImageSrScale[]
   defaultScaleDesktop: ImageSrScale
   defaultScaleMobile: ImageSrScale
@@ -19,10 +26,15 @@ export const IMAGE_SR_LEVELS: Record<ImageSrLevelId, ImageSrLevelSpec> = {
   'l1-fast': {
     id: 'l1-fast',
     badge: 'Level 1',
-    name: 'Fast Crisp',
+    name: 'Fast DSP',
+    nameEn: 'Fast DSP',
+    engineKind: 'dsp',
+    engineBadge: 'DSP · 0 KB',
     algorithm: 'Lanczos-3 + Luma Unsharp',
     description:
-      'Resampling Lanczos-3 terpisah dengan penajaman luminansi ringan. Cepat untuk foto harian, dokumen scan, dan tangkapan layar.',
+      'Tanpa unduh model AI (0 KB). Resampling Lanczos-3 + penajaman cepat langsung di Web Worker untuk foto ringan & dokumen.',
+    descriptionEn:
+      'Zero model download (0 KB). Fast Lanczos-3 resampling + luma sharpen inside a Web Worker for crisp daily photos & docs.',
     allowedScales: [1.5, 2],
     defaultScaleDesktop: 2,
     defaultScaleMobile: 2,
@@ -30,21 +42,33 @@ export const IMAGE_SR_LEVELS: Record<ImageSrLevelId, ImageSrLevelSpec> = {
   'l2-balanced': {
     id: 'l2-balanced',
     badge: 'Level 2',
-    name: 'Balanced Detail',
-    algorithm: 'Anti-Ringing Lanczos-3 + CAS',
+    name: 'Balanced AI',
+    nameEn: 'Balanced AI',
+    engineKind: 'ai',
+    modelId: 'espcn-x3',
+    engineBadge: 'AI · ~242 KB',
+    algorithm: 'ESPCN 3× ONNX (WebGPU / WASM)',
     description:
-      'Lanczos-3 dengan clamping lokal anti-ringing untuk mencegah halo tepi, dipadukan Contrast-Adaptive Sharpening (CAS).',
-    allowedScales: [2],
-    defaultScaleDesktop: 2,
+      'Model neural ringan client-side (~242 KB, cache lokal) dengan tiled inference untuk memulihkan ketajaman tepi secara natural.',
+    descriptionEn:
+      'Lightweight client-side neural SR (~242 KB, locally cached) with tiled inference for natural edge reconstruction.',
+    allowedScales: [2, 3],
+    defaultScaleDesktop: 3,
     defaultScaleMobile: 2,
   },
   'l3-ultra': {
     id: 'l3-ultra',
     badge: 'Level 3',
-    name: 'High-Detail Ultra',
-    algorithm: 'Bilateral Denoise + 2-Pass Anti-Ringing + CAS',
+    name: 'High-Detail AI + Deblur',
+    nameEn: 'High-Detail AI + Deblur',
+    engineKind: 'ai',
+    modelId: 'realesr-general-x4v3',
+    engineBadge: 'AI Deblur · ~4.6 MB',
+    algorithm: 'Real-ESRGAN Compact v3 ONNX (Tiled)',
     description:
-      'Pra-denoise bilateral tepi-terjaga, upscale progresif 2-pass anti-ringing Lanczos-3, lalu CAS adaptif berpandu luminansi.',
+      'Model restorasi & deblurring client-side (~4.6 MB, cache lokal) dengan tiled inference aman memori untuk foto blur & kompresi.',
+    descriptionEn:
+      'Client-side deblurring & restoration model (~4.6 MB, locally cached) with memory-safe tiled inference for blurry & compressed images.',
     allowedScales: [3, 4],
     defaultScaleDesktop: 4,
     defaultScaleMobile: 3,

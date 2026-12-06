@@ -1,6 +1,7 @@
 import { ExternalLink, X } from 'lucide-react'
 import { useState } from 'react'
 import { detectInAppBrowser } from '../../core/in-app-browser'
+import { useT } from '../../core/preferences'
 
 const DISMISS_STORAGE_KEY = 'juntools:inapp-banner-dismissed'
 
@@ -18,6 +19,7 @@ function wasDismissedThisSession(): boolean {
  * where native `blob:` downloads may be restricted.
  */
 export function InAppBrowserBanner() {
+  const { pick } = useT()
   const [browserInfo] = useState(() => detectInAppBrowser())
   const [dismissed, setDismissed] = useState<boolean>(() => wasDismissedThisSession())
 
@@ -49,8 +51,11 @@ export function InAppBrowserBanner() {
             aria-hidden="true"
           />
           <p className="leading-snug">
-            <span className="font-medium text-[#F4F4F5]">({browserInfo.appName})</span> Kamu membuka
-            dari browser aplikasi. Jika unduhan tidak berjalan, buka di Safari atau Chrome.
+            <span className="font-medium text-[#F4F4F5]">({browserInfo.appName})</span>{' '}
+            {pick(
+              'Kamu membuka dari browser aplikasi. Jika unduhan tidak berjalan, buka di Safari atau Chrome.',
+              'You are using an in-app browser. If downloads are blocked, open in Safari or Chrome.',
+            )}
           </p>
         </div>
 
@@ -58,7 +63,7 @@ export function InAppBrowserBanner() {
           type="button"
           id="dismiss-in-app-banner-btn"
           onClick={handleDismiss}
-          aria-label="Tutup peringatan browser aplikasi"
+          aria-label={pick('Tutup peringatan browser aplikasi', 'Dismiss in-app browser warning')}
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[#71717A] transition-colors hover:bg-[#17191F] hover:text-[#F4F4F5] sm:h-7 sm:w-7"
         >
           <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />

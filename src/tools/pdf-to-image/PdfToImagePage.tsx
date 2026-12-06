@@ -19,6 +19,7 @@ import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
+import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { usePdfToImage } from './hooks/usePdfToImage'
 import type { PdfImageOutputFormat, PdfRenderScale } from './types'
@@ -28,13 +29,19 @@ const FORMAT_OPTIONS: ReadonlyArray<{ value: PdfImageOutputFormat; label: string
   { value: 'image/png', label: 'PNG' },
 ]
 
-const SCALE_OPTIONS: ReadonlyArray<{ value: PdfRenderScale; label: string; hint: string }> = [
-  { value: 1, label: '1x Cepat', hint: '72 DPI' },
-  { value: 2, label: '2x Tajam', hint: '144 DPI' },
-  { value: 3, label: '3x Tinggi', hint: '216 DPI' },
+const SCALE_OPTIONS: ReadonlyArray<{
+  value: PdfRenderScale
+  labelId: string
+  labelEn: string
+  hint: string
+}> = [
+  { value: 1, labelId: '1x Cepat', labelEn: '1x Fast', hint: '72 DPI' },
+  { value: 2, labelId: '2x Tajam', labelEn: '2x Sharp', hint: '144 DPI' },
+  { value: 3, labelId: '3x Tinggi', labelEn: '3x High', hint: '216 DPI' },
 ]
 
 export default function PdfToImagePage() {
+  const { locale, pick } = useT()
   const {
     pdfInfo,
     settings,
@@ -61,14 +68,16 @@ export default function PdfToImagePage() {
   const wakeLockActive = useWakeLock(isRendering || isZipping)
 
   useEffect(() => {
-    document.title = 'PDF to Image — JunFiles | JunTools'
-  }, [])
+    document.title = locale === 'en' ? 'PDF to Image — JunFiles | JunTools' : 'PDF to Image — JunFiles | JunTools'
+  }, [locale])
 
   const canRender = Boolean(pdfInfo && !isRendering && targetPageNumbers.length > 0)
   const canDownloadMobile = renderedPages.length > 0 && !isRendering && !hasStaleResult
   const formatLabel = settings.format === 'image/png' ? 'PNG' : 'JPG'
   const mobileSummaryText = `${formatLabel} · ${settings.scale}x · ${
-    settings.selectionMode === 'all' ? 'Semua' : settings.rangeExpression || 'Rentang'
+    settings.selectionMode === 'all'
+      ? pick('Semua', 'All')
+      : settings.rangeExpression || pick('Rentang', 'Range')
   }`
 
   return (
@@ -77,7 +86,10 @@ export default function PdfToImagePage() {
         suiteName="JunFiles"
         categoryLabel="PDF"
         title="PDF to Image"
-        description="Render halaman dokumen PDF menjadi gambar JPG atau PNG resolusi tinggi langsung di browser."
+        description={pick(
+          'Render halaman dokumen PDF menjadi gambar JPG atau PNG resolusi tinggi langsung di browser.',
+          'Render PDF document pages into high-resolution JPG or PNG images inside your browser.',
+        )}
         rightSlot={
           pdfInfo ? (
             <div className="hidden sm:block">
@@ -108,11 +120,20 @@ export default function PdfToImagePage() {
             accept="application/pdf,.pdf"
             title={
               isLoadingPdf
-                ? 'Membaca halaman PDF…'
-                : 'Tarik 1 file PDF ke sini atau pilih dokumen dari perangkat'
+                ? pick('Membaca halaman PDF…', 'Reading PDF pages…')
+                : pick(
+                    'Tarik 1 file PDF ke sini atau pilih dokumen dari perangkat',
+                    'Drop 1 PDF file here or choose from device',
+                  )
             }
-            subtitle="PDF → JPG / PNG · Skala 1x, 2x, 3x · Unduh satuan atau ZIP"
-            ariaLabel="Pilih 1 file PDF untuk dirender ke gambar"
+            subtitle={pick(
+              'PDF → JPG / PNG · Skala 1x, 2x, 3x · Unduh satuan atau ZIP',
+              'PDF → JPG / PNG · 1x, 2x, 3x scale · Download individually or ZIP',
+            )}
+            ariaLabel={pick(
+              'Pilih 1 file PDF untuk dirender ke gambar',
+              'Choose 1 PDF file to render as images',
+            )}
           />
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -125,8 +146,14 @@ export default function PdfToImagePage() {
               <ProgressBar
                 current={progress.current}
                 total={progress.total}
-                label={`Merender halaman ${progress.current} dari ${progress.total}...`}
-                sublabel={`Halaman PDF #${progress.pageNumber} · Skala ${settings.scale}x (${formatLabel})`}
+                label={pick(
+                  `Merender halaman ${progress.current} dari ${progress.total}...`,
+                  `Rendering page ${progress.current} of ${progress.total}...`,
+                )}
+                sublabel={pick(
+                  `Halaman PDF #${progress.pageNumber} · Skala ${settings.scale}x (${formatLabel})`,
+                  `PDF Page #${progress.pageNumber} · ${settings.scale}x scale (${formatLabel})`,
+                )}
               />
               <WakeLockNotice active={wakeLockActive} />
             </div>
@@ -139,10 +166,14 @@ export default function PdfToImagePage() {
             >
               <div className="space-y-0.5">
                 <p className="text-sm font-medium text-zinc-50">
-                  {renderedPages.length} halaman selesai dirender ke {formatLabel}
+                  {pick(
+                    `${renderedPages.length} halaman selesai dirender ke ${formatLabel}`,
+                    `${renderedPages.length} pages rendered to ${formatLabel}`,
+                  )}
                 </p>
                 <p className="font-mono text-xs tabular-nums text-zinc-400">
-                  Total ukuran gambar: <span className="text-zinc-100">{formatBytes(totalRenderedBytes)}</span>
+                  {pick('Total ukuran gambar:', 'Total image size:')}{' '}
+                  <span className="text-zinc-100">{formatBytes(totalRenderedBytes)}</span>
                 </p>
               </div>
 
@@ -177,8 +208,10 @@ export default function PdfToImagePage() {
                       {pdfInfo.name}
                     </p>
                     <p className="mt-0.5 font-mono text-xs tabular-nums text-zinc-400">
-                      <span data-testid="pdf2img-total-pages">{pdfInfo.pageCount} halaman</span> ·{' '}
-                      {formatBytes(pdfInfo.size)}
+                      <span data-testid="pdf2img-total-pages">
+                        {pdfInfo.pageCount} {pick('halaman', 'pages')}
+                      </span>{' '}
+                      · {formatBytes(pdfInfo.size)}
                     </p>
                   </div>
                 </div>
@@ -191,7 +224,7 @@ export default function PdfToImagePage() {
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-white/[0.16] hover:text-zinc-50 disabled:opacity-40 sm:min-h-[34px]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Ganti PDF</span>
+                  <span>{pick('Ganti PDF', 'Change PDF')}</span>
                 </button>
               </div>
 
@@ -215,10 +248,13 @@ export default function PdfToImagePage() {
                         </span>
                       </div>
 
-                      <div className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden bg-[#0A0A0C] p-2">
+                      <div
+                        data-theme-preserve="dark"
+                        className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden bg-[#0A0A0C] p-2"
+                      >
                         <img
                           src={item.thumbnailUrl}
-                          alt={`Halaman ${item.pageNumber}`}
+                          alt={pick(`Halaman ${item.pageNumber}`, `Page ${item.pageNumber}`)}
                           loading="lazy"
                           decoding="async"
                           className="max-h-full max-w-full rounded-[2px] object-contain"
@@ -241,13 +277,13 @@ export default function PdfToImagePage() {
                             className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.10] bg-[#17191F] px-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/[0.20] sm:min-h-[32px]"
                           >
                             <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                            <span>Unduh</span>
+                            <span>{pick('Unduh', 'Download')}</span>
                           </button>
                           <ShareFileButton
                             compact
                             blob={item.blob}
                             fileName={item.fileName}
-                            label="Bagikan"
+                            label={pick('Bagikan', 'Share')}
                           />
                         </div>
                       </div>
@@ -257,23 +293,27 @@ export default function PdfToImagePage() {
               ) : (
                 !isRendering && (
                   <div className="rounded-lg border border-dashed border-white/[0.08] bg-[#111216]/60 px-6 py-10 text-center text-xs text-zinc-400">
-                    Pilih format &amp; resolusi di panel pengaturan lalu tekan{' '}
-                    <span className="font-medium text-zinc-100">Render Halaman</span> untuk
-                    menghasilkan gambar.
+                    {pick(
+                      'Pilih format & resolusi di panel pengaturan lalu tekan Render Halaman untuk menghasilkan gambar.',
+                      'Choose format & scale in the settings panel, then click Render Pages to export images.',
+                    )}
                   </div>
                 )
               )}
             </div>
 
             {/* Right ~30%: Sticky Desktop Inspector / Collapsible Mobile Accordion */}
-            <aside aria-label="Pengaturan PDF to Image" className="w-full lg:sticky lg:top-[72px]">
+            <aside
+              aria-label={pick('Pengaturan PDF to Image', 'PDF to Image Settings')}
+              className="w-full lg:sticky lg:top-[72px]"
+            >
               <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
                 <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
                   <h2 className="text-xs font-semibold tracking-wide text-zinc-100 uppercase">
-                    Pengaturan Render
+                    {pick('Pengaturan Render', 'Render Settings')}
                   </h2>
                   <span className="font-mono text-[11px] text-zinc-500">
-                    {targetPageNumbers.length} hal.
+                    {targetPageNumbers.length} {pick('hal.', 'pgs')}
                   </span>
                 </div>
 
@@ -291,7 +331,9 @@ export default function PdfToImagePage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-zinc-100">Pengaturan Render</p>
+                      <p className="text-xs font-semibold text-zinc-100">
+                        {pick('Pengaturan Render', 'Render Settings')}
+                      </p>
                       <p className="truncate font-mono text-[11px] text-zinc-500">
                         {mobileSummaryText}
                       </p>
@@ -309,7 +351,9 @@ export default function PdfToImagePage() {
                 >
                   {/* Page Selection */}
                   <fieldset disabled={isRendering} className="space-y-2">
-                    <legend className="text-[11px] font-medium text-zinc-400">Halaman</legend>
+                    <legend className="text-[11px] font-medium text-zinc-400">
+                      {pick('Halaman', 'Pages')}
+                    </legend>
                     <div className="grid grid-cols-2 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
                       <button
                         type="button"
@@ -322,7 +366,7 @@ export default function PdfToImagePage() {
                             : 'text-zinc-500 hover:text-zinc-300'
                         }`}
                       >
-                        Semua ({pdfInfo.pageCount})
+                        {pick('Semua', 'All')} ({pdfInfo.pageCount})
                       </button>
                       <button
                         type="button"
@@ -335,7 +379,7 @@ export default function PdfToImagePage() {
                             : 'text-zinc-500 hover:text-zinc-300'
                         }`}
                       >
-                        Rentang
+                        {pick('Rentang', 'Range')}
                       </button>
                     </div>
 
@@ -347,7 +391,7 @@ export default function PdfToImagePage() {
                           value={settings.rangeExpression}
                           disabled={isRendering}
                           onChange={(e) => updateSettings({ rangeExpression: e.target.value })}
-                          placeholder="Contoh: 1-3, 5"
+                          placeholder={pick('Contoh: 1-3, 5', 'Example: 1-3, 5')}
                           className={`min-h-[44px] w-full rounded-md border bg-[#0A0A0C] px-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none sm:min-h-[34px] ${
                             parsedRange && !parsedRange.valid
                               ? 'border-red-500/50'
@@ -362,7 +406,7 @@ export default function PdfToImagePage() {
                             }`}
                           >
                             {parsedRange.valid
-                              ? `${parsedRange.pages.length} halaman dipilih`
+                              ? `${parsedRange.pages.length} ${pick('halaman dipilih', 'pages selected')}`
                               : parsedRange.error}
                           </p>
                         )}
@@ -372,7 +416,9 @@ export default function PdfToImagePage() {
 
                   {/* Format */}
                   <fieldset disabled={isRendering} className="space-y-1.5">
-                    <legend className="text-[11px] font-medium text-zinc-400">Format Gambar</legend>
+                    <legend className="text-[11px] font-medium text-zinc-400">
+                      {pick('Format Gambar', 'Image Format')}
+                    </legend>
                     <div className="grid grid-cols-2 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
                       {FORMAT_OPTIONS.map((opt) => {
                         const active = settings.format === opt.value
@@ -399,7 +445,7 @@ export default function PdfToImagePage() {
                   {/* Scale / Resolution */}
                   <fieldset disabled={isRendering} className="space-y-1.5">
                     <legend className="text-[11px] font-medium text-zinc-400">
-                      Resolusi Render
+                      {pick('Resolusi Render', 'Render Resolution')}
                     </legend>
                     <div className="space-y-1.5">
                       {SCALE_OPTIONS.map((opt) => {
@@ -423,7 +469,7 @@ export default function PdfToImagePage() {
                                   active ? 'text-zinc-50' : 'text-zinc-400'
                                 }`}
                               >
-                                {opt.label}
+                                {pick(opt.labelId, opt.labelEn)}
                               </span>
                               <span className="font-mono text-[10px] text-zinc-500">
                                 {opt.hint}
@@ -454,11 +500,14 @@ export default function PdfToImagePage() {
                     {isRendering ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Merender…</span>
+                        <span>{pick('Merender…', 'Rendering…')}</span>
                       </>
                     ) : (
                       <span>
-                        Render {targetPageNumbers.length} Halaman ke {formatLabel}
+                        {pick(
+                          `Render ${targetPageNumbers.length} Halaman ke ${formatLabel}`,
+                          `Render ${targetPageNumbers.length} Pages to ${formatLabel}`,
+                        )}
                       </span>
                     )}
                   </button>
@@ -467,10 +516,10 @@ export default function PdfToImagePage() {
                     <button
                       type="button"
                       onClick={cancelRender}
-                      className="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-zinc-400 hover:text-zinc-100"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-zinc-400 hover:text-zinc-100 sm:min-h-[36px]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Batalkan</span>
+                      <span>{pick('Batalkan', 'Cancel')}</span>
                     </button>
                   )}
                 </div>
@@ -479,13 +528,15 @@ export default function PdfToImagePage() {
           </div>
 
           <StickyMobileBar
-            summary={`${targetPageNumbers.length} halaman · ${formatLabel} ${settings.scale}x`}
+            summary={`${targetPageNumbers.length} ${pick('halaman', 'pages')} · ${formatLabel} ${settings.scale}x`}
             subsummary={
               canDownloadMobile
-                ? `Selesai (${formatBytes(totalRenderedBytes)})`
+                ? `${pick('Selesai', 'Done')} (${formatBytes(totalRenderedBytes)})`
                 : pdfInfo.name
             }
-            actionLabel={canDownloadMobile ? 'Unduh ZIP' : `Render ${formatLabel}`}
+            actionLabel={
+              canDownloadMobile ? pick('Unduh ZIP', 'Download ZIP') : `Render ${formatLabel}`
+            }
             onAction={canDownloadMobile ? downloadAllZip : renderPages}
             disabled={canDownloadMobile ? isZipping : !canRender}
             isLoading={isRendering || isZipping}

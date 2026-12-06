@@ -16,6 +16,7 @@ import {
   REGION_OPTIONS,
   type RegionCode,
 } from '../../core/net/region'
+import { useT } from '../../core/preferences'
 import {
   grantJunNetConsentManual,
   grantJunNetConsentWithLocation,
@@ -32,9 +33,10 @@ const JUNNET_LINKS = [
 
 export function JunNetSubNav() {
   const location = useLocation()
+  const { pick } = useT()
   return (
     <nav
-      aria-label="Navigasi suite JunNet"
+      aria-label={pick('Navigasi suite JunNet', 'JunNet suite navigation')}
       className="no-scrollbar -mx-1 overflow-x-auto px-1"
     >
       <div className="inline-flex min-w-max items-center rounded-md border border-white/[0.08] bg-[#111216] p-0.5">
@@ -68,6 +70,7 @@ interface ConsentPanelProps {
 }
 
 export function ConsentPanel({ toolPurpose }: ConsentPanelProps) {
+  const { pick } = useT()
   const consent = useJunNetConsent()
   const [requesting, setRequesting] = useState(false)
   const [selectedManualRegion, setSelectedManualRegion] = useState<RegionCode>(consent.regionCode)
@@ -95,13 +98,13 @@ export function ConsentPanel({ toolPurpose }: ConsentPanelProps) {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 py-1 font-mono text-[11px] text-[#38BDF8]">
             <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            <span>Transparansi &amp; Persetujuan JunNet</span>
+            <span>{pick('Transparansi & Persetujuan JunNet', 'JunNet Transparency & Consent')}</span>
           </div>
           <h2
             id="junnet-consent-heading"
             className="text-lg font-semibold tracking-tight text-[#F4F4F5]"
           >
-            Izinkan Analisis Lokal Sebelum Memulai
+            {pick('Izinkan Analisis Lokal Sebelum Memulai', 'Allow Local Analysis Before Starting')}
           </h2>
           <p className="max-w-2xl text-sm leading-relaxed text-[#A1A1AA]">{toolPurpose}</p>
         </div>
@@ -110,37 +113,39 @@ export function ConsentPanel({ toolPurpose }: ConsentPanelProps) {
           <div className="rounded-md border border-white/[0.08] bg-[#17191F]/60 p-3.5">
             <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F5]">
               <Cpu className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-              <span>Profil Perangkat 100% Lokal</span>
+              <span>{pick('Profil Perangkat 100% Lokal', '100% Local Device Profile')}</span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-[#A1A1AA]">
-              Membaca jumlah core CPU (<span className="font-mono text-[#F4F4F5]">hardwareConcurrency</span>),
-              memori (<span className="font-mono text-[#F4F4F5]">deviceMemory</span>),{' '}
-              <span className="font-mono text-[#F4F4F5]">navigator.connection</span>, OS, dan browser
-              hanya di memori perangkat Anda.
+              {pick(
+                'Membaca jumlah core CPU (hardwareConcurrency), memori (deviceMemory), navigator.connection, OS, dan browser hanya di memori perangkat Anda.',
+                'Reads CPU core count (hardwareConcurrency), memory (deviceMemory), navigator.connection, OS, and browser strictly inside your device memory.',
+              )}
             </p>
           </div>
 
           <div className="rounded-md border border-white/[0.08] bg-[#17191F]/60 p-3.5">
             <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F5]">
               <MapPin className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-              <span>Lokasi Opsional (1× Saja)</span>
+              <span>{pick('Lokasi Opsional (1× Saja)', 'Optional Location (One-Time)')}</span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-[#A1A1AA]">
-              Hanya dipakai secara lokal untuk menentukan regulasi kanal Wi-Fi negara (mis. Indonesia
-              vs US/EU). Koordinat mentah langsung dibuang; tersedia fallback zona waktu &amp; mode
-              manual.
+              {pick(
+                'Hanya dipakai secara lokal untuk menentukan regulasi kanal Wi-Fi negara (mis. Indonesia vs US/EU). Koordinat mentah langsung dibuang; tersedia fallback zona waktu & mode manual.',
+                'Used locally only to determine country Wi-Fi channel regulation (e.g. Indonesia vs US/EU). Raw coordinates are immediately discarded; timezone & manual fallback included.',
+              )}
             </p>
           </div>
 
           <div className="rounded-md border border-white/[0.08] bg-[#17191F]/60 p-3.5">
             <div className="flex items-center gap-2 text-xs font-medium text-[#F4F4F5]">
               <Globe className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-              <span>Server Uji Publik Langsung</span>
+              <span>{pick('Server Uji Publik Langsung', 'Direct Public Test Endpoints')}</span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-[#A1A1AA]">
-              Speedtest &amp; DoH menghubungi endpoint publik (Cloudflare, Quad9, Google, AdGuard)
-              langsung dari browser Anda. Tidak ada telemetri atau hasil yang disimpan di server
-              JunTools.
+              {pick(
+                'Speedtest & DoH menghubungi endpoint publik (Cloudflare, Quad9, Google, AdGuard) langsung dari browser Anda. Tidak ada telemetri atau hasil yang disimpan di server JunTools.',
+                'Speedtest & DoH contact public endpoints (Cloudflare, Quad9, Google, AdGuard) directly from your browser. Zero telemetry or results are stored by JunTools.',
+              )}
             </p>
           </div>
         </div>
@@ -156,7 +161,11 @@ export function ConsentPanel({ toolPurpose }: ConsentPanelProps) {
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:cursor-wait disabled:opacity-60"
             >
               <ShieldCheck className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>{requesting ? 'Memeriksa lokasi…' : 'Izinkan & Analisis Lokal'}</span>
+              <span>
+                {requesting
+                  ? pick('Memeriksa lokasi…', 'Checking location…')
+                  : pick('Izinkan & Analisis Lokal', 'Allow & Analyze Locally')}
+              </span>
             </button>
 
             <button
@@ -167,14 +176,18 @@ export function ConsentPanel({ toolPurpose }: ConsentPanelProps) {
               onClick={handleSkipLocation}
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-white/[0.12] bg-[#17191F] px-4 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.22] hover:bg-[#1E2028] disabled:opacity-60"
             >
-              <span>Lewati Izin Lokasi / Pakai Mode Manual</span>
+              <span>
+                {pick('Lewati Izin Lokasi / Pakai Mode Manual', 'Skip Location / Use Manual Mode')}
+              </span>
             </button>
           </div>
 
           <label className="flex flex-col gap-1 text-xs text-[#A1A1AA] sm:items-end">
-            <span className="font-mono text-[11px] text-[#71717A]">Region manual (jika lewati)</span>
+            <span className="font-mono text-[11px] text-[#71717A]">
+              {pick('Region manual (jika lewati)', 'Manual region (if skipped)')}
+            </span>
             <select
-              aria-label="Pilih region regulasi Wi-Fi manual"
+              aria-label={pick('Pilih region regulasi Wi-Fi manual', 'Select manual Wi-Fi regulation region')}
               data-testid="junnet-consent-region-select"
               value={selectedManualRegion}
               onChange={(event) => setSelectedManualRegion(event.target.value as RegionCode)}
@@ -198,6 +211,7 @@ export function ConsentPanel({ toolPurpose }: ConsentPanelProps) {
  * OS/hardware snapshot, active Wi-Fi regulatory region (editable on the spot), and a reset control.
  */
 export function JunNetContextStrip() {
+  const { pick } = useT()
   const consent = useJunNetConsent()
   const [device] = useState(() => collectDeviceProfile())
   const regionMeta = getRegionOption(consent.regionCode)
@@ -223,15 +237,18 @@ export function JunNetContextStrip() {
         )}
 
         <span className="font-mono text-[11px] text-[#71717A]">
-          Regulasi: <span className="text-[#F4F4F5]">{regionMeta.code}</span> ({regionMeta.authority})
+          {pick('Regulasi:', 'Regulation:')}{' '}
+          <span className="text-[#F4F4F5]">{regionMeta.code}</span> ({regionMeta.authority})
         </span>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="inline-flex items-center gap-1.5">
-          <span className="sr-only">Ganti region regulasi Wi-Fi</span>
+          <span className="sr-only">
+            {pick('Ganti region regulasi Wi-Fi', 'Switch Wi-Fi regulation region')}
+          </span>
           <select
-            aria-label="Ganti region regulasi Wi-Fi"
+            aria-label={pick('Ganti region regulasi Wi-Fi', 'Switch Wi-Fi regulation region')}
             data-testid="junnet-strip-region-select"
             value={consent.regionCode}
             onChange={(event) => setJunNetRegion(event.target.value as RegionCode)}
@@ -248,11 +265,11 @@ export function JunNetContextStrip() {
         <button
           type="button"
           onClick={resetJunNetConsent}
-          title="Tinjau ulang persetujuan JunNet"
+          title={pick('Tinjau ulang persetujuan JunNet', 'Review JunNet consent settings')}
           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-2.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.18] hover:text-[#F4F4F5] sm:min-h-[30px]"
         >
           <RotateCcw className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-          <span>Ubah Izin</span>
+          <span>{pick('Ubah Izin', 'Consent')}</span>
         </button>
       </div>
     </div>

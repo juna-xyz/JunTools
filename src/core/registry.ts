@@ -1,11 +1,12 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 
 export type ToolStatus = 'active' | 'coming-soon'
-export type ToolCategory = 'PDF' | 'Gambar' | 'Video' | 'Super Resolution' | 'Arsip' | 'Jaringan'
+export type ToolCategory = 'PDF' | 'Dokumen' | 'Gambar' | 'Video' | 'Super Resolution' | 'Arsip' | 'Jaringan'
 export type ToolSuiteId = 'junfiles' | 'junpicts' | 'junsr' | 'junnet'
 export type ToolPhase = 'Fase 1' | 'Fase 2' | 'Fase 3' | 'Fase 4' | 'Fase 5'
 export type ToolIconId =
   | 'file-image'
+  | 'scan-line'
   | 'files'
   | 'scissors'
   | 'minimize'
@@ -33,7 +34,7 @@ export const TOOL_SUITES: readonly ToolSuiteMeta[] = [
     name: 'JunFiles',
     tagline: 'Dokumen & Arsip',
     description:
-      'Susun gambar ke PDF, gabungkan, pisahkan, ekspor halaman PDF, dan kemas file/folder ke ZIP 100% lokal.',
+      'Susun gambar ke PDF, foto/scan dokumen, gabungkan, pisahkan, ekspor halaman PDF, dan kemas file/folder ke ZIP 100% lokal.',
     privacyNote: '100% Lokal — nol unggah file',
   },
   {
@@ -48,8 +49,8 @@ export const TOOL_SUITES: readonly ToolSuiteMeta[] = [
     name: 'JunSR',
     tagline: 'Super Resolution',
     description:
-      'Perbesar resolusi gambar & video dengan 3 level pemrosesan piksel/WASM nyata (Lanczos-3, CAS, & multi-pass) di perangkat Anda.',
-    privacyNote: '100% Lokal — DSP Worker & FFmpeg WASM',
+      'Perbesar & perjelas gambar maupun video blur lewat 3 level nyata: Fast DSP (0 KB) serta model ONNX AI on-demand (ESPCN & Real-ESRGAN Deblur).',
+    privacyNote: '100% Lokal — DSP, ONNX AI & FFmpeg WASM',
   },
   {
     id: 'junnet',
@@ -85,13 +86,13 @@ export interface ToolRegistryEntry {
 /**
  * Central Tool Registry for JunTools v2 (`juna-xyz/JunTools`).
  *
- * All 13 active utilities across 4 sub-suites (`JunFiles`, `JunPicts / JunVids`, `JunSR`,
+ * All 14 active utilities across 4 sub-suites (`JunFiles`, `JunPicts / JunVids`, `JunSR`,
  * `JunNet`) are route-level code-split with `React.lazy`, keeping heavy runtimes (`pdf-lib`,
- * `pdfjs-dist`, `heic-to`, `fflate`, `@ffmpeg/ffmpeg`, JunSR DSP worker) and JunNet
- * diagnostics strictly isolated in async chunks.
+ * `pdfjs-dist`, `heic-to`, `fflate`, `@ffmpeg/ffmpeg`, `onnxruntime-web`, JunSR DSP worker)
+ * and JunNet diagnostics strictly isolated in async chunks.
  */
 export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
-  // ── JunFiles — Dokumen & Arsip (Image to PDF = #1) ────────────────────────
+  // ── JunFiles — Dokumen & Arsip (Image to PDF = #1, Doc Scanner = #2) ──────
   {
     id: 'jpg-to-pdf',
     name: 'Image to PDF',
@@ -108,6 +109,23 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     highlights: ['JPG/PNG/WebP/HEIC', 'EXIF Auto-Fix', 'Preset LMS-Ready'],
     keywords: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf', 'converter'],
     component: lazy(() => import('../tools/jpg-to-pdf/JpgToPdfPage')),
+  },
+  {
+    id: 'doc-scanner',
+    name: 'Foto Dokumen',
+    shortName: 'Foto Dokumen',
+    route: '/doc-scanner',
+    suite: 'junfiles',
+    category: 'Dokumen',
+    status: 'active',
+    phase: 'Fase 5',
+    icon: 'scan-line',
+    tagline: 'Scan dokumen via kamera atau upload foto dengan mode Auto/Manual deskew & multi-halaman.',
+    description:
+      'Deteksi tepi kertas real-time, auto-capture, koreksi perspektif 4 sudut draggable, filter (Magic/Grayscale/B&W), serta ekspor ke PDF, JPG, PNG, WebP, dan ZIP.',
+    highlights: ['Auto / Manual Crop', 'Unlimited Halaman', 'PDF / JPG / PNG / WebP / ZIP'],
+    keywords: ['scan', 'scanner', 'foto dokumen', 'dokumen', 'kamera', 'camera', 'deskew', 'perspektif', 'camscanner', 'pdf'],
+    component: lazy(() => import('../tools/doc-scanner/DocScannerPage')),
   },
   {
     id: 'merge-pdf',
@@ -231,7 +249,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     component: lazy(() => import('../tools/video-compressor/VideoCompressorPage')),
   },
 
-  // ── JunSR — Super Resolution (3 Level Pemrosesan Nyata) ───────────────────
+  // ── JunSR — Super Resolution (3 Level DSP + ONNX AI On-Demand) ────────────
   {
     id: 'sr-image',
     name: 'Image Upscaler',
@@ -242,11 +260,11 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     status: 'active',
     phase: 'Fase 5',
     icon: 'maximize-2',
-    tagline: 'Tingkatkan resolusi gambar hingga 4x via Lanczos-3, Anti-Ringing, Bilateral Denoise, & CAS.',
+    tagline: 'Perjelas gambar hingga 4x lewat Fast DSP (L1) atau model AI ONNX (L2 & L3 + Deblur).',
     description:
-      'Tiga level pemrosesan piksel nyata di Web Worker (Fast Crisp, Balanced Detail, High-Detail Ultra) lengkap dengan batas aman memori & slider Before/After.',
-    highlights: ['3 Level Nyata', 'Lanczos-3 & CAS', 'Before / After'],
-    keywords: ['upscale', 'super resolution', 'sr', 'junsr', 'lanczos', 'sharpen', 'hd', '4k', 'gambar'],
+      '3 level lokal: L1 Fast DSP (0 KB), L2 Balanced AI (ESPCN 3x Neural SR), dan L3 High-Detail AI + Deblur (tiled Real-ESRGAN Compact v3) dengan Cache API & slider Before/After.',
+    highlights: ['L1 DSP / L2 & L3 AI', 'On-Demand ONNX', 'Before / After'],
+    keywords: ['upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'esrgan', 'espcn', 'sr', 'junsr', '4k', 'gambar'],
     component: lazy(() => import('../tools/sr-image/ImageUpscalerPage')),
   },
   {
@@ -259,11 +277,11 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     status: 'active',
     phase: 'Fase 5',
     icon: 'film',
-    tagline: 'Upscale video MP4/MOV/WebM/MKV ke 4K via 3 level FFmpeg (hqdn3d, Lanczos, CAS).',
+    tagline: 'Upscale video hingga 4K lewat FFmpeg DSP (L1) atau AI frame-by-frame (L2 & L3 + Deblur).',
     description:
-      'Multi-threaded FFmpeg WebAssembly lokal dengan 3 level peningkatan detail progresif, batas aman RAM perangkat, tombol batal, dan komparasi Before/After.',
-    highlights: ['3 Level FFmpeg', 'Lanczos + Detail', 'Multi-Thread WASM'],
-    keywords: ['video', 'upscale', 'super resolution', 'sr', 'junsr', 'ffmpeg', '4k', 'hd', 'cas'],
+      'Multi-threaded FFmpeg WASM berpadu ONNX Runtime Web (WebGPU/WASM): L1 Fast DSP, L2 Balanced AI (ESPCN 3x), dan L3 High-Detail AI + Deblur (Real-ESRGAN v3) plus guardrail ukuran/durasi.',
+    highlights: ['3 Level Nyata', 'On-Demand AI + FFmpeg', 'Before / After'],
+    keywords: ['video', 'upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'ffmpeg', '4k', 'hd', 'junsr'],
     component: lazy(() => import('../tools/sr-video/VideoUpscalerPage')),
   },
 

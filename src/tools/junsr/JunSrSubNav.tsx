@@ -1,5 +1,6 @@
 import { Film, Maximize2 } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
+import { useT } from '../../core/preferences'
 
 const JUNSR_LINKS = [
   { route: '/sr-image', label: 'Image Upscaler', icon: Maximize2 },
@@ -8,9 +9,13 @@ const JUNSR_LINKS = [
 
 export function JunSrSubNav() {
   const location = useLocation()
+  const { pick } = useT()
 
   return (
-    <nav aria-label="Navigasi suite JunSR" className="no-scrollbar -mx-1 overflow-x-auto px-1">
+    <nav
+      aria-label={pick('Navigasi suite JunSR', 'JunSR suite navigation')}
+      className="no-scrollbar -mx-1 overflow-x-auto px-1"
+    >
       <div className="inline-flex min-w-max items-center rounded-md border border-white/[0.08] bg-[#111216] p-0.5">
         {JUNSR_LINKS.map((item) => {
           const active = location.pathname === item.route

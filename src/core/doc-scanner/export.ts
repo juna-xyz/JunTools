@@ -1,0 +1,190 @@
+import { sanitizeFileNameWithExt, sanitizePdfFileName } from '../download'
+import { createZipBlob, type ZipEntryInput } from '../zip'
+import type { ScannedDocPage } from '../../tools/doc-scanner/types'
+
+export type DocExportFormat = 'jpg' | 'png' | 'webp'
+
+export interface DocExportOutput {
+  blob: Blob
+  fileName: string
+}
+
+function formatToMime(format: DocExportFormat): 'image/jpeg' | 'image/png' | 'image/webp' {
+  if (format === 'png') return 'image/png'
+  if (format === 'webp') return 'image/webp'
+  return 'image/jpeg'
+}
+
+export async function canvasToImageBlob(
+  canvas: HTMLCanvasElement,
+  mime: 'image/jpeg' | 'image/png' | 'image/webp',
+  quality: number = 0.92,
+): Promise<Blob> {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error('Gagal mengkodekan halaman scan menjadi gambar.'))
+          return
+        }
+        resolve(blob)
+      },
+      mime,
+      mime === 'image/png' ? undefined : quality,
+    )
+  })
+}
+
+async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
+  if (typeof createImageBitmap === 'function') {
+    const bitmap = await createImageBitmap(blob)
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = bitmap.width
+      canvas.height = bitmap.height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        canvas.width = 0
+        canvas.height = 0
+        throw new Error('Konteks 2D Canvas tidak tersedia.')
+      }
+      ctx.drawImage(bitmap, 0, 0)
+      return canvas
+    } finally {
+      bitmap.close()
+    }
+  }
+
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('Gagal membaca halaman gambar scan.'))
+      el.src = url
+    })
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      canvas.width = 0
+      canvas.height = 0
+      throw new Error('Konteks 2D Canvas tidak tersedia.')
+    }
+    ctx.drawImage(img, 0, 0)
+    return canvas
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+async function encodePageBlobAsFormat(
+  page: ScannedDocPage,
+  format: DocExportFormat,
+): Promise<Blob> {
+  const targetMime = formatToMime(format)
+  if (page.renderedBlob.type === targetMime) {
+    return page.renderedBlob
+  }
+  const canvas = await decodeBlobToCanvas(page.renderedBlob)
+  try {
+    return await canvasToImageBlob(canvas, targetMime, 0.92)
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+  }
+}
+
+export async function exportDocPagesAsPdf(
+  pages: readonly ScannedDocPage[],
+  baseName: string,
+): Promise<DocExportOutput> {
+  if (pages.length === 0) {
+    throw new Error('Belum ada halaman dokumen untuk diekspor ke PDF.')
+  }
+
+  const { PDFDocument } = await import('pdf-lib')
+  const pdfDoc = await PDFDocument.create()
+  pdfDoc.setCreator('JunTools (juntools.vercel.app)')
+  pdfDoc.setProducer('JunTools Client-Side Document Scanner')
+  pdfDoc.setCreationDate(new Date())
+
+  for (const page of pages) {
+    let embedBlob = page.renderedBlob
+    if (embedBlob.type !== 'image/jpeg' && embedBlob.type !== 'image/png') {
+      embedBlob = await encodePageBlobAsFormat(page, 'jpg')
+    }
+
+    const bytes = new Uint8Array(await embedBlob.arrayBuffer())
+    const embedded =
+      embedBlob.type === 'image/png'
+        ? await pdfDoc.embedPng(bytes)
+        : await pdfDoc.embedJpg(bytes)
+
+    const imgW = embedded.width
+    const imgH = embedded.height
+    const landscape = imgW > imgH
+    // Fit cleanly into proportional A4 width without clipping content
+    const basePageWidth = landscape ? 841.89 : 595.28
+    const basePageHeight = Math.max(120, Math.round((basePageWidth * imgH) / imgW))
+
+    const pdfPage = pdfDoc.addPage([basePageWidth, basePageHeight])
+    pdfPage.drawImage(embedded, {
+      x: 0,
+      y: 0,
+      width: basePageWidth,
+      height: basePageHeight,
+    })
+  }
+
+  const pdfBytes = await pdfDoc.save({ useObjectStreams: true })
+  const safeBuffer = new ArrayBuffer(pdfBytes.byteLength)
+  new Uint8Array(safeBuffer).set(pdfBytes)
+
+  return {
+    blob: new Blob([safeBuffer], { type: 'application/pdf' }),
+    fileName: sanitizePdfFileName(baseName || 'scan-dokumen'),
+  }
+}
+
+export async function exportDocPageAsImage(
+  page: ScannedDocPage,
+  format: DocExportFormat,
+  baseName: string,
+  pageNumber?: number,
+): Promise<DocExportOutput> {
+  const blob = await encodePageBlobAsFormat(page, format)
+  const suffix =
+    pageNumber !== undefined ? `-page-${String(pageNumber).padStart(2, '0')}` : ''
+  return {
+    blob,
+    fileName: sanitizeFileNameWithExt(`${baseName || 'scan-dokumen'}${suffix}`, format),
+  }
+}
+
+export async function exportDocPagesAsZip(
+  pages: readonly ScannedDocPage[],
+  format: DocExportFormat,
+  baseName: string,
+): Promise<DocExportOutput> {
+  if (pages.length === 0) {
+    throw new Error('Belum ada halaman dokumen untuk diekspor ke ZIP.')
+  }
+
+  const entries: ZipEntryInput[] = []
+  for (let i = 0; i < pages.length; i += 1) {
+    const imgBlob = await encodePageBlobAsFormat(pages[i], format)
+    const raw = new Uint8Array(await imgBlob.arrayBuffer())
+    entries.push({
+      name: `page-${String(i + 1).padStart(2, '0')}.${format}`,
+      data: raw,
+    })
+  }
+
+  const zipBlob = await createZipBlob(entries, 0)
+  return {
+    blob: zipBlob,
+    fileName: sanitizeFileNameWithExt(baseName || 'scan-dokumen', 'zip'),
+  }
+}

@@ -1,5 +1,6 @@
 import { Columns2, MoveHorizontal, ZoomIn } from 'lucide-react'
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useT } from '../../core/preferences'
 
 type CompareViewMode = 'split' | 'side-by-side'
 
@@ -18,10 +19,13 @@ export function BeforeAfterSlider({
   afterUrl,
   beforeLabel,
   afterLabel,
-  beforeAlt = 'Gambar asli sebelum upscale',
-  afterAlt = 'Gambar hasil super resolution',
+  beforeAlt,
+  afterAlt,
   hasAlpha = false,
 }: BeforeAfterSliderProps) {
+  const { pick } = useT()
+  const resolvedBeforeAlt = beforeAlt ?? pick('Gambar asli sebelum upscale', 'Original image before upscale')
+  const resolvedAfterAlt = afterAlt ?? pick('Gambar hasil super resolution', 'Super-resolved output image')
   const [splitPercent, setSplitPercent] = useState(50)
   const [viewMode, setViewMode] = useState<CompareViewMode>('split')
   const [zoom2x, setZoom2x] = useState(false)
@@ -109,7 +113,7 @@ export function BeforeAfterSlider({
             }`}
           >
             <Columns2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            <span>Berdampingan</span>
+            <span>{pick('Berdampingan', 'Side-by-Side')}</span>
           </button>
         </div>
 
@@ -133,6 +137,7 @@ export function BeforeAfterSlider({
         <div className="p-3">
           <div
             ref={containerRef}
+            data-theme-preserve="dark"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -142,7 +147,7 @@ export function BeforeAfterSlider({
             {/* Base layer: Upscaled After */}
             <img
               src={afterUrl}
-              alt={afterAlt}
+              alt={resolvedAfterAlt}
               draggable={false}
               className={`pointer-events-none h-full w-full object-contain transition-transform duration-200 ${
                 zoom2x ? 'scale-[2]' : 'scale-100'
@@ -157,7 +162,7 @@ export function BeforeAfterSlider({
             >
               <img
                 src={beforeUrl}
-                alt={beforeAlt}
+                alt={resolvedBeforeAlt}
                 draggable={false}
                 className={`h-full w-full object-contain transition-transform duration-200 ${
                   zoom2x ? 'scale-[2]' : 'scale-100'
@@ -177,7 +182,10 @@ export function BeforeAfterSlider({
             <div
               role="slider"
               tabIndex={0}
-              aria-label="Geser pembanding gambar sebelum dan sesudah"
+              aria-label={pick(
+                'Geser pembanding gambar sebelum dan sesudah',
+                'Drag slider to compare before and after images',
+              )}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(splitPercent)}
@@ -193,36 +201,41 @@ export function BeforeAfterSlider({
           </div>
 
           <p className="mt-2 text-center font-mono text-[11px] text-[#71717A]">
-            Geser garis pemisah ({Math.round(splitPercent)}%) atau aktifkan Zoom 200% untuk inspeksi ketajaman piksel nyata.
+            {pick(
+              `Geser garis pemisah (${Math.round(splitPercent)}%) atau aktifkan Zoom 200% untuk inspeksi ketajaman piksel nyata.`,
+              `Drag the divider (${Math.round(splitPercent)}%) or toggle Zoom 200% to inspect pixel sharpness.`,
+            )}
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 p-3 md:grid-cols-2">
           <figure className="space-y-2">
             <div
+              data-theme-preserve="dark"
               className={`flex h-[260px] items-center justify-center overflow-hidden rounded-md border border-white/[0.06] sm:h-[340px] ${surfaceBg}`}
             >
               <img
                 src={beforeUrl}
-                alt={beforeAlt}
+                alt={resolvedBeforeAlt}
                 className={`h-full w-full object-contain transition-transform duration-200 ${
                   zoom2x ? 'scale-[2]' : 'scale-100'
                 }`}
               />
             </div>
             <figcaption className="flex items-center justify-between font-mono text-[11px] text-[#A1A1AA]">
-              <span>Before (Asli)</span>
+              <span>{pick('Before (Asli)', 'Before (Original)')}</span>
               <span className="text-[#71717A]">{beforeLabel}</span>
             </figcaption>
           </figure>
 
           <figure className="space-y-2">
             <div
+              data-theme-preserve="dark"
               className={`flex h-[260px] items-center justify-center overflow-hidden rounded-md border border-[#38BDF8]/25 sm:h-[340px] ${surfaceBg}`}
             >
               <img
                 src={afterUrl}
-                alt={afterAlt}
+                alt={resolvedAfterAlt}
                 className={`h-full w-full object-contain transition-transform duration-200 ${
                   zoom2x ? 'scale-[2]' : 'scale-100'
                 }`}

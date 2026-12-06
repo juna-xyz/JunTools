@@ -42,6 +42,7 @@ import {
   type SpeedtestResult,
   type ThroughputSample,
 } from '../../core/net/speedtest'
+import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import {
   ConsentPanel,
@@ -71,6 +72,7 @@ function ThroughputChart({
   downloadAvg: number | null
   uploadAvg: number | null
 }) {
+  const { pick } = useT()
   const width = 640
   const height = 180
   const padLeft = 36
@@ -140,7 +142,9 @@ function ThroughputChart({
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-medium text-[#F4F4F5]">Grafik Throughput Real-Time</span>
+          <span className="font-medium text-[#F4F4F5]">
+            {pick('Grafik Throughput Real-Time', 'Real-Time Throughput Graph')}
+          </span>
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#A1A1AA]">
             <span className="h-2 w-2 rounded-full bg-[#38BDF8]" aria-hidden="true" />
             Download
@@ -153,17 +157,29 @@ function ThroughputChart({
 
         <span className="font-mono text-[11px] tabular-nums text-[#71717A]">
           {latest
-            ? `${latest.phase === 'download' ? 'DL' : 'UL'} terkini: ${latest.mbps.toFixed(1)} Mbps · skala 0–${yMax} Mbps`
+            ? pick(
+                `${latest.phase === 'download' ? 'DL' : 'UL'} terkini: ${latest.mbps.toFixed(1)} Mbps · skala 0–${yMax} Mbps`,
+                `Latest ${latest.phase === 'download' ? 'DL' : 'UL'}: ${latest.mbps.toFixed(1)} Mbps · 0–${yMax} Mbps`,
+              )
             : phase === 'latency'
-              ? `Mengukur latensi & jitter (${PING_SAMPLES} sampel)…`
-              : `Jendela sampling ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} dtk/fase`}
+              ? pick(
+                  `Mengukur latensi & jitter (${PING_SAMPLES} sampel)…`,
+                  `Measuring latency & jitter (${PING_SAMPLES} samples)…`,
+                )
+              : pick(
+                  `Jendela sampling ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} dtk/fase`,
+                  `${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)}s sampling window/phase`,
+                )}
         </span>
       </div>
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label="Grafik throughput download dan upload dalam Mbps"
+        aria-label={pick(
+          'Grafik throughput download dan upload dalam Mbps',
+          'Download and upload throughput chart in Mbps',
+        )}
         className="h-44 w-full overflow-visible"
       >
         {[0, 0.5, 1].map((ratio) => {
@@ -276,16 +292,17 @@ function SpeedTelemetryCard({
   durationMs: number
   isMeasuring: boolean
 }) {
+  const { pick } = useT()
   const isDownload = direction === 'download'
   const averageValue = stats ? stats.averageMbps : fallbackAvg
   const maxValue = stats ? stats.maxMbps : null
   const minValue = stats ? stats.minMbps : null
   const sampleLabel =
     stats && stats.sampleCount > 0
-      ? `${stats.sampleCount} sampel${durationMs > 0 ? ` · ${(durationMs / 1000).toFixed(1)} dtk` : ''}`
+      ? `${stats.sampleCount} ${pick('sampel', 'samples')}${durationMs > 0 ? ` · ${(durationMs / 1000).toFixed(1)} ${pick('dtk', 's')}` : ''}`
       : isMeasuring
-        ? 'Mengumpulkan sampel…'
-        : 'Menunggu uji'
+        ? pick('Mengumpulkan sampel…', 'Collecting samples…')
+        : pick('Menunggu uji', 'Waiting for test')
 
   return (
     <div
@@ -369,6 +386,7 @@ function CoepStatusBadge({
   resolverName: string
   explanation: string
 }) {
+  const { locale, pick } = useT()
   const [pinned, setPinned] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -449,6 +467,12 @@ function CoepStatusBadge({
     }
   }
 
+  const badgeLabel = pick('CORS Terbatas', 'Limited CORS')
+  const localizedExplanation =
+    locale === 'en' && explanation === COEP_RESTRICTED_MESSAGE
+      ? 'This resolver does not include CORS/CORP headers for crossOriginIsolated mode, but remains available in Network Optimizer.'
+      : explanation
+
   return (
     <div
       ref={containerRef}
@@ -461,13 +485,16 @@ function CoepStatusBadge({
         data-testid={`doh-coep-badge-${resolverId}`}
         className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap text-amber-300"
       >
-        CORS Terbatas
+        {badgeLabel}
       </span>
       <button
         type="button"
         id={`doh-coep-info-${resolverId}`}
         data-testid={`doh-coep-info-${resolverId}`}
-        aria-label={`Penjelasan status ${resolverName}: CORS Terbatas`}
+        aria-label={pick(
+          `Penjelasan status ${resolverName}: CORS Terbatas`,
+          `Details for ${resolverName}: Limited CORS`,
+        )}
         aria-expanded={isOpen}
         aria-describedby={isOpen ? popoverId : undefined}
         onPointerDown={handleButtonPointerDown}
@@ -492,10 +519,10 @@ function CoepStatusBadge({
         >
           <div className="rounded-lg border border-white/[0.12] bg-[#17191F] p-3 text-left shadow-xl shadow-black/60">
             <p className="font-mono text-[10px] font-semibold tracking-wide text-amber-300 uppercase">
-              CORS Terbatas (COEP)
+              {pick('CORS Terbatas (COEP)', 'Limited CORS (COEP)')}
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-[#E4E4E7]">
-              {explanation}
+              {localizedExplanation}
             </p>
           </div>
         </div>
@@ -504,26 +531,43 @@ function CoepStatusBadge({
   )
 }
 
-function phaseLabel(phase: SpeedtestPhase, pingCount: number): string {
+function getPhaseLabel(
+  phase: SpeedtestPhase,
+  pingCount: number,
+  pick: (id: string, en: string) => string,
+): string {
   switch (phase) {
     case 'latency':
-      return `Mengukur ping & jitter (${pingCount}/${PING_SAMPLES} sampel)…`
+      return pick(
+        `Mengukur ping & jitter (${pingCount}/${PING_SAMPLES} sampel)…`,
+        `Measuring ping & jitter (${pingCount}/${PING_SAMPLES} samples)…`,
+      )
     case 'download':
-      return `Mengukur download (sampling hingga ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} detik)…`
+      return pick(
+        `Mengukur download (sampling hingga ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} detik)…`,
+        `Measuring download (sampling up to ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)}s)…`,
+      )
     case 'upload':
-      return `Mengukur upload (sampling hingga ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} detik)…`
+      return pick(
+        `Mengukur upload (sampling hingga ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} detik)…`,
+        `Measuring upload (sampling up to ${Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)}s)…`,
+      )
     case 'done':
-      return 'Pengujian selesai.'
+      return pick('Pengujian selesai.', 'Test complete.')
     case 'stopped':
-      return 'Pengujian dihentikan oleh pengguna.'
+      return pick('Pengujian dihentikan oleh pengguna.', 'Test stopped by user.')
     case 'error':
-      return 'Pengujian gagal.'
+      return pick('Pengujian gagal.', 'Test failed.')
     default:
-      return `Siap mengukur ping (${PING_SAMPLES}×), download, dan upload nyata ke Cloudflare Speed.`
+      return pick(
+        `Siap mengukur ping (${PING_SAMPLES}×), download, dan upload nyata ke Cloudflare Speed.`,
+        `Ready to measure real ping (${PING_SAMPLES}×), download, and upload to Cloudflare Speed.`,
+      )
   }
 }
 
 export default function NetSpeedtestPage() {
+  const { locale, pick } = useT()
   const consent = useJunNetConsent()
   const savedMetrics = useJunNetMetrics()
 
@@ -548,8 +592,11 @@ export default function NetSpeedtestPage() {
   const wakeLockActive = useWakeLock(speedRunning || dohRunning)
 
   useEffect(() => {
-    document.title = 'Real Speedtest & DoH Benchmark — JunNet | JunTools'
-  }, [])
+    document.title =
+      locale === 'en'
+        ? 'Real Speedtest & DoH Benchmark — JunNet | JunTools'
+        : 'Real Speedtest & DoH Benchmark — JunNet | JunTools'
+  }, [locale])
 
   useEffect(() => {
     return () => {
@@ -592,7 +639,10 @@ export default function NetSpeedtestPage() {
         setSpeedError(
           error instanceof Error
             ? error.message
-            : 'Terjadi kesalahan saat menghubungi server pengujian.',
+            : pick(
+                'Terjadi kesalahan saat menghubungi server pengujian.',
+                'An error occurred while contacting the test server.',
+              ),
         )
       }
     } finally {
@@ -644,12 +694,20 @@ export default function NetSpeedtestPage() {
         suiteName="JunNet"
         categoryLabel="Real Network Benchmark"
         title="Real Speedtest & DoH Latency Benchmark"
-        description="Pengukuran nyata ping, jitter, unduh, unggah (Average, Max, & Min) via speed.cloudflare.com dengan durasi sampling diperpanjang serta benchmark latensi DNS-over-HTTPS (RFC 8484)."
+        description={pick(
+          'Pengukuran nyata ping, jitter, unduh, unggah (Average, Max, & Min) via speed.cloudflare.com dengan durasi sampling diperpanjang serta benchmark latensi DNS-over-HTTPS (RFC 8484).',
+          'Real ping, jitter, download, and upload measurements (Average, Max & Min) via speed.cloudflare.com with extended sampling plus DNS-over-HTTPS (RFC 8484) latency benchmarking.',
+        )}
         rightSlot={<JunNetSubNav />}
       />
 
       {!consent.granted ? (
-        <ConsentPanel toolPurpose="Uji kecepatan dan latensi DNS mengirim permintaan langsung dari browser Anda ke server pengujian publik (Cloudflare, Quad9, Google, AdGuard). Hasil dihitung lokal dan tidak dikirim ke server JunTools." />
+        <ConsentPanel
+          toolPurpose={pick(
+            'Uji kecepatan dan latensi DNS mengirim permintaan langsung dari browser Anda ke server pengujian publik (Cloudflare, Quad9, Google, AdGuard). Hasil dihitung lokal dan tidak dikirim ke server JunTools.',
+            'Speed and DNS latency benchmarks send requests directly from your browser to public test servers (Cloudflare, Quad9, Google, AdGuard). Results stay local and are never sent to JunTools.',
+          )}
+        />
       ) : (
         <div className="space-y-6">
           <JunNetContextStrip />
@@ -667,10 +725,10 @@ export default function NetSpeedtestPage() {
                   className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
                 >
                   <Activity className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Speedtest Jaringan Nyata</span>
+                  <span>{pick('Speedtest Jaringan Nyata', 'Real Network Speedtest')}</span>
                 </h2>
                 <p data-testid="speedtest-status-text" className="mt-0.5 text-xs text-[#A1A1AA]">
-                  {phaseLabel(phase, pingCount)}
+                  {getPhaseLabel(phase, pingCount, pick)}
                 </p>
               </div>
 
@@ -686,12 +744,12 @@ export default function NetSpeedtestPage() {
                     {phase === 'done' || phase === 'stopped' || phase === 'error' ? (
                       <>
                         <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Ulangi Speedtest</span>
+                        <span>{pick('Ulangi Speedtest', 'Run Again')}</span>
                       </>
                     ) : (
                       <>
                         <Play className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Mulai Speedtest</span>
+                        <span>{pick('Mulai Speedtest', 'Start Speedtest')}</span>
                       </>
                     )}
                   </button>
@@ -704,7 +762,7 @@ export default function NetSpeedtestPage() {
                     className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-4 text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/20 sm:min-h-[36px]"
                   >
                     <Square className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Hentikan</span>
+                    <span>{pick('Hentikan', 'Stop')}</span>
                   </button>
                 )}
               </div>
@@ -718,7 +776,9 @@ export default function NetSpeedtestPage() {
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
                 <div>
-                  <p className="font-medium text-red-100">Pengujian tidak dapat diselesaikan</p>
+                  <p className="font-medium text-red-100">
+                    {pick('Pengujian tidak dapat diselesaikan', 'Test could not be completed')}
+                  </p>
                   <p className="mt-0.5 text-red-200/90">{speedError}</p>
                 </div>
               </div>
@@ -746,7 +806,7 @@ export default function NetSpeedtestPage() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div className="rounded-lg border border-white/[0.08] bg-[#0A0A0C] px-4 py-3">
                 <p className="font-mono text-[10px] tracking-wide text-[#71717A] uppercase">
-                  Ping (Median · {PING_SAMPLES} sampel)
+                  {pick(`Ping (Median · ${PING_SAMPLES} sampel)`, `Ping (Median · ${PING_SAMPLES} samples)`)}
                 </p>
                 <p
                   data-testid="metric-ping"
@@ -759,7 +819,7 @@ export default function NetSpeedtestPage() {
 
               <div className="rounded-lg border border-white/[0.08] bg-[#0A0A0C] px-4 py-3">
                 <p className="font-mono text-[10px] tracking-wide text-[#71717A] uppercase">
-                  Jitter (Variasi RTT)
+                  {pick('Jitter (Variasi RTT)', 'Jitter (RTT Variance)')}
                 </p>
                 <p
                   data-testid="metric-jitter"
@@ -772,7 +832,7 @@ export default function NetSpeedtestPage() {
 
               <div className="col-span-2 rounded-lg border border-white/[0.08] bg-[#0A0A0C] px-4 py-3 sm:col-span-1">
                 <p className="font-mono text-[10px] tracking-wide text-[#71717A] uppercase">
-                  Edge &amp; Payload Uji
+                  {pick('Edge & Payload Uji', 'Edge & Test Payload')}
                 </p>
                 <p className="mt-1 truncate font-mono text-sm font-medium text-[#F4F4F5]">
                   {result.server.colo
@@ -782,7 +842,7 @@ export default function NetSpeedtestPage() {
                 <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#71717A]">
                   {result.downloadedBytes > 0
                     ? `↓ ${formatBytes(result.downloadedBytes)} / ↑ ${formatBytes(result.uploadedBytes)}`
-                    : 'Menunggu pengukuran'}
+                    : pick('Menunggu pengukuran', 'Waiting for measurement')}
                 </p>
               </div>
             </div>
@@ -795,11 +855,15 @@ export default function NetSpeedtestPage() {
             />
 
             <p className="text-[11px] text-[#71717A]">
-              Metodologi: Ping dikoreksi header <span className="font-mono">Server-Timing</span>;
-              Download &amp; Upload dihitung dari jendela sampling hingga{' '}
-              {Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)} detik/fase (membuang sampel TCP
-              slow-start pertama saat ≥ 4 sampel tersedia) untuk menampilkan Average, Max, dan Min
-              Mbps.
+              {pick(
+                'Metodologi: Ping dikoreksi header Server-Timing; Download & Upload dihitung dari jendela sampling hingga ',
+                'Methodology: Ping is Server-Timing adjusted; Download & Upload are sampled over up to ',
+              )}
+              {Math.round(SPEEDTEST_STAGE_BUDGET_MS / 1000)}
+              {pick(
+                ' detik/fase (membuang sampel TCP slow-start pertama saat ≥ 4 sampel tersedia) untuk menampilkan Average, Max, dan Min Mbps.',
+                's/phase (trimming the initial TCP slow-start sample when ≥ 4 samples exist) to compute Average, Max, and Min Mbps.',
+              )}
             </p>
           </section>
 
@@ -815,10 +879,13 @@ export default function NetSpeedtestPage() {
                   className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
                 >
                   <Zap className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Benchmark Latensi DNS-over-HTTPS (DoH)</span>
+                  <span>{pick('Benchmark Latensi DNS-over-HTTPS (DoH)', 'DNS-over-HTTPS (DoH) Latency Benchmark')}</span>
                 </h2>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                  Mengirim 1 pemanasan koneksi + {DOH_TIMED_SAMPLES} kueri DNS nyata (RFC 8484) berurutan ke tiap resolver menggunakan{' '}
+                  {pick(
+                    `Mengirim 1 pemanasan koneksi + ${DOH_TIMED_SAMPLES} kueri DNS nyata (RFC 8484) berurutan ke tiap resolver menggunakan `,
+                    `Sends 1 connection warmup + ${DOH_TIMED_SAMPLES} real sequential DNS queries (RFC 8484) to each resolver timed with `,
+                  )}
                   <span className="font-mono text-[#F4F4F5]">performance.now()</span>.
                 </p>
               </div>
@@ -833,7 +900,11 @@ export default function NetSpeedtestPage() {
                     className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-white/[0.14] bg-[#17191F] px-4 text-xs font-semibold text-[#F4F4F5] transition-colors hover:border-white/[0.24] hover:bg-[#1E2028] sm:min-h-[36px]"
                   >
                     <Play className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{dohResults.length ? 'Ulangi Uji DoH' : 'Uji Latensi DoH'}</span>
+                    <span>
+                      {dohResults.length
+                        ? pick('Ulangi Uji DoH', 'Re-run DoH Test')
+                        : pick('Uji Latensi DoH', 'Test DoH Latency')}
+                    </span>
                   </button>
                 ) : (
                   <button
@@ -844,14 +915,19 @@ export default function NetSpeedtestPage() {
                     className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-4 text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/20 sm:min-h-[36px]"
                   >
                     <Square className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Hentikan DoH</span>
+                    <span>{pick('Hentikan DoH', 'Stop DoH')}</span>
                   </button>
                 )}
               </div>
             </div>
 
             {dohStopped && (
-              <p className="text-xs text-[#A1A1AA]">Benchmark DoH dihentikan sebelum semua resolver selesai.</p>
+              <p className="text-xs text-[#A1A1AA]">
+                {pick(
+                  'Benchmark DoH dihentikan sebelum semua resolver selesai.',
+                  'DoH benchmark stopped before all resolvers completed.',
+                )}
+              </p>
             )}
 
             <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0A0A0C]">
@@ -875,7 +951,7 @@ export default function NetSpeedtestPage() {
                             className="inline-flex items-center gap-1 rounded border border-[#38BDF8]/35 bg-[#38BDF8]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#38BDF8]"
                           >
                             <CheckCircle2 className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
-                            Tercepat
+                            {pick('Tercepat', 'Fastest')}
                           </span>
                         )}
                       </div>
@@ -901,12 +977,14 @@ export default function NetSpeedtestPage() {
                               className="font-mono text-sm font-semibold tabular-nums text-[#F4F4F5]"
                             >
                               {formatMetric(entry.averageMs, 1)}{' '}
-                              <span className="text-xs font-normal text-[#71717A]">ms rata-rata</span>
+                              <span className="text-xs font-normal text-[#71717A]">
+                                {pick('ms rata-rata', 'ms avg')}
+                              </span>
                             </p>
                             <p className="font-mono text-[11px] tabular-nums text-[#71717A]">
                               min {formatMetric(entry.minMs, 1)} ms
                               {entry.status === 'opaque'
-                                ? ' · opaque RTT (tanpa header CORS)'
+                                ? pick(' · opaque RTT (tanpa header CORS)', ' · opaque RTT (no CORS headers)')
                                 : entry.rcode === 0
                                   ? ` · NOERROR (${entry.answerCount ?? 0} ans)`
                                   : ` · RCODE ${entry.rcode}`}
@@ -915,7 +993,7 @@ export default function NetSpeedtestPage() {
                         )
                       ) : (
                         <span className="font-mono text-xs text-[#71717A]">
-                          {isPending ? 'Mengukur…' : 'Belum diuji'}
+                          {isPending ? pick('Mengukur…', 'Measuring…') : pick('Belum diuji', 'Not tested')}
                         </span>
                       )}
                     </div>
@@ -926,18 +1004,17 @@ export default function NetSpeedtestPage() {
 
             <div className="flex flex-col justify-between gap-3 pt-1 text-xs text-[#A1A1AA] sm:flex-row sm:items-center">
               <p className="text-[11px] text-[#71717A]">
-                Catatan kejujuran: Semua kueri DoH diuji langsung melalui mode{' '}
-                <span className="font-mono">CORS</span>. Di lingkungan{' '}
-                <span className="font-mono">COEP: require-corp</span>, resolver tanpa header
-                CORS/CORP konsisten (AdGuard / Quad9 HTTP/3) dilewati agar tidak memicu blokir
-                COEP — sementara seluruh IP/DoT tetap dapat dipilih di Network Optimizer.
+                {pick(
+                  'Catatan kejujuran: Semua kueri DoH diuji langsung melalui mode CORS. Di lingkungan COEP: require-corp, resolver tanpa header CORS/CORP konsisten (AdGuard / Quad9 HTTP/3) dilewati agar tidak memicu blokir COEP — sementara seluruh IP/DoT tetap dapat dipilih di Network Optimizer.',
+                  'Transparency note: All DoH queries run directly in CORS mode. Under COEP: require-corp, resolvers without consistent CORS/CORP headers (AdGuard / Quad9 HTTP/3) are skipped to avoid COEP blocking — all resolver IPs/DoT remain available in Network Optimizer.',
+                )}
               </p>
 
               <Link
                 to="/net-optimizer"
                 className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-md border border-white/[0.10] bg-[#17191F] px-3.5 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-[#38BDF8]/50 hover:text-[#38BDF8] sm:min-h-[34px]"
               >
-                <span>Gunakan di Network Optimizer</span>
+                <span>{pick('Gunakan di Network Optimizer', 'Use in Network Optimizer')}</span>
                 <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               </Link>
             </div>

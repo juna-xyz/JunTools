@@ -1,4 +1,5 @@
 import { Loader2, X } from 'lucide-react'
+import { useT } from '../../core/preferences'
 
 interface StickyMobileBarProps {
   summary: string
@@ -23,10 +24,13 @@ export function StickyMobileBar({
   onAction,
   disabled = false,
   isLoading = false,
-  loadingLabel = 'Memproses…',
+  loadingLabel,
   onCancel,
   testId = 'sticky-mobile-bar',
 }: StickyMobileBarProps) {
+  const { pick } = useT()
+  const resolvedLoadingLabel = loadingLabel ?? pick('Memproses…', 'Processing…')
+
   return (
     <div
       data-testid={testId}
@@ -47,7 +51,7 @@ export function StickyMobileBar({
             <button
               type="button"
               onClick={onCancel}
-              aria-label="Batalkan proses"
+              aria-label={pick('Batalkan proses', 'Cancel processing')}
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-white/[0.12] bg-[#17191F] text-[#A1A1AA] transition-colors hover:text-[#F4F4F5]"
             >
               <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
@@ -63,7 +67,7 @@ export function StickyMobileBar({
             {isLoading ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                <span>{loadingLabel}</span>
+                <span>{resolvedLoadingLabel}</span>
               </>
             ) : (
               <span>{actionLabel}</span>

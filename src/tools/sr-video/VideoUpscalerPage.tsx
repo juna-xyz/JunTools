@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Database,
   Download,
   Film,
   Loader2,
@@ -11,6 +12,8 @@ import {
   Play,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -25,10 +28,11 @@ import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { sanitizeFileNameWithExt } from '../../core/download'
 import { formatBytes } from '../../core/format'
+import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { JunSrSubNav } from '../junsr/JunSrSubNav'
 import { useVideoUpscaler } from './hooks/useVideoUpscaler'
-import { VIDEO_SR_LEVELS, type VideoSrLevelId } from './types'
+import { VIDEO_AI_FPS_OPTIONS, VIDEO_SR_LEVELS, type VideoSrLevelId } from './types'
 
 const LEVEL_ORDER: readonly VideoSrLevelId[] = ['l1-fast', 'l2-balanced', 'l3-ultra']
 
@@ -41,6 +45,7 @@ function formatDuration(seconds: number | null): string {
 }
 
 export default function VideoUpscalerPage() {
+  const { locale, pick } = useT()
   const {
     engineState,
     runtimeInfo,
@@ -58,6 +63,10 @@ export default function VideoUpscalerPage() {
     error,
     isMobileViewport,
     showSoftWarning,
+    aiGuardrail,
+    estimatedAiFrames,
+    aiCacheStatus,
+    clearAiCache,
     ensureEngineReady,
     loadFile,
     updateVideoMetadata,
@@ -71,19 +80,39 @@ export default function VideoUpscalerPage() {
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
   const [mobileCompareTab, setMobileCompareTab] = useState<'after' | 'before'>('after')
   const [isSyncedPlaying, setIsSyncedPlaying] = useState(false)
+  const [clearingCache, setClearingCache] = useState(false)
   const beforeVideoRef = useRef<HTMLVideoElement>(null)
   const afterVideoRef = useRef<HTMLVideoElement>(null)
 
   const wakeLockActive = useWakeLock(isProcessing)
 
   useEffect(() => {
-    document.title = 'Video Upscaler (3-Level FFmpeg WASM) — JunSR | JunTools'
-  }, [])
+    document.title =
+      locale === 'en'
+        ? 'Video Upscaler (3-Level AI & FFmpeg) — JunSR | JunTools'
+        : 'Video Upscaler (3-Level AI & FFmpeg) — JunSR | JunTools'
+  }, [locale])
 
   const activeLevelSpec = VIDEO_SR_LEVELS[settings.level]
   const sanitizedPreview = sanitizeFileNameWithExt(outputFileName || 'video-sr', 'mp4')
   const isMultiThread = runtimeInfo.mode === 'multi-thread'
   const canDownloadMobile = Boolean(result && !isProcessing && !hasStaleResult)
+  const hasAnyCachedModel = Boolean(
+    aiCacheStatus['espcn-x3'] || aiCacheStatus['realesr-general-x4v3'],
+  )
+  const maxAiFrames =
+    (isMobileViewport ? activeLevelSpec.aiMaxFramesMobile : activeLevelSpec.aiMaxFramesDesktop) ??
+    120
+
+  const handleClearCache = async () => {
+    if (clearingCache || isProcessing) return
+    setClearingCache(true)
+    try {
+      await clearAiCache()
+    } finally {
+      setClearingCache(false)
+    }
+  }
 
   const handleStartUpscale = () => {
     setIsSyncedPlaying(false)
@@ -117,15 +146,21 @@ export default function VideoUpscalerPage() {
     <div className={`space-y-6 ${video ? 'pb-24 md:pb-0' : ''}`}>
       <ToolHeader
         suiteName="JunSR"
-        categoryLabel="Super Resolution Video · 3 Level FFmpeg"
+        categoryLabel={pick('Super Resolution Video · AI & FFmpeg', 'Video Super Resolution · AI & FFmpeg')}
         title="Video Upscaler"
-        description="Perbesar resolusi video MP4, MOV, WebM, & MKV hingga 4K dengan 3 level filter nyata FFmpeg WebAssembly (hqdn3d, Lanczos, & CAS)."
+        description={pick(
+          'Perbesar resolusi video MP4, MOV, WebM, & MKV hingga 1440p/4K langsung di browser memakai Fast DSP FFmpeg WASM atau inferensi AI ONNX per-frame.',
+          'Upscale MP4, MOV, WebM & MKV clips directly in your browser using Fast DSP FFmpeg WASM or per-frame client-side ONNX AI inference.',
+        )}
         rightSlot={
           <div className="flex flex-wrap items-center gap-2.5">
             <JunSrSubNav />
             <div
               data-testid="sr-ffmpeg-engine-status"
-              title={runtimeInfo.fallbackReason ?? 'SharedArrayBuffer aktif (COOP/COEP)'}
+              title={
+                runtimeInfo.fallbackReason ??
+                pick('SharedArrayBuffer aktif (COOP/COEP)', 'SharedArrayBuffer active (COOP/COEP)')
+              }
               className="inline-flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#111216] px-2.5 py-1.5 font-mono text-[11px]"
             >
               {engineState === 'loading' && (
@@ -136,7 +171,8 @@ export default function VideoUpscalerPage() {
                     aria-hidden="true"
                   />
                   <span className="text-[#A1A1AA]">
-                    Memuat FFmpeg {isMultiThread ? 'Multi-Thread' : 'WASM'}…
+                    {pick('Memuat FFmpeg', 'Loading FFmpeg')}{' '}
+                    {isMultiThread ? 'Multi-Thread' : 'WASM'}…
                   </span>
                 </>
               )}
@@ -149,26 +185,32 @@ export default function VideoUpscalerPage() {
                     aria-hidden="true"
                   />
                   <span className="text-[#A1A1AA]">
-                    {isMultiThread ? 'FFmpeg Multi-Thread' : 'FFmpeg Single-Thread (fallback)'}
+                    {isMultiThread
+                      ? 'FFmpeg Multi-Thread'
+                      : pick('FFmpeg Single-Thread (fallback)', 'FFmpeg Single-Thread (fallback)')}
                   </span>
                 </>
               )}
               {engineState === 'idle' && (
                 <>
                   <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" aria-hidden="true" />
-                  <span className="text-[#71717A]">FFmpeg siap dimuat</span>
+                  <span className="text-[#71717A]">
+                    {pick('FFmpeg siap dimuat', 'FFmpeg ready to load')}
+                  </span>
                 </>
               )}
               {engineState === 'error' && (
                 <>
                   <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-hidden="true" />
-                  <span className="text-red-400">Gagal memuat engine</span>
+                  <span className="text-red-400">
+                    {pick('Gagal memuat engine', 'Engine load failed')}
+                  </span>
                   <button
                     type="button"
                     onClick={() => void ensureEngineReady()}
                     className="inline-flex min-h-[44px] items-center px-1.5 text-[#F4F4F5] underline hover:text-white sm:min-h-0 sm:px-0"
                   >
-                    Coba lagi
+                    {pick('Coba lagi', 'Retry')}
                   </button>
                 </>
               )}
@@ -195,30 +237,76 @@ export default function VideoUpscalerPage() {
             multiple={false}
             onFilesSelected={loadFile}
             accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv"
-            title="Tarik 1 file video MP4, MOV, WebM, atau MKV ke sini, atau pilih dari perangkat"
-            subtitle={`Batas aman: maks ${
-              isMobileViewport ? '40 MB (mobile)' : '120 MB (desktop)'
-            } · Output MP4 (H.264)`}
-            ariaLabel="Pilih satu file video untuk di-upscale"
+            title={pick(
+              'Tarik 1 file video MP4, MOV, WebM, atau MKV ke sini, atau pilih dari perangkat',
+              'Drop 1 MP4, MOV, WebM, or MKV video here, or browse from device',
+            )}
+            subtitle={pick(
+              `Batas aman: maks ${isMobileViewport ? '40 MB (mobile)' : '120 MB (desktop)'} · Output MP4 (H.264)`,
+              `Safe limit: max ${isMobileViewport ? '40 MB (mobile)' : '120 MB (desktop)'} · Output MP4 (H.264)`,
+            )}
+            ariaLabel={pick('Pilih satu file video untuk di-upscale', 'Choose one video file to upscale')}
           />
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {LEVEL_ORDER.map((id) => {
               const spec = VIDEO_SR_LEVELS[id]
+              const isCached = spec.modelId ? aiCacheStatus[spec.modelId] : false
               return (
                 <div key={id} className="surface-panel rounded-lg p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#38BDF8]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#38BDF8]">
+                      {spec.engineKind === 'ai' && (
+                        <Sparkles className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                      )}
                       {spec.badge}
                     </span>
-                    <span className="font-mono text-[10px] text-[#71717A]">{spec.scaleFactor}×</span>
+                    <div className="flex items-center gap-1">
+                      <span className="rounded border border-white/[0.08] bg-[#17191F] px-1.5 py-0.5 font-mono text-[9px] text-[#A1A1AA]">
+                        {spec.engineBadge}
+                      </span>
+                      {isCached && (
+                        <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
+                          {pick('Tersimpan', 'Cached')}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <p className="mt-1 text-xs font-semibold text-[#F4F4F5]">{spec.name}</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[#A1A1AA]">{spec.algorithm}</p>
+                  <p className="mt-1.5 text-xs font-semibold text-[#F4F4F5]">
+                    {pick(spec.name, spec.nameEn)}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-[#71717A]">{spec.algorithm}</p>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#A1A1AA]">
+                    {pick(spec.description, spec.descriptionEn)}
+                  </p>
                 </div>
               )
             })}
           </div>
+
+          {hasAnyCachedModel && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#111216] px-3.5 py-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 text-[#A1A1AA]">
+                <Database className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.5} aria-hidden="true" />
+                <span>
+                  {pick(
+                    'Model AI tersimpan offline di cache browser',
+                    'AI models cached locally for offline reuse',
+                  )}
+                </span>
+              </span>
+              <button
+                type="button"
+                id="sr-video-clear-cache-landing-btn"
+                disabled={clearingCache}
+                onClick={handleClearCache}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded border border-white/[0.08] bg-[#17191F] px-3 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[30px]"
+              >
+                <Trash2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                <span>{pick('Hapus Cache AI', 'Clear AI Cache')}</span>
+              </button>
+            </div>
+          )}
 
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -226,6 +314,26 @@ export default function VideoUpscalerPage() {
         </section>
       ) : (
         <div className="space-y-4">
+          {aiGuardrail && (
+            <div
+              role="alert"
+              data-testid="sr-video-ai-guardrail"
+              className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-[#111216] px-3.5 py-3 text-xs"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <div className="space-y-1">
+                <p className="font-medium text-[#F4F4F5]">
+                  {pick('Batas Aman Model AI Video', 'AI Video Safety Guardrail')}
+                </p>
+                <p className="text-[#A1A1AA]">{pick(aiGuardrail.messageId, aiGuardrail.messageEn)}</p>
+              </div>
+            </div>
+          )}
+
           {showSoftWarning && (
             <div
               role="alert"
@@ -239,14 +347,16 @@ export default function VideoUpscalerPage() {
               />
               <div className="space-y-0.5">
                 <p className="font-medium text-[#F4F4F5]">
-                  Klip berdurasi/ukuran cukup berat ({formatBytes(video.size)}
-                  {video.duration !== null ? ` · ${formatDuration(video.duration)}` : ''})
+                  {pick(
+                    `Klip berdurasi/ukuran cukup berat (${formatBytes(video.size)}${video.duration !== null ? ` · ${formatDuration(video.duration)}` : ''})`,
+                    `Heavy clip size/duration (${formatBytes(video.size)}${video.duration !== null ? ` · ${formatDuration(video.duration)}` : ''})`,
+                  )}
                 </p>
                 <p className="text-[#A1A1AA]">
-                  Pemrosesan Super Resolution video di browser ({runtimeInfo.mode}) menguras CPU &amp;
-                  memori. Disarankan memakai{' '}
-                  <span className="text-[#F4F4F5]">Level 1 (Fast Crisp)</span> atau klip singkat
-                  agar proses tetap cepat dan stabil.
+                  {pick(
+                    `Pemrosesan Super Resolution video di browser (${runtimeInfo.mode}) menguras CPU & memori. Disarankan klip singkat agar proses cepat & stabil.`,
+                    `In-browser video super resolution (${runtimeInfo.mode}) uses heavy CPU & memory. Short clips keep execution fast and stable.`,
+                  )}
                 </p>
               </div>
             </div>
@@ -264,10 +374,10 @@ export default function VideoUpscalerPage() {
                 aria-hidden="true"
               />
               <p className="text-[#A1A1AA]">
-                Resolusi sumber ({video.width}×{video.height}) sudah menyamai atau melewati batas
-                maksimal aman <span className="text-[#F4F4F5]">{activeLevelSpec.badge}</span> (
-                {targetEstimate.capWidth}×{targetEstimate.capHeight}). Filter akan mempertahankan
-                resolusi aman sambil menjalankan denoise &amp; penajaman detail nyata.
+                {pick('Resolusi sumber ', 'Source resolution ')}({video.width}×{video.height}){' '}
+                {pick('sudah menyamai atau melewati batas aman ', 'already meets or exceeds the safe limit of ')}{' '}
+                <span className="text-[#F4F4F5]">{activeLevelSpec.badge}</span> ({targetEstimate.capWidth}×
+                {targetEstimate.capHeight}).
               </p>
             </div>
           )}
@@ -277,9 +387,9 @@ export default function VideoUpscalerPage() {
               <ProgressBar
                 current={progressPercent}
                 total={100}
-                label={statusLabel || 'Memproses Super Resolution video…'}
-                sublabel={`${video.name} · ${activeLevelSpec.name}${
-                  settings.muteAudio ? ' · Tanpa Audio' : ''
+                label={statusLabel || pick('Memproses Super Resolution video…', 'Processing video Super Resolution…')}
+                sublabel={`${video.name} · ${pick(activeLevelSpec.name, activeLevelSpec.nameEn)}${
+                  settings.muteAudio ? pick(' · Tanpa Audio', ' · Muted') : ''
                 }`}
                 indeterminate={progressPercent === 0}
               />
@@ -298,24 +408,38 @@ export default function VideoUpscalerPage() {
                   >
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
                             <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                           </span>
                           <p className="text-sm font-medium text-[#F4F4F5]">
-                            Upscale selesai ({(result.elapsedMs / 1000).toFixed(1)} dtk ·{' '}
-                            {result.threadingMode})
+                            {pick(
+                              `Upscale selesai (${(result.elapsedMs / 1000).toFixed(1)} dtk · ${result.threadingMode})`,
+                              `Upscale complete (${(result.elapsedMs / 1000).toFixed(1)} s · ${result.threadingMode})`,
+                            )}
                           </p>
+                          {result.aiBackend && (
+                            <span
+                              data-testid="sr-video-ai-backend-badge"
+                              className="rounded border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#38BDF8]"
+                            >
+                              {result.aiBackend}
+                              {result.processedFrames ? ` · ${result.processedFrames} frames` : ''}
+                            </span>
+                          )}
                         </div>
                         <p className="pl-7 font-mono text-xs tabular-nums text-[#A1A1AA]">
                           {result.inputWidth && result.inputHeight
                             ? `${result.inputWidth}×${result.inputHeight}`
-                            : 'Asli'}{' '}
+                            : pick('Asli', 'Original')}{' '}
                           →{' '}
                           <span className="font-medium text-[#F4F4F5]">
                             {result.outputWidth && result.outputHeight
                               ? `${result.outputWidth}×${result.outputHeight}`
-                              : VIDEO_SR_LEVELS[result.level].name}
+                              : pick(
+                                  VIDEO_SR_LEVELS[result.level].name,
+                                  VIDEO_SR_LEVELS[result.level].nameEn,
+                                )}
                           </span>{' '}
                           · {formatBytes(result.outputSize)}
                         </p>
@@ -329,7 +453,7 @@ export default function VideoUpscalerPage() {
                           className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
                         >
                           <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Unduh MP4</span>
+                          <span>{pick('Unduh MP4', 'Download MP4')}</span>
                         </button>
                         <ShareFileButton
                           id="sr-video-share-btn"
@@ -348,7 +472,7 @@ export default function VideoUpscalerPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-2.5">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-medium text-[#F4F4F5]">
-                          Perbandingan Before / After
+                          {pick('Perbandingan Before / After', 'Before / After Comparison')}
                         </span>
                         <div className="inline-flex items-center rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5 md:hidden">
                           <button
@@ -385,12 +509,12 @@ export default function VideoUpscalerPage() {
                         {isSyncedPlaying ? (
                           <>
                             <Pause className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
-                            <span>Jeda Sinkron</span>
+                            <span>{pick('Jeda Sinkron', 'Sync Pause')}</span>
                           </>
                         ) : (
                           <>
                             <Play className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.75} aria-hidden="true" />
-                            <span>Putar Sinkron</span>
+                            <span>{pick('Putar Sinkron', 'Sync Play')}</span>
                           </>
                         )}
                       </button>
@@ -402,7 +526,10 @@ export default function VideoUpscalerPage() {
                           mobileCompareTab === 'before' ? 'block' : 'hidden md:block'
                         }`}
                       >
-                        <div className="overflow-hidden rounded-md border border-white/[0.06] bg-black">
+                        <div
+                          data-theme-preserve="dark"
+                          className="overflow-hidden rounded-md border border-white/[0.06] bg-black"
+                        >
                           <video
                             ref={beforeVideoRef}
                             src={video.previewUrl}
@@ -414,7 +541,7 @@ export default function VideoUpscalerPage() {
                           />
                         </div>
                         <figcaption className="flex items-center justify-between font-mono text-[11px] text-[#A1A1AA]">
-                          <span>Before (Asli)</span>
+                          <span>{pick('Before (Asli)', 'Before (Original)')}</span>
                           <span className="text-[#71717A]">
                             {video.width && video.height ? `${video.width}×${video.height}` : '—'} ·{' '}
                             {formatBytes(video.size)}
@@ -427,7 +554,10 @@ export default function VideoUpscalerPage() {
                           mobileCompareTab === 'after' ? 'block' : 'hidden md:block'
                         }`}
                       >
-                        <div className="overflow-hidden rounded-md border border-[#38BDF8]/30 bg-black">
+                        <div
+                          data-theme-preserve="dark"
+                          className="overflow-hidden rounded-md border border-[#38BDF8]/30 bg-black"
+                        >
                           <video
                             ref={afterVideoRef}
                             src={result.previewUrl}
@@ -490,11 +620,11 @@ export default function VideoUpscalerPage() {
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[34px]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Ganti Video</span>
+                      <span>{pick('Ganti Video', 'Change Video')}</span>
                     </button>
                   </div>
 
-                  <div className="bg-[#0A0A0C] p-3">
+                  <div data-theme-preserve="dark" className="bg-[#0A0A0C] p-3">
                     <video
                       src={video.previewUrl}
                       controls
@@ -512,7 +642,9 @@ export default function VideoUpscalerPage() {
 
               {result && (
                 <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#111216] px-4 py-2.5 text-xs text-[#A1A1AA]">
-                  <span className="truncate font-mono text-[11px]">Sumber: {video.name}</span>
+                  <span className="truncate font-mono text-[11px]">
+                    {pick('Sumber', 'Source')}: {video.name}
+                  </span>
                   <button
                     type="button"
                     disabled={isProcessing}
@@ -520,18 +652,21 @@ export default function VideoUpscalerPage() {
                     className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 font-medium text-[#F4F4F5] hover:text-[#38BDF8] sm:min-h-[28px]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Ganti Video</span>
+                    <span>{pick('Ganti Video', 'Change Video')}</span>
                   </button>
                 </div>
               )}
             </div>
 
             {/* Right ~30%: Sticky 3-Level Inspector */}
-            <aside aria-label="Pengaturan Super Resolution Video" className="w-full lg:sticky lg:top-[72px]">
+            <aside
+              aria-label={pick('Pengaturan Super Resolution Video', 'Video Super Resolution Settings')}
+              className="w-full lg:sticky lg:top-[72px]"
+            >
               <div className="surface-panel overflow-hidden rounded-lg">
                 <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
                   <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
-                    Pipeline Video SR
+                    {pick('Pipeline Video SR', 'Video SR Pipeline')}
                   </h2>
                   <span className="font-mono text-[11px] text-[#38BDF8]">
                     {activeLevelSpec.badge}
@@ -552,9 +687,12 @@ export default function VideoUpscalerPage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#F4F4F5]">Pengaturan Video SR</p>
+                      <p className="text-xs font-semibold text-[#F4F4F5]">
+                        {pick('Pengaturan Video SR', 'Video SR Settings')}
+                      </p>
                       <p className="truncate font-mono text-[11px] text-[#71717A]">
-                        {activeLevelSpec.name}
+                        {pick(activeLevelSpec.name, activeLevelSpec.nameEn)}
+                        {activeLevelSpec.engineKind === 'ai' ? ` · ${settings.aiFps}fps` : ''}
                         {settings.muteAudio ? ' · Mute' : ''}
                       </p>
                     </div>
@@ -577,7 +715,7 @@ export default function VideoUpscalerPage() {
                       className="rounded-md border border-white/[0.06] bg-[#0A0A0C] p-3 font-mono text-xs"
                     >
                       <div className="flex items-center justify-between text-[10px] text-[#71717A]">
-                        <span>ESTIMASI DIMENSI</span>
+                        <span>{pick('ESTIMASI DIMENSI', 'DIMENSION ESTIMATE')}</span>
                         <span>CRF {activeLevelSpec.crf}</span>
                       </div>
                       <p className="mt-1 text-sm font-semibold tabular-nums text-[#F4F4F5]">
@@ -585,8 +723,8 @@ export default function VideoUpscalerPage() {
                         {targetEstimate.targetHeight}
                       </p>
                       <p className="mt-0.5 text-[10px] text-[#71717A]">
-                        Batas aman: {targetEstimate.capWidth}×{targetEstimate.capHeight} (H.264
-                        yuv420p)
+                        {pick('Batas aman', 'Safe ceiling')}: {targetEstimate.capWidth}×
+                        {targetEstimate.capHeight} (H.264 yuv420p)
                       </p>
                     </div>
                   )}
@@ -594,12 +732,13 @@ export default function VideoUpscalerPage() {
                   {/* 3 Level Cards */}
                   <fieldset disabled={isProcessing} className="space-y-1.5">
                     <legend className="text-[11px] font-medium text-[#A1A1AA]">
-                      Level Super Resolution FFmpeg
+                      {pick('Level Super Resolution Nyata', 'Real Super Resolution Levels')}
                     </legend>
                     <div className="space-y-2">
                       {LEVEL_ORDER.map((id) => {
                         const spec = VIDEO_SR_LEVELS[id]
                         const active = settings.level === id
+                        const isCached = spec.modelId ? aiCacheStatus[spec.modelId] : false
                         return (
                           <button
                             key={id}
@@ -615,7 +754,7 @@ export default function VideoUpscalerPage() {
                             }`}
                           >
                             <div className="min-w-0 space-y-0.5">
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span
                                   className={`font-mono text-[10px] uppercase ${
                                     active ? 'text-[#38BDF8]' : 'text-[#71717A]'
@@ -628,14 +767,22 @@ export default function VideoUpscalerPage() {
                                     active ? 'text-[#F4F4F5]' : 'text-[#A1A1AA]'
                                   }`}
                                 >
-                                  {spec.name}
+                                  {pick(spec.name, spec.nameEn)}
                                 </span>
+                                <span className="rounded border border-white/[0.08] bg-[#111216] px-1.5 py-0.5 font-mono text-[9px] text-[#A1A1AA]">
+                                  {spec.engineBadge}
+                                </span>
+                                {isCached && (
+                                  <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
+                                    {pick('Cache', 'Cached')}
+                                  </span>
+                                )}
                               </div>
                               <p className="font-mono text-[10px] text-[#71717A]">
                                 {spec.algorithm}
                               </p>
                               <p className="text-[11px] leading-snug text-[#A1A1AA]">
-                                {spec.description}
+                                {pick(spec.description, spec.descriptionEn)}
                               </p>
                             </div>
                             <span
@@ -649,6 +796,62 @@ export default function VideoUpscalerPage() {
                       })}
                     </div>
                   </fieldset>
+
+                  {/* AI Sampling FPS selector when L2/L3 AI active */}
+                  {activeLevelSpec.engineKind === 'ai' && (
+                    <fieldset disabled={isProcessing} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <legend className="text-[11px] font-medium text-[#A1A1AA]">
+                          {pick('Sampling Frame AI (FPS)', 'AI Frame Sampling (FPS)')}
+                        </legend>
+                        <span className="font-mono text-[10px] text-[#71717A]">
+                          {estimatedAiFrames !== null
+                            ? `~${estimatedAiFrames}/${maxAiFrames} frames`
+                            : `${pick('Maks', 'Max')} ${maxAiFrames} frames`}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
+                        {VIDEO_AI_FPS_OPTIONS.map((fpsVal) => {
+                          const active = settings.aiFps === fpsVal
+                          return (
+                            <button
+                              key={fpsVal}
+                              type="button"
+                              id={`sr-video-ai-fps-${fpsVal}`}
+                              aria-pressed={active}
+                              onClick={() => updateSettings({ aiFps: fpsVal })}
+                              className={`min-h-[44px] rounded font-mono text-xs font-medium transition-colors sm:min-h-[32px] ${
+                                active
+                                  ? 'bg-[#17191F] text-[#F4F4F5] ring-1 ring-white/[0.12]'
+                                  : 'text-[#71717A] hover:text-[#A1A1AA]'
+                              }`}
+                            >
+                              {fpsVal}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </fieldset>
+                  )}
+
+                  {hasAnyCachedModel && (
+                    <div className="flex items-center justify-between gap-2 rounded-md border border-white/[0.06] bg-[#0A0A0C] px-3 py-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+                        <Database className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.5} aria-hidden="true" />
+                        <span>{pick('Model AI di Cache Lokal', 'AI Models Cached')}</span>
+                      </span>
+                      <button
+                        type="button"
+                        id="sr-video-clear-cache-btn"
+                        disabled={isProcessing || clearingCache}
+                        onClick={handleClearCache}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded px-2 text-[11px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-40 sm:min-h-[28px]"
+                      >
+                        <Trash2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                        <span>{pick('Hapus Cache', 'Clear')}</span>
+                      </button>
+                    </div>
+                  )}
 
                   {/* Mute Audio Toggle */}
                   <button
@@ -671,9 +874,11 @@ export default function VideoUpscalerPage() {
                         <Volume2 className="h-4 w-4 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
                       )}
                       <div>
-                        <p className="text-xs font-medium text-[#F4F4F5]">Hapus Audio (Mute)</p>
+                        <p className="text-xs font-medium text-[#F4F4F5]">
+                          {pick('Hapus Audio (Mute)', 'Remove Audio (Mute)')}
+                        </p>
                         <p className="font-mono text-[10px] text-[#71717A]">
-                          Lebih cepat &amp; hemat memori
+                          {pick('Lebih cepat & hemat memori', 'Faster & uses less RAM')}
                         </p>
                       </div>
                     </div>
@@ -697,7 +902,7 @@ export default function VideoUpscalerPage() {
                       htmlFor="sr-video-filename-input"
                       className="block text-[11px] font-medium text-[#A1A1AA]"
                     >
-                      Nama File Output
+                      {pick('Nama File Output', 'Output Filename')}
                     </label>
                     <input
                       id="sr-video-filename-input"
@@ -719,14 +924,19 @@ export default function VideoUpscalerPage() {
                     type="button"
                     id="sr-video-start-btn"
                     data-testid="sr-video-start-btn"
-                    disabled={isProcessing}
+                    disabled={isProcessing || Boolean(aiGuardrail)}
                     onClick={handleStartUpscale}
                     className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A]"
                   >
                     {isProcessing ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Memproses ({progressPercent}%)…</span>
+                        <span>
+                          {pick(
+                            `Memproses (${progressPercent}%)…`,
+                            `Processing (${progressPercent}%)…`,
+                          )}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -741,10 +951,10 @@ export default function VideoUpscalerPage() {
                       type="button"
                       id="sr-video-cancel-btn"
                       onClick={cancelProcessing}
-                      className="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] sm:min-h-[36px]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Batalkan</span>
+                      <span>{pick('Batalkan', 'Cancel')}</span>
                     </button>
                   )}
                 </div>
@@ -760,12 +970,14 @@ export default function VideoUpscalerPage() {
             }
             subsummary={
               canDownloadMobile && result
-                ? `Selesai · ${formatBytes(result.outputSize)}`
-                : activeLevelSpec.name
+                ? `${pick('Selesai', 'Done')} · ${formatBytes(result.outputSize)}`
+                : pick(activeLevelSpec.name, activeLevelSpec.nameEn)
             }
-            actionLabel={canDownloadMobile ? 'Unduh MP4' : `Upscale ${activeLevelSpec.badge}`}
+            actionLabel={
+              canDownloadMobile ? pick('Unduh MP4', 'Download MP4') : `Upscale ${activeLevelSpec.badge}`
+            }
             onAction={canDownloadMobile ? downloadResult : handleStartUpscale}
-            disabled={false}
+            disabled={Boolean(aiGuardrail) && !canDownloadMobile}
             isLoading={isProcessing}
             loadingLabel={`${progressPercent}%`}
             onCancel={isProcessing ? cancelProcessing : undefined}
