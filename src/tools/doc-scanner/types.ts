@@ -18,6 +18,14 @@ export interface ScannedDocPage {
   height: number
   sourceLabel: string
   createdAtMs: number
+  perceptualHash: string
+  perceptualHashRotated?: string
+}
+
+export interface DuplicatePageAlert {
+  newPageId: string
+  occurrenceCount: number
+  matchedPageNumbers: number[]
 }
 
 export interface PendingCropDraft {

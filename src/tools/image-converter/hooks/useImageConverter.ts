@@ -5,6 +5,11 @@ import {
   getDefaultStampedFileName,
   swapFileExtension,
 } from '../../../core/download'
+import {
+  extractBaseName,
+  formatBatchFilename,
+  sanitizeFilename,
+} from '../../../core/filename'
 import { validateUniversalImageFile } from '../../../core/file-validator'
 import {
   canUseImageWorker,
@@ -13,7 +18,7 @@ import {
 } from '../../../core/image-decoder'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
-import { createZipBlob } from '../../../core/zip'
+import { createZipBlob, type ZipEntryInput } from '../../../core/zip'
 import type {
   ImageProcessTaskItem,
   ImageProcessWorkerRequest,
@@ -51,6 +56,7 @@ export function useImageConverter() {
   const [items, setItems] = useState<ConverterQueueItem[]>([])
   const [rejectedFiles, setRejectedFiles] = useState<ConverterRejectedFile[]>([])
   const [settings, setSettings] = useState<ImageConverterSettings>(DEFAULT_CONVERTER_SETTINGS)
+  const [customBaseName, setCustomBaseName] = useState<string | null>(null)
   const [isImporting, setIsImporting] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isZipping, setIsZipping] = useState(false)
@@ -64,6 +70,10 @@ export function useImageConverter() {
   const urlRegistryRef = useRef<ObjectUrlRegistry>(new ObjectUrlRegistry())
   const workerRef = useRef<Worker | null>(null)
   const activeJobIdRef = useRef<string | null>(null)
+  const itemsRef = useRef<ConverterQueueItem[]>([])
+  const customBaseNameRef = useRef<string | null>(null)
+  const importCounterRef = useRef(0)
+  const queueEpochRef = useRef(0)
   const isMountedRef = useRef(true)
 
   useEffect(() => {
@@ -71,6 +81,7 @@ export function useImageConverter() {
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
+      queueEpochRef.current += 1
       activeJobIdRef.current = null
       if (workerRef.current) {
         workerRef.current.terminate()
@@ -78,6 +89,39 @@ export function useImageConverter() {
       }
       registry.revokeAll()
     }
+  }, [])
+
+  useEffect(() => {
+    itemsRef.current = items
+  }, [items])
+
+  useEffect(() => {
+    customBaseNameRef.current = customBaseName
+  }, [customBaseName])
+
+  const outputBaseName = useMemo(() => {
+    if (items.length === 0) return ''
+    if (customBaseName !== null) return customBaseName
+    if (items.length === 1) {
+      return extractBaseName(items[0].name) || 'juntools-converted'
+    }
+    return ''
+  }, [customBaseName, items])
+
+  const hasCustomBaseName = useMemo(() => {
+    if (items.length === 0 || customBaseName === null) return false
+    if (items.length > 1) return customBaseName.trim().length > 0
+    return true
+  }, [customBaseName, items.length])
+
+  const setOutputBaseName = useCallback((nextValue: string) => {
+    if (itemsRef.current.length > 1 && nextValue.trim().length === 0) {
+      customBaseNameRef.current = null
+      setCustomBaseName(null)
+      return
+    }
+    customBaseNameRef.current = nextValue
+    setCustomBaseName(nextValue)
   }, [])
 
   const terminateWorker = useCallback(() => {
@@ -91,98 +135,126 @@ export function useImageConverter() {
   const addFiles = useCallback(async (incoming: File[]) => {
     if (incoming.length === 0) return
 
+    const epoch = queueEpochRef.current
+    importCounterRef.current += 1
     setIsImporting(true)
     setWorkerError(null)
 
     const valid: ConverterQueueItem[] = []
     const rejected: ConverterRejectedFile[] = []
 
-    const filesToProcess = filterMixedSystemJunk(incoming)
+    try {
+      const filesToProcess = filterMixedSystemJunk(incoming)
 
-    for (const file of filesToProcess) {
-      if (!isMountedRef.current) break
+      for (const file of filesToProcess) {
+        if (!isMountedRef.current || queueEpochRef.current !== epoch) break
 
-      const validation = await validateUniversalImageFile(file)
-      if (!validation.valid) {
-        rejected.push({
-          id: createId(),
-          fileName: file.name || 'file-tanpa-nama',
-          size: file.size,
-          reason: validation.reason,
-        })
-        continue
-      }
+        const validation = await validateUniversalImageFile(file)
+        if (!isMountedRef.current || queueEpochRef.current !== epoch) break
 
-      try {
-        let decodableFile: File = file
-        let thumbMime: string = validation.mimeType
-
-        if (validation.mimeType === 'image/heic') {
-          // Decode HEIC via heic-to/csp with native Safari <img> fallback
-          decodableFile = await decodeHeicSafariSafe(file, 'image/png')
-          thumbMime = decodableFile.type || 'image/png'
+        if (!validation.valid) {
+          rejected.push({
+            id: createId(),
+            fileName: file.name || 'file-tanpa-nama',
+            size: file.size,
+            reason: validation.reason,
+          })
+          continue
         }
 
-        const thumb = await createDownscaledThumbnail(
-          decodableFile,
-          thumbMime,
-          urlRegistryRef.current,
-          320,
-          validation.formatLabel,
-        )
+        try {
+          let decodableFile: File = file
+          let thumbMime: string = validation.mimeType
 
-        if (!isMountedRef.current) {
-          urlRegistryRef.current.revoke(thumb.thumbnailUrl)
-          break
+          if (validation.mimeType === 'image/heic') {
+            // Decode HEIC via heic-to/csp with native Safari <img> fallback
+            decodableFile = await decodeHeicSafariSafe(file, 'image/png')
+            thumbMime = decodableFile.type || 'image/png'
+          }
+
+          const thumb = await createDownscaledThumbnail(
+            decodableFile,
+            thumbMime,
+            urlRegistryRef.current,
+            320,
+            validation.formatLabel,
+          )
+
+          if (!isMountedRef.current || queueEpochRef.current !== epoch) {
+            urlRegistryRef.current.revoke(thumb.thumbnailUrl)
+            break
+          }
+
+          valid.push({
+            id: createId(),
+            file: decodableFile,
+            name: file.name || `gambar.${validation.formatLabel.toLowerCase()}`,
+            size: file.size,
+            sourceMime: validation.mimeType,
+            formatLabel: validation.formatLabel,
+            thumbnailUrl: thumb.thumbnailUrl,
+            naturalWidth: thumb.naturalWidth,
+            naturalHeight: thumb.naturalHeight,
+            output: null,
+            error: null,
+            needsMainThreadFallback: thumb.usedMainThreadFallback,
+          })
+        } catch (err) {
+          const classified = classifyImageDecodeError(err, {
+            isHeic: validation.mimeType === 'image/heic',
+            formatLabel: validation.formatLabel,
+          })
+          rejected.push({
+            id: createId(),
+            fileName: file.name || 'file-tanpa-nama',
+            size: file.size,
+            reason: classified.message,
+          })
         }
+      }
 
-        valid.push({
-          id: createId(),
-          file: decodableFile,
-          name: file.name || `gambar.${validation.formatLabel.toLowerCase()}`,
-          size: file.size,
-          sourceMime: validation.mimeType,
-          formatLabel: validation.formatLabel,
-          thumbnailUrl: thumb.thumbnailUrl,
-          naturalWidth: thumb.naturalWidth,
-          naturalHeight: thumb.naturalHeight,
-          output: null,
-          error: null,
-          needsMainThreadFallback: thumb.usedMainThreadFallback,
-        })
-      } catch (err) {
-        const classified = classifyImageDecodeError(err, {
-          isHeic: validation.mimeType === 'image/heic',
-          formatLabel: validation.formatLabel,
-        })
-        rejected.push({
-          id: createId(),
-          fileName: file.name || 'file-tanpa-nama',
-          size: file.size,
-          reason: classified.message,
-        })
+      if (!isMountedRef.current || queueEpochRef.current !== epoch) {
+        for (const item of valid) {
+          urlRegistryRef.current.revoke(item.thumbnailUrl)
+        }
+        return
+      }
+
+      if (valid.length > 0) {
+        if (
+          customBaseNameRef.current !== null &&
+          customBaseNameRef.current.trim().length === 0 &&
+          itemsRef.current.length + valid.length > 1
+        ) {
+          customBaseNameRef.current = null
+          setCustomBaseName(null)
+        }
+        itemsRef.current = [...itemsRef.current, ...valid]
+        setItems((prev) => [...prev, ...valid])
+      }
+      if (rejected.length > 0) {
+        setRejectedFiles((prev) => [...rejected, ...prev])
+      }
+    } finally {
+      importCounterRef.current = Math.max(0, importCounterRef.current - 1)
+      if (isMountedRef.current && importCounterRef.current === 0) {
+        setIsImporting(false)
       }
     }
-
-    if (!isMountedRef.current) return
-
-    if (valid.length > 0) {
-      setItems((prev) => [...prev, ...valid])
-    }
-    if (rejected.length > 0) {
-      setRejectedFiles((prev) => [...rejected, ...prev])
-    }
-    setIsImporting(false)
   }, [])
 
   const removeItem = useCallback((id: string) => {
-    setItems((prev) => {
-      const target = prev.find((item) => item.id === id)
-      if (target) {
-        urlRegistryRef.current.revoke(target.thumbnailUrl)
-      }
-      return prev.filter((item) => item.id !== id)
-    })
+    const target = itemsRef.current.find((item) => item.id === id)
+    if (target) {
+      urlRegistryRef.current.revoke(target.thumbnailUrl)
+    }
+    const remaining = itemsRef.current.filter((item) => item.id !== id)
+    itemsRef.current = remaining
+    if (remaining.length === 0) {
+      customBaseNameRef.current = null
+      setCustomBaseName(null)
+    }
+    setItems((prev) => prev.filter((item) => item.id !== id))
   }, [])
 
   const updateSettings = useCallback((partial: Partial<ImageConverterSettings>) => {
@@ -207,8 +279,12 @@ export function useImageConverter() {
   }, [isProcessing, terminateWorker])
 
   const clearAll = useCallback(() => {
+    queueEpochRef.current += 1
     terminateWorker()
     urlRegistryRef.current.revokeAll()
+    itemsRef.current = []
+    customBaseNameRef.current = null
+    setCustomBaseName(null)
     setItems([])
     setRejectedFiles([])
     setWorkerError(null)
@@ -404,14 +480,43 @@ export function useImageConverter() {
     worker.postMessage(request)
   }, [isProcessing, items, runMainThreadBatch, settings, terminateWorker])
 
-  const downloadSingle = useCallback((item: ConverterQueueItem) => {
-    if (!item.output) return
-    downloadGenericBlob(item.output.blob, item.output.fileName)
-  }, [])
-
   const completedItems = useMemo(
     () => items.filter((item) => item.output !== null),
     [items],
+  )
+
+  const getOutputFileName = useCallback(
+    (item: ConverterQueueItem): string => {
+      if (!item.output) {
+        return swapFileExtension(item.name, mimeToExt(settings.outputMime))
+      }
+      const itemExt = mimeToExt(item.output.mime)
+      if (items.length <= 1) {
+        const fallbackBase = extractBaseName(item.name) || 'juntools-converted'
+        return sanitizeFilename(outputBaseName, itemExt, { fallbackBase })
+      }
+      if (hasCustomBaseName && outputBaseName.trim().length > 0) {
+        const completedIdx = completedItems.findIndex((c) => c.id === item.id)
+        const index1Based = completedIdx >= 0 ? completedIdx + 1 : 1
+        return formatBatchFilename(
+          outputBaseName,
+          index1Based,
+          Math.max(1, completedItems.length),
+          itemExt,
+          { fallbackBase: 'juntools-converted' },
+        )
+      }
+      return item.output.fileName
+    },
+    [completedItems, hasCustomBaseName, items.length, outputBaseName, settings.outputMime],
+  )
+
+  const downloadSingle = useCallback(
+    (item: ConverterQueueItem) => {
+      if (!item.output) return
+      downloadGenericBlob(item.output.blob, getOutputFileName(item))
+    },
+    [getOutputFileName],
   )
 
   const totals = useMemo(() => {
@@ -428,33 +533,47 @@ export function useImageConverter() {
     if (completedItems.length === 0 || isZipping) return
     setIsZipping(true)
     try {
-      const entries = await Promise.all(
-        completedItems.map(async (item) => ({
-          name: item.output!.fileName,
-          data: new Uint8Array(await item.output!.blob.arrayBuffer()),
-        })),
-      )
+      const entries: ZipEntryInput[] = []
+      for (let i = 0; i < completedItems.length; i += 1) {
+        const item = completedItems[i]
+        const output = item.output
+        if (!output) continue
+        const buffer = await output.blob.arrayBuffer()
+        entries.push({
+          name: getOutputFileName(item),
+          data: new Uint8Array(buffer),
+        })
+      }
       const zipBlob = await createZipBlob(entries, 0)
-      const zipName = getDefaultStampedFileName('juntools-converted', 'zip')
+      if (!isMountedRef.current) return
+      const zipName =
+        hasCustomBaseName && outputBaseName.trim().length > 0
+          ? sanitizeFilename(outputBaseName, 'zip', { fallbackBase: 'juntools-converted' })
+          : getDefaultStampedFileName('juntools-converted', 'zip')
       downloadGenericBlob(zipBlob, zipName)
     } catch (err) {
-      setWorkerError(
-        err instanceof Error && err.message
-          ? err.message
-          : 'Gagal membuat arsip ZIP.',
-      )
+      if (isMountedRef.current) {
+        setWorkerError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Gagal membuat arsip ZIP.',
+        )
+      }
     } finally {
       if (isMountedRef.current) {
         setIsZipping(false)
       }
     }
-  }, [completedItems, isZipping])
+  }, [completedItems, getOutputFileName, hasCustomBaseName, isZipping, outputBaseName])
 
   return {
     items,
     completedItems,
     rejectedFiles,
     settings,
+    outputBaseName,
+    setOutputBaseName,
+    hasCustomBaseName,
     totals,
     isImporting,
     isProcessing,
@@ -469,6 +588,7 @@ export function useImageConverter() {
     clearAll,
     convertAll,
     cancelProcessing,
+    getOutputFileName,
     downloadSingle,
     downloadAllZip,
   }

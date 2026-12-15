@@ -1,6 +1,9 @@
 import { ChevronDown, ChevronUp, Loader2, SlidersHorizontal, X } from 'lucide-react'
 import { useState } from 'react'
-import { sanitizePdfFileName } from '../../../core/download'
+import { FilenameInput } from '../../../components/ui/FilenameInput'
+import { getDefaultPdfFileName } from '../../../core/download'
+import { extractBaseName } from '../../../core/filename'
+import { useT } from '../../../core/preferences'
 import type {
   CompressionPreset,
   MarginOption,
@@ -12,6 +15,7 @@ import type {
 interface PdfSettingsPanelProps {
   settings: PdfConversionSettings
   outputFileName: string
+  defaultBaseName?: string
   fileCount: number
   isConverting: boolean
   disabled?: boolean
@@ -21,10 +25,20 @@ interface PdfSettingsPanelProps {
   onCancel: () => void
 }
 
-const PAGE_SIZE_OPTIONS: ReadonlyArray<{ value: PageSizeOption; label: string; title: string }> = [
-  { value: 'a4', label: 'A4', title: 'A4 (210 × 297 mm)' },
-  { value: 'letter', label: 'Letter', title: 'Letter (8.5 × 11 in)' },
-  { value: 'fit', label: 'Fit', title: 'Fit to Image' },
+const PAGE_SIZE_OPTIONS: ReadonlyArray<{
+  value: PageSizeOption
+  label: string
+  titleId: string
+  titleEn: string
+}> = [
+  { value: 'a4', label: 'A4', titleId: 'A4 (210 × 297 mm)', titleEn: 'A4 (210 × 297 mm)' },
+  {
+    value: 'letter',
+    label: 'Letter',
+    titleId: 'Letter (8.5 × 11 in)',
+    titleEn: 'Letter (8.5 × 11 in)',
+  },
+  { value: 'fit', label: 'Fit', titleId: 'Sesuai Gambar', titleEn: 'Fit to Image' },
 ]
 
 const ORIENTATION_OPTIONS: ReadonlyArray<{ value: OrientationOption; label: string }> = [
@@ -33,40 +47,55 @@ const ORIENTATION_OPTIONS: ReadonlyArray<{ value: OrientationOption; label: stri
   { value: 'landscape', label: 'Landscape' },
 ]
 
-const MARGIN_OPTIONS: ReadonlyArray<{ value: MarginOption; label: string; hint: string }> = [
-  { value: 'none', label: '0mm', hint: 'Tanpa Margin (0mm)' },
-  { value: 'thin', label: '10mm', hint: 'Tipis (10mm)' },
-  { value: 'normal', label: '20mm', hint: 'Normal (20mm)' },
+const MARGIN_OPTIONS: ReadonlyArray<{
+  value: MarginOption
+  label: string
+  hintId: string
+  hintEn: string
+}> = [
+  { value: 'none', label: '0mm', hintId: 'Tanpa Margin (0mm)', hintEn: 'No Margin (0mm)' },
+  { value: 'thin', label: '10mm', hintId: 'Tipis (10mm)', hintEn: 'Thin (10mm)' },
+  { value: 'normal', label: '20mm', hintId: 'Normal (20mm)', hintEn: 'Normal (20mm)' },
 ]
 
 const COMPRESSION_OPTIONS: ReadonlyArray<{
   value: CompressionPreset
-  label: string
-  spec: string
+  labelId: string
+  labelEn: string
+  specId: string
+  specEn: string
 }> = [
   {
     value: 'original',
-    label: 'Original',
-    spec: 'Tanpa re-encode · kualitas penuh',
+    labelId: 'Original',
+    labelEn: 'Original',
+    specId: 'Tanpa re-encode · kualitas penuh',
+    specEn: 'No re-encode · full quality',
   },
   {
     value: 'balanced',
-    label: 'Seimbang',
-    spec: 'JPEG 80% · maks 2000px',
+    labelId: 'Seimbang',
+    labelEn: 'Balanced',
+    specId: 'JPEG 80% · maks 2000px',
+    specEn: 'JPEG 80% · max 2000px',
   },
   {
     value: 'small',
-    label: 'Kecil / LMS-Ready',
-    spec: 'JPEG 65% · maks 1400px',
+    labelId: 'Kecil / LMS-Ready',
+    labelEn: 'Small / LMS-Ready',
+    specId: 'JPEG 65% · maks 1400px',
+    specEn: 'JPEG 65% · max 1400px',
   },
 ]
 
-function getSettingsSummary(settings: PdfConversionSettings): string {
+function getSettingsSummary(settings: PdfConversionSettings, locale: 'id' | 'en'): string {
   const sizeLabel =
     settings.pageSize === 'a4' ? 'A4' : settings.pageSize === 'letter' ? 'Letter' : 'Fit'
   const orientLabel =
     settings.pageSize === 'fit'
-      ? 'Sesuai Gambar'
+      ? locale === 'en'
+        ? 'Fit to Image'
+        : 'Sesuai Gambar'
       : settings.orientation === 'auto'
         ? 'Auto'
         : settings.orientation === 'portrait'
@@ -78,7 +107,9 @@ function getSettingsSummary(settings: PdfConversionSettings): string {
     settings.compression === 'original'
       ? 'Original'
       : settings.compression === 'balanced'
-        ? 'Seimbang'
+        ? locale === 'en'
+          ? 'Balanced'
+          : 'Seimbang'
         : 'LMS-Ready'
 
   return `${sizeLabel} · ${orientLabel} · ${marginLabel} · ${compLabel}`
@@ -87,6 +118,7 @@ function getSettingsSummary(settings: PdfConversionSettings): string {
 export function PdfSettingsPanel({
   settings,
   outputFileName,
+  defaultBaseName,
   fileCount,
   isConverting,
   disabled = false,
@@ -95,21 +127,28 @@ export function PdfSettingsPanel({
   onConvert,
   onCancel,
 }: PdfSettingsPanelProps) {
+  const { locale, pick } = useT()
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const sanitizedPreview = sanitizePdfFileName(outputFileName)
+  const fallbackBase =
+    defaultBaseName || extractBaseName(getDefaultPdfFileName(), 'pdf') || 'juntools-pdf'
   const isFitToImage = settings.pageSize === 'fit'
   const controlsDisabled = disabled || isConverting
 
   return (
-    <aside aria-label="Pengaturan PDF" className="w-full lg:sticky lg:top-[72px]">
+    <aside
+      aria-label={pick('Pengaturan PDF', 'PDF Settings')}
+      className="w-full lg:sticky lg:top-[72px]"
+    >
       <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111216]">
         {/* Desktop Inspector Header */}
         <div className="hidden items-center justify-between border-b border-white/[0.08] px-4 py-3 lg:flex">
           <h2 className="text-xs font-semibold tracking-wide text-[#F4F4F5] uppercase">
-            Pengaturan PDF
+            {pick('Pengaturan PDF', 'PDF Settings')}
           </h2>
-          <span className="font-mono text-[11px] text-[#71717A]">{fileCount} hal.</span>
+          <span className="font-mono text-[11px] text-[#71717A]">
+            {fileCount} {pick('hal.', fileCount === 1 ? 'pg' : 'pgs')}
+          </span>
         </div>
 
         {/* Mobile Collapsible Header */}
@@ -128,9 +167,11 @@ export function PdfSettingsPanel({
               aria-hidden="true"
             />
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#F4F4F5]">Pengaturan PDF</p>
+              <p className="text-xs font-semibold text-[#F4F4F5]">
+                {pick('Pengaturan PDF', 'PDF Settings')}
+              </p>
               <p className="truncate font-mono text-[11px] text-[#71717A]">
-                {getSettingsSummary(settings)}
+                {getSettingsSummary(settings, locale)}
               </p>
             </div>
           </div>
@@ -148,7 +189,9 @@ export function PdfSettingsPanel({
         >
           {/* Page Size Segmented Control */}
           <fieldset disabled={controlsDisabled} className="space-y-1.5">
-            <legend className="text-[11px] font-medium text-[#A1A1AA]">Ukuran Halaman</legend>
+            <legend className="text-[11px] font-medium text-[#A1A1AA]">
+              {pick('Ukuran Halaman', 'Page Size')}
+            </legend>
             <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
               {PAGE_SIZE_OPTIONS.map((option) => {
                 const active = settings.pageSize === option.value
@@ -157,7 +200,7 @@ export function PdfSettingsPanel({
                     key={option.value}
                     type="button"
                     id={`setting-size-${option.value}`}
-                    title={option.title}
+                    title={pick(option.titleId, option.titleEn)}
                     aria-pressed={active}
                     onClick={() => onUpdateSettings({ pageSize: option.value })}
                     className={`min-h-[44px] rounded text-xs font-medium transition-colors sm:min-h-[32px] ${
@@ -176,9 +219,13 @@ export function PdfSettingsPanel({
           {/* Orientation Segmented Control */}
           <fieldset disabled={controlsDisabled || isFitToImage} className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <legend className="text-[11px] font-medium text-[#A1A1AA]">Orientasi</legend>
+              <legend className="text-[11px] font-medium text-[#A1A1AA]">
+                {pick('Orientasi', 'Orientation')}
+              </legend>
               {isFitToImage && (
-                <span className="font-mono text-[10px] text-[#71717A]">Ikuti gambar</span>
+                <span className="font-mono text-[10px] text-[#71717A]">
+                  {pick('Ikuti gambar', 'Follows image')}
+                </span>
               )}
             </div>
             <div
@@ -210,7 +257,9 @@ export function PdfSettingsPanel({
 
           {/* Margin Segmented Control */}
           <fieldset disabled={controlsDisabled} className="space-y-1.5">
-            <legend className="text-[11px] font-medium text-[#A1A1AA]">Margin</legend>
+            <legend className="text-[11px] font-medium text-[#A1A1AA]">
+              {pick('Margin', 'Margins')}
+            </legend>
             <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
               {MARGIN_OPTIONS.map((option) => {
                 const active = settings.margin === option.value
@@ -219,7 +268,7 @@ export function PdfSettingsPanel({
                     key={option.value}
                     type="button"
                     id={`setting-margin-${option.value}`}
-                    title={option.hint}
+                    title={pick(option.hintId, option.hintEn)}
                     aria-pressed={active}
                     onClick={() => onUpdateSettings({ margin: option.value })}
                     className={`min-h-[44px] rounded font-mono text-xs font-medium transition-colors sm:min-h-[32px] ${
@@ -237,7 +286,9 @@ export function PdfSettingsPanel({
 
           {/* Compression Preset Compact Radio List */}
           <fieldset disabled={controlsDisabled} className="space-y-1.5">
-            <legend className="text-[11px] font-medium text-[#A1A1AA]">Kompresi</legend>
+            <legend className="text-[11px] font-medium text-[#A1A1AA]">
+              {pick('Kompresi', 'Compression')}
+            </legend>
             <div className="space-y-1.5">
               {COMPRESSION_OPTIONS.map((option) => {
                 const active = settings.compression === option.value
@@ -260,9 +311,11 @@ export function PdfSettingsPanel({
                           active ? 'text-[#F4F4F5]' : 'text-[#A1A1AA]'
                         }`}
                       >
-                        {option.label}
+                        {pick(option.labelId, option.labelEn)}
                       </p>
-                      <p className="mt-0.5 font-mono text-[10px] text-[#71717A]">{option.spec}</p>
+                      <p className="mt-0.5 font-mono text-[10px] text-[#71717A]">
+                        {pick(option.specId, option.specEn)}
+                      </p>
                     </div>
                     <span
                       aria-hidden="true"
@@ -277,23 +330,16 @@ export function PdfSettingsPanel({
           </fieldset>
 
           {/* Output Filename */}
-          <div className="space-y-1.5">
-            <label htmlFor="pdf-filename-input" className="block text-[11px] font-medium text-[#A1A1AA]">
-              Nama File
-            </label>
-            <input
-              id="pdf-filename-input"
-              type="text"
-              value={outputFileName}
-              disabled={isConverting}
-              onChange={(event) => onChangeFileName(event.target.value)}
-              placeholder="juntools-YYYYMMDD.pdf"
-              className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-2.5 font-mono text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#38BDF8] focus:outline-none disabled:opacity-50 sm:min-h-[34px]"
-            />
-            <p className="truncate font-mono text-[10px] text-[#71717A]">
-              Output: <span className="text-[#A1A1AA]">{sanitizedPreview}</span>
-            </p>
-          </div>
+          <FilenameInput
+            id="pdf-filename-input"
+            testId="pdf-filename-input"
+            value={outputFileName}
+            onChange={onChangeFileName}
+            extension="pdf"
+            fallbackBase={fallbackBase}
+            label={pick('Nama File Output', 'Output Filename')}
+            disabled={isConverting}
+          />
         </div>
 
         {/* Single High-Contrast Primary CTA (desktop inline; mobile also reachable in StickyMobileBar) */}
@@ -308,11 +354,16 @@ export function PdfSettingsPanel({
             {isConverting ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                <span>Membuat PDF…</span>
+                <span>{pick('Membuat PDF…', 'Building PDF…')}</span>
               </>
             ) : (
               <span>
-                {fileCount > 0 ? `Konversi ${fileCount} Gambar ke PDF` : 'Konversi ke PDF'}
+                {fileCount > 0
+                  ? pick(
+                      `Konversi ${fileCount} Gambar ke PDF`,
+                      `Convert ${fileCount} Image${fileCount === 1 ? '' : 's'} to PDF`,
+                    )
+                  : pick('Konversi ke PDF', 'Convert to PDF')}
               </span>
             )}
           </button>
@@ -322,10 +373,10 @@ export function PdfSettingsPanel({
               type="button"
               id="cancel-conversion-btn"
               onClick={onCancel}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5]"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] sm:min-h-[34px]"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-              <span>Batalkan</span>
+              <span>{pick('Batalkan', 'Cancel')}</span>
             </button>
           )}
         </div>

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { downloadGenericBlob } from '../../../core/download'
 import {
-  downloadBlob,
-  downloadGenericBlob,
-  sanitizeFileNameWithExt,
-} from '../../../core/download'
+  extractBaseName,
+  sanitizeFilename,
+  sanitizeFilenameBase,
+} from '../../../core/filename'
 import { validatePdfFile } from '../../../core/file-validator'
 import { createZipBlob } from '../../../core/zip'
 import type {
@@ -48,7 +49,7 @@ export function useSplitPdf() {
   const [pdf, setPdf] = useState<LoadedSplitPdf | null>(null)
   const [mode, setMode] = useState<SplitMode>('range')
   const [rangeExpression, setRangeExpression] = useState('')
-  const [outputFileName, setOutputFileName] = useState('')
+  const [outputFileName, setOutputFileNameState] = useState('')
   const [isLoadingFile, setIsLoadingFile] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [progress, setProgress] = useState<{
@@ -61,18 +62,10 @@ export function useSplitPdf() {
 
   const workerRef = useRef<Worker | null>(null)
   const activeJobIdRef = useRef<string | null>(null)
+  const pendingInspectAbortsRef = useRef<Set<(reason: string) => void>>(new Set())
+  const hasCustomNameRef = useRef(false)
+  const loadSeqRef = useRef(0)
   const isMountedRef = useRef(true)
-
-  useEffect(() => {
-    isMountedRef.current = true
-    return () => {
-      isMountedRef.current = false
-      if (workerRef.current) {
-        workerRef.current.terminate()
-        workerRef.current = null
-      }
-    }
-  }, [])
 
   const ensureWorker = useCallback(() => {
     if (!workerRef.current) {
@@ -85,6 +78,11 @@ export function useSplitPdf() {
   }, [])
 
   const terminateWorker = useCallback(() => {
+    const aborts = Array.from(pendingInspectAbortsRef.current)
+    pendingInspectAbortsRef.current.clear()
+    for (const abort of aborts) {
+      abort('Pemeriksaan PDF dibatalkan.')
+    }
     if (workerRef.current) {
       workerRef.current.terminate()
       workerRef.current = null
@@ -92,17 +90,121 @@ export function useSplitPdf() {
     activeJobIdRef.current = null
   }, [])
 
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      loadSeqRef.current += 1
+      terminateWorker()
+    }
+  }, [terminateWorker])
+
+  const inspectPdfPageCount = useCallback(
+    (file: File): Promise<number> => {
+      const worker = ensureWorker()
+      return new Promise<number>((resolve, reject) => {
+        const jobId = createId()
+        let settled = false
+
+        const cleanup = () => {
+          worker.removeEventListener('message', onMsg)
+          worker.removeEventListener('error', onErr)
+        }
+
+        const settle = (fn: () => void) => {
+          if (settled) return
+          settled = true
+          cleanup()
+          pendingInspectAbortsRef.current.delete(abortPending)
+          fn()
+        }
+
+        const abortPending = (reason: string) => {
+          settle(() => reject(new Error(reason)))
+        }
+
+        const onMsg = (event: MessageEvent<PdfToolsWorkerResponse>) => {
+          const msg = event.data
+          if (msg.jobId !== jobId) return
+          if (msg.type === 'inspect-result') {
+            settle(() => resolve(msg.pageCount))
+          } else if (msg.type === 'error') {
+            settle(() => reject(new Error(msg.message)))
+          } else {
+            settle(() => reject(new Error('Gagal membaca dokumen PDF.')))
+          }
+        }
+
+        const onErr = (err: ErrorEvent) => {
+          if (workerRef.current === worker) {
+            workerRef.current.terminate()
+            workerRef.current = null
+          }
+          settle(() => reject(new Error(err.message || 'Worker gagal memeriksa PDF.')))
+        }
+
+        pendingInspectAbortsRef.current.add(abortPending)
+        worker.addEventListener('message', onMsg)
+        worker.addEventListener('error', onErr)
+
+        try {
+          const req: PdfToolsWorkerRequest = { type: 'inspect', jobId, file }
+          worker.postMessage(req)
+        } catch (postErr) {
+          if (workerRef.current === worker) {
+            workerRef.current.terminate()
+            workerRef.current = null
+          }
+          settle(() =>
+            reject(
+              postErr instanceof Error
+                ? postErr
+                : new Error('Gagal mengirim file ke worker PDF.'),
+            ),
+          )
+        }
+      })
+    },
+    [ensureWorker],
+  )
+
+  const pdfStem = useMemo(
+    () => (pdf ? extractBaseName(pdf.name, 'pdf') || 'document' : 'document'),
+    [pdf],
+  )
+
+  const fallbackBase = useMemo(
+    () =>
+      mode === 'all'
+        ? sanitizeFilenameBase(`${pdfStem}-pages`, { fallbackBase: 'document-pages' })
+        : sanitizeFilenameBase(`${pdfStem}-extracted`, { fallbackBase: 'document-extracted' }),
+    [mode, pdfStem],
+  )
+
+  const safeOutputFileName = useMemo(
+    () =>
+      sanitizeFilename(outputFileName, mode === 'all' ? 'zip' : 'pdf', {
+        fallbackBase,
+      }),
+    [fallbackBase, mode, outputFileName],
+  )
+
+  const setOutputFileName = useCallback((nextValue: string) => {
+    hasCustomNameRef.current = nextValue.trim().length > 0
+    setOutputFileNameState(nextValue)
+  }, [])
+
   const loadFile = useCallback(
     async (files: File[]) => {
       const file = files[0]
       if (!file) return
 
+      const loadSeq = ++loadSeqRef.current
       setIsLoadingFile(true)
       setError(null)
-      setResult(null)
 
       const validation = await validatePdfFile(file)
-      if (!isMountedRef.current) return
+      if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
       if (!validation.valid) {
         setError(validation.reason)
         setIsLoadingFile(false)
@@ -110,61 +212,39 @@ export function useSplitPdf() {
       }
 
       try {
-        const worker = ensureWorker()
-        const jobId = createId()
-        const pageCount = await new Promise<number>((resolve, reject) => {
-          const onMsg = (event: MessageEvent<PdfToolsWorkerResponse>) => {
-            const msg = event.data
-            if (msg.jobId !== jobId) return
-            cleanup()
-            if (msg.type === 'inspect-result') {
-              resolve(msg.pageCount)
-            } else if (msg.type === 'error') {
-              reject(new Error(msg.message))
-            } else {
-              reject(new Error('Gagal membaca dokumen PDF.'))
-            }
-          }
-          const onErr = (err: ErrorEvent) => {
-            cleanup()
-            reject(new Error(err.message || 'Worker gagal memeriksa PDF.'))
-          }
-          const cleanup = () => {
-            worker.removeEventListener('message', onMsg)
-            worker.removeEventListener('error', onErr)
-          }
-          worker.addEventListener('message', onMsg)
-          worker.addEventListener('error', onErr)
+        const pageCount = await inspectPdfPageCount(file)
+        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
 
-          const req: PdfToolsWorkerRequest = { type: 'inspect', jobId, file }
-          worker.postMessage(req)
-        })
-
-        if (!isMountedRef.current) return
-
-        const stem = file.name.replace(/\.pdf$/i, '').trim() || 'document'
+        const resolvedName = file.name || 'document.pdf'
+        const stem = extractBaseName(resolvedName, 'pdf') || 'document'
+        hasCustomNameRef.current = false
+        setResult(null)
         setPdf({
           file,
-          name: file.name || 'document.pdf',
+          name: resolvedName,
           size: file.size,
           pageCount,
         })
         setRangeExpression(pageCount > 1 ? `1-${Math.min(3, pageCount)}` : '1')
-        setOutputFileName(sanitizeFileNameWithExt(`${stem}-extracted`, 'pdf'))
+        setOutputFileNameState(
+          mode === 'all'
+            ? sanitizeFilenameBase(`${stem}-pages`, { fallbackBase: 'document-pages' })
+            : sanitizeFilenameBase(`${stem}-extracted`, { fallbackBase: 'document-extracted' }),
+        )
       } catch (err) {
-        if (!isMountedRef.current) return
+        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
         setError(
           err instanceof Error && err.message
             ? err.message
             : 'Dokumen PDF rusak atau tidak dapat dibaca.',
         )
       } finally {
-        if (isMountedRef.current) {
+        if (isMountedRef.current && loadSeqRef.current === loadSeq) {
           setIsLoadingFile(false)
         }
       }
     },
-    [ensureWorker],
+    [inspectPdfPageCount, mode],
   )
 
   const parsedRange = useMemo(() => {
@@ -172,11 +252,22 @@ export function useSplitPdf() {
     return parsePageRangeExpression(rangeExpression, pdf.pageCount)
   }, [pdf, rangeExpression])
 
-  const changeMode = useCallback((nextMode: SplitMode) => {
-    setMode(nextMode)
-    setResult(null)
-    setError(null)
-  }, [])
+  const changeMode = useCallback(
+    (nextMode: SplitMode) => {
+      setMode(nextMode)
+      setResult(null)
+      setError(null)
+      if (!hasCustomNameRef.current && pdf) {
+        const stem = extractBaseName(pdf.name, 'pdf') || 'document'
+        setOutputFileNameState(
+          nextMode === 'all'
+            ? sanitizeFilenameBase(`${stem}-pages`, { fallbackBase: 'document-pages' })
+            : sanitizeFilenameBase(`${stem}-extracted`, { fallbackBase: 'document-extracted' }),
+        )
+      }
+    },
+    [pdf],
+  )
 
   const updateRangeExpression = useCallback((val: string) => {
     setRangeExpression(val)
@@ -191,10 +282,12 @@ export function useSplitPdf() {
   }, [isProcessing, terminateWorker])
 
   const reset = useCallback(() => {
+    loadSeqRef.current += 1
     terminateWorker()
+    hasCustomNameRef.current = false
     setPdf(null)
     setRangeExpression('')
-    setOutputFileName('')
+    setOutputFileNameState('')
     setResult(null)
     setError(null)
     setIsProcessing(false)
@@ -216,6 +309,8 @@ export function useSplitPdf() {
     const jobId = createId()
     activeJobIdRef.current = jobId
     const worker = ensureWorker()
+    const cleanInputBase = extractBaseName(outputFileName, mode === 'all' ? 'zip' : 'pdf')
+    const effectiveBaseName = sanitizeFilenameBase(cleanInputBase, { fallbackBase })
 
     setProgress({
       current: 0,
@@ -235,13 +330,14 @@ export function useSplitPdf() {
 
       if (msg.type === 'split-range-complete') {
         cleanup()
+        activeJobIdRef.current = null
         const blob = new Blob([msg.pdfBytes], { type: 'application/pdf' })
         setResult({
           kind: 'pdf',
           blob,
           pageCount: msg.pageCount,
           outputSize: blob.size,
-          fileName: outputFileName || `${pdf.name.replace(/\.pdf$/i, '')}-extracted.pdf`,
+          fileName: sanitizeFilename(effectiveBaseName, 'pdf', { fallbackBase }),
         })
         setIsProcessing(false)
         setProgress(null)
@@ -261,20 +357,21 @@ export function useSplitPdf() {
         }))
         createZipBlob(entries, 0)
           .then((zipBlob) => {
-            if (!isMountedRef.current) return
-            const stem = pdf.name.replace(/\.pdf$/i, '').trim() || 'document'
+            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+            activeJobIdRef.current = null
             setResult({
               kind: 'zip',
               blob: zipBlob,
               pageCount: msg.pages.length,
               outputSize: zipBlob.size,
-              fileName: sanitizeFileNameWithExt(`${stem}-pages`, 'zip'),
+              fileName: sanitizeFilename(effectiveBaseName, 'zip', { fallbackBase }),
             })
             setIsProcessing(false)
             setProgress(null)
           })
           .catch((zipErr: unknown) => {
-            if (!isMountedRef.current) return
+            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+            activeJobIdRef.current = null
             setError(
               zipErr instanceof Error && zipErr.message
                 ? zipErr.message
@@ -288,6 +385,7 @@ export function useSplitPdf() {
 
       if (msg.type === 'cancelled') {
         cleanup()
+        activeJobIdRef.current = null
         setIsProcessing(false)
         setProgress(null)
         return
@@ -295,6 +393,7 @@ export function useSplitPdf() {
 
       if (msg.type === 'error') {
         cleanup()
+        activeJobIdRef.current = null
         setError(msg.message)
         setIsProcessing(false)
         setProgress(null)
@@ -331,26 +430,24 @@ export function useSplitPdf() {
         type: 'split-all',
         jobId,
         file: pdf.file,
-        baseName: pdf.name,
+        baseName: effectiveBaseName,
       }
       worker.postMessage(request)
     }
-  }, [ensureWorker, isProcessing, mode, outputFileName, parsedRange, pdf, terminateWorker])
+  }, [ensureWorker, fallbackBase, isProcessing, mode, outputFileName, parsedRange, pdf, terminateWorker])
 
   const downloadResult = useCallback(() => {
     if (!result) return
-    if (result.kind === 'pdf') {
-      downloadBlob(result.blob, outputFileName || result.fileName)
-    } else {
-      downloadGenericBlob(result.blob, result.fileName)
-    }
-  }, [outputFileName, result])
+    downloadGenericBlob(result.blob, safeOutputFileName)
+  }, [result, safeOutputFileName])
 
   return {
     pdf,
     mode,
     rangeExpression,
     outputFileName,
+    fallbackBase,
+    safeOutputFileName,
     setOutputFileName,
     parsedRange,
     isLoadingFile,

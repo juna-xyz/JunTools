@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { downloadBlob, getDefaultStampedFileName } from '../../../core/download'
+import { downloadGenericBlob, getDefaultStampedFileName } from '../../../core/download'
+import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { validatePdfFile } from '../../../core/file-validator'
 import { filterMixedSystemJunk } from '../../../core/platform'
 import type {
@@ -15,47 +16,18 @@ function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-function inspectPdfPageCount(worker: Worker, file: File): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const jobId = createId()
-
-    const handleMessage = (event: MessageEvent<PdfToolsWorkerResponse>) => {
-      const msg = event.data
-      if (msg.jobId !== jobId) return
-      cleanup()
-      if (msg.type === 'inspect-result') {
-        resolve(msg.pageCount)
-      } else if (msg.type === 'error') {
-        reject(new Error(msg.message))
-      } else {
-        reject(new Error('Gagal membaca jumlah halaman PDF.'))
-      }
-    }
-
-    const handleError = (err: ErrorEvent) => {
-      cleanup()
-      reject(new Error(err.message || 'Gagal membaca file PDF.'))
-    }
-
-    const cleanup = () => {
-      worker.removeEventListener('message', handleMessage)
-      worker.removeEventListener('error', handleError)
-    }
-
-    worker.addEventListener('message', handleMessage)
-    worker.addEventListener('error', handleError)
-
-    const request: PdfToolsWorkerRequest = { type: 'inspect', jobId, file }
-    worker.postMessage(request)
-  })
+function getDefaultMergeBaseName(): string {
+  return (
+    extractBaseName(getDefaultStampedFileName('juntools-merged', 'pdf'), 'pdf') ||
+    'juntools-merged'
+  )
 }
 
 export function useMergePdf() {
+  const defaultBaseName = useMemo(() => getDefaultMergeBaseName(), [])
   const [items, setItems] = useState<MergePdfQueueItem[]>([])
   const [rejectedFiles, setRejectedFiles] = useState<MergePdfRejectedFile[]>([])
-  const [outputFileName, setOutputFileName] = useState<string>(() =>
-    getDefaultStampedFileName('juntools-merged', 'pdf'),
-  )
+  const [outputFileName, setOutputFileName] = useState<string>(() => defaultBaseName)
   const [isImporting, setIsImporting] = useState(false)
   const [isMerging, setIsMerging] = useState(false)
   const [progress, setProgress] = useState<{
@@ -68,18 +40,10 @@ export function useMergePdf() {
 
   const workerRef = useRef<Worker | null>(null)
   const activeJobIdRef = useRef<string | null>(null)
+  const pendingInspectAbortsRef = useRef<Set<(reason: string) => void>>(new Set())
+  const importCounterRef = useRef(0)
+  const queueEpochRef = useRef(0)
   const isMountedRef = useRef(true)
-
-  useEffect(() => {
-    isMountedRef.current = true
-    return () => {
-      isMountedRef.current = false
-      if (workerRef.current) {
-        workerRef.current.terminate()
-        workerRef.current = null
-      }
-    }
-  }, [])
 
   const ensureWorker = useCallback(() => {
     if (!workerRef.current) {
@@ -92,6 +56,11 @@ export function useMergePdf() {
   }, [])
 
   const terminateWorker = useCallback(() => {
+    const aborts = Array.from(pendingInspectAbortsRef.current)
+    pendingInspectAbortsRef.current.clear()
+    for (const abort of aborts) {
+      abort('Pemeriksaan PDF dibatalkan.')
+    }
     if (workerRef.current) {
       workerRef.current.terminate()
       workerRef.current = null
@@ -99,69 +68,162 @@ export function useMergePdf() {
     activeJobIdRef.current = null
   }, [])
 
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      queueEpochRef.current += 1
+      terminateWorker()
+    }
+  }, [terminateWorker])
+
+  const inspectPdfPageCount = useCallback(
+    (file: File): Promise<number> => {
+      const worker = ensureWorker()
+      return new Promise<number>((resolve, reject) => {
+        const jobId = createId()
+        let settled = false
+
+        const cleanup = () => {
+          worker.removeEventListener('message', handleMessage)
+          worker.removeEventListener('error', handleError)
+        }
+
+        const settle = (fn: () => void) => {
+          if (settled) return
+          settled = true
+          cleanup()
+          pendingInspectAbortsRef.current.delete(abortPending)
+          fn()
+        }
+
+        const abortPending = (reason: string) => {
+          settle(() => reject(new Error(reason)))
+        }
+
+        const handleMessage = (event: MessageEvent<PdfToolsWorkerResponse>) => {
+          const msg = event.data
+          if (msg.jobId !== jobId) return
+          if (msg.type === 'inspect-result') {
+            settle(() => resolve(msg.pageCount))
+          } else if (msg.type === 'error') {
+            settle(() => reject(new Error(msg.message)))
+          } else {
+            settle(() => reject(new Error('Gagal membaca jumlah halaman PDF.')))
+          }
+        }
+
+        const handleError = (err: ErrorEvent) => {
+          if (workerRef.current === worker) {
+            workerRef.current.terminate()
+            workerRef.current = null
+          }
+          settle(() => reject(new Error(err.message || 'Gagal membaca file PDF.')))
+        }
+
+        pendingInspectAbortsRef.current.add(abortPending)
+        worker.addEventListener('message', handleMessage)
+        worker.addEventListener('error', handleError)
+
+        try {
+          const request: PdfToolsWorkerRequest = { type: 'inspect', jobId, file }
+          worker.postMessage(request)
+        } catch (postErr) {
+          if (workerRef.current === worker) {
+            workerRef.current.terminate()
+            workerRef.current = null
+          }
+          settle(() =>
+            reject(
+              postErr instanceof Error
+                ? postErr
+                : new Error('Gagal mengirim file ke worker PDF.'),
+            ),
+          )
+        }
+      })
+    },
+    [ensureWorker],
+  )
+
+  const safeOutputFileName = useMemo(
+    () => sanitizeFilename(outputFileName, 'pdf', { fallbackBase: defaultBaseName }),
+    [defaultBaseName, outputFileName],
+  )
+
   const addFiles = useCallback(
     async (incoming: File[]) => {
       if (incoming.length === 0) return
 
+      const epoch = queueEpochRef.current
+      importCounterRef.current += 1
       setIsImporting(true)
       setMergeError(null)
 
       const valid: MergePdfQueueItem[] = []
       const rejected: MergePdfRejectedFile[] = []
 
-      const filesToProcess = filterMixedSystemJunk(incoming)
+      try {
+        const filesToProcess = filterMixedSystemJunk(incoming)
 
-      for (const file of filesToProcess) {
-        if (!isMountedRef.current) break
+        for (const file of filesToProcess) {
+          if (!isMountedRef.current || queueEpochRef.current !== epoch) break
 
-        const validation = await validatePdfFile(file)
-        if (!validation.valid) {
-          rejected.push({
-            id: createId(),
-            fileName: file.name || 'file-tanpa-nama.pdf',
-            size: file.size,
-            reason: validation.reason,
-          })
-          continue
+          const validation = await validatePdfFile(file)
+          if (!isMountedRef.current || queueEpochRef.current !== epoch) break
+
+          if (!validation.valid) {
+            rejected.push({
+              id: createId(),
+              fileName: file.name || 'file-tanpa-nama.pdf',
+              size: file.size,
+              reason: validation.reason,
+            })
+            continue
+          }
+
+          try {
+            const pageCount = await inspectPdfPageCount(file)
+            if (!isMountedRef.current || queueEpochRef.current !== epoch) break
+
+            valid.push({
+              id: createId(),
+              file,
+              name: file.name || 'dokumen.pdf',
+              size: file.size,
+              pageCount,
+            })
+          } catch (err) {
+            if (!isMountedRef.current || queueEpochRef.current !== epoch) break
+            rejected.push({
+              id: createId(),
+              fileName: file.name || 'file-tanpa-nama.pdf',
+              size: file.size,
+              reason:
+                err instanceof Error && err.message
+                  ? err.message
+                  : 'File PDF korup atau tidak dapat dibuka.',
+            })
+          }
         }
 
-        try {
-          const worker = ensureWorker()
-          const pageCount = await inspectPdfPageCount(worker, file)
-          if (!isMountedRef.current) break
+        if (!isMountedRef.current || queueEpochRef.current !== epoch) return
 
-          valid.push({
-            id: createId(),
-            file,
-            name: file.name || 'dokumen.pdf',
-            size: file.size,
-            pageCount,
-          })
-        } catch (err) {
-          rejected.push({
-            id: createId(),
-            fileName: file.name || 'file-tanpa-nama.pdf',
-            size: file.size,
-            reason:
-              err instanceof Error && err.message
-                ? err.message
-                : 'File PDF korup atau tidak dapat dibuka.',
-          })
+        if (valid.length > 0) {
+          setItems((prev) => [...prev, ...valid])
+          setResult(null)
+        }
+        if (rejected.length > 0) {
+          setRejectedFiles((prev) => [...rejected, ...prev])
+        }
+      } finally {
+        importCounterRef.current = Math.max(0, importCounterRef.current - 1)
+        if (isMountedRef.current && importCounterRef.current === 0) {
+          setIsImporting(false)
         }
       }
-
-      if (!isMountedRef.current) return
-
-      if (valid.length > 0) {
-        setItems((prev) => [...prev, ...valid])
-        setResult(null)
-      }
-      if (rejected.length > 0) {
-        setRejectedFiles((prev) => [...rejected, ...prev])
-      }
-      setIsImporting(false)
     },
-    [ensureWorker],
+    [inspectPdfPageCount],
   )
 
   const removeItem = useCallback((id: string) => {
@@ -202,6 +264,7 @@ export function useMergePdf() {
   }, [isMerging, terminateWorker])
 
   const clearAll = useCallback(() => {
+    queueEpochRef.current += 1
     terminateWorker()
     setItems([])
     setRejectedFiles([])
@@ -209,7 +272,7 @@ export function useMergePdf() {
     setMergeError(null)
     setIsMerging(false)
     setProgress(null)
-    setOutputFileName(getDefaultStampedFileName('juntools-merged', 'pdf'))
+    setOutputFileName(getDefaultMergeBaseName())
   }, [terminateWorker])
 
   const mergeAll = useCallback(() => {
@@ -240,6 +303,7 @@ export function useMergePdf() {
 
       if (msg.type === 'merge-complete') {
         cleanup()
+        activeJobIdRef.current = null
         const blob = new Blob([msg.pdfBytes], { type: 'application/pdf' })
         setResult({
           blob,
@@ -255,6 +319,7 @@ export function useMergePdf() {
 
       if (msg.type === 'cancelled') {
         cleanup()
+        activeJobIdRef.current = null
         setIsMerging(false)
         setProgress(null)
         return
@@ -262,6 +327,7 @@ export function useMergePdf() {
 
       if (msg.type === 'error') {
         cleanup()
+        activeJobIdRef.current = null
         setMergeError(msg.message)
         setIsMerging(false)
         setProgress(null)
@@ -299,8 +365,8 @@ export function useMergePdf() {
 
   const downloadResult = useCallback(() => {
     if (!result) return
-    downloadBlob(result.blob, outputFileName)
-  }, [outputFileName, result])
+    downloadGenericBlob(result.blob, safeOutputFileName)
+  }, [result, safeOutputFileName])
 
   const totals = useMemo(() => {
     const bytes = items.reduce((sum, item) => sum + item.size, 0)
@@ -312,6 +378,8 @@ export function useMergePdf() {
     items,
     rejectedFiles,
     outputFileName,
+    defaultBaseName,
+    safeOutputFileName,
     setOutputFileName,
     totals,
     isImporting,

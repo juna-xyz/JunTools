@@ -42,6 +42,55 @@ const JPEG_MAGIC = [0xff, 0xd8, 0xff] as const
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const
 const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d] as const // %PDF-
 
+const NON_VIDEO_FTYP_BRANDS = new Set([
+  'heic',
+  'heix',
+  'hevc',
+  'hevx',
+  'mif1',
+  'msf1',
+  'heif',
+  'heim',
+  'heis',
+  'hevm',
+  'hevs',
+  'avif',
+  'avis',
+  'm4a ',
+  'm4b ',
+  'm4p ',
+])
+
+const VIDEO_FTYP_BRANDS = new Set([
+  'qt  ',
+  'isom',
+  'iso2',
+  'iso3',
+  'iso4',
+  'iso5',
+  'iso6',
+  'mp41',
+  'mp42',
+  'avc1',
+  'hvc1',
+  'hev1',
+  'm4v ',
+  'dash',
+  'msnv',
+  'ndas',
+  'f4v ',
+  '3gp4',
+  '3gp5',
+  '3gp6',
+  '3gp7',
+  '3g2a',
+  'kddi',
+  'nvr1',
+  'mp71',
+])
+
+const VALID_BMP_DIB_SIZES = new Set([12, 16, 40, 52, 56, 64, 108, 124])
+
 function matchesPrefix(bytes: Uint8Array, signature: readonly number[]): boolean {
   if (bytes.length < signature.length) return false
   for (let i = 0; i < signature.length; i += 1) {
@@ -59,58 +108,194 @@ function readAscii(bytes: Uint8Array, start: number, length: number): string {
   return out
 }
 
-function isWebpBytes(bytes: Uint8Array): boolean {
+function readUint32BE(bytes: Uint8Array, offset: number): number {
+  if (offset + 4 > bytes.length) return 0
   return (
-    bytes.length >= 12 &&
-    readAscii(bytes, 0, 4) === 'RIFF' &&
-    readAscii(bytes, 8, 4) === 'WEBP'
+    ((bytes[offset] << 24) |
+      (bytes[offset + 1] << 16) |
+      (bytes[offset + 2] << 8) |
+      bytes[offset + 3]) >>>
+    0
   )
+}
+
+function readUint32LE(bytes: Uint8Array, offset: number): number {
+  if (offset + 4 > bytes.length) return 0
+  return (
+    (bytes[offset] |
+      (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) |
+      (bytes[offset + 3] << 24)) >>>
+    0
+  )
+}
+
+function isAsciiWhitespace(byte: number): boolean {
+  return byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d
+}
+
+/**
+ * Detects SVG/HTML/XML/JS markup payloads (including UTF-8 BOM or leading whitespace)
+ * disguised with raster image, PDF, or video filenames/MIME types.
+ */
+function looksLikeMarkupOrScriptPayload(bytes: Uint8Array): boolean {
+  if (bytes.length === 0) return false
+  let offset = 0
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    offset = 3
+  }
+  while (offset < bytes.length && offset < 32 && isAsciiWhitespace(bytes[offset])) {
+    offset += 1
+  }
+  if (offset >= bytes.length) return false
+
+  const sampleLen = Math.min(96, bytes.length - offset)
+  const prefix = readAscii(bytes, offset, sampleLen).toLowerCase()
+  return (
+    prefix.startsWith('<svg') ||
+    prefix.startsWith('<!doctype') ||
+    prefix.startsWith('<html') ||
+    prefix.startsWith('<head') ||
+    prefix.startsWith('<body') ||
+    prefix.startsWith('<script') ||
+    prefix.startsWith('<iframe') ||
+    prefix.startsWith('<object') ||
+    prefix.startsWith('<embed') ||
+    prefix.startsWith('<?xml') ||
+    prefix.startsWith('javascript:')
+  )
+}
+
+function isSvgFilenameOrMime(file: File): boolean {
+  return (
+    file.type === 'image/svg+xml' ||
+    /\.svgz?$/i.test(file.name)
+  )
+}
+
+function isJpegBytes(bytes: Uint8Array): boolean {
+  return (
+    matchesPrefix(bytes, JPEG_MAGIC) &&
+    (bytes.length === 3 || bytes[3] >= 0xc0)
+  )
+}
+
+function isPngBytes(bytes: Uint8Array): boolean {
+  if (!matchesPrefix(bytes, PNG_MAGIC)) return false
+  if (bytes.length >= 16) {
+    return readAscii(bytes, 12, 4) === 'IHDR'
+  }
+  return true
+}
+
+function isWebpBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 12) return false
+  if (readAscii(bytes, 0, 4) !== 'RIFF' || readAscii(bytes, 8, 4) !== 'WEBP') {
+    return false
+  }
+  if (bytes.length >= 16) {
+    return readAscii(bytes, 12, 3) === 'VP8'
+  }
+  return true
 }
 
 function isGifBytes(bytes: Uint8Array): boolean {
   if (bytes.length < 6) return false
   const header = readAscii(bytes, 0, 6)
-  return header === 'GIF87a' || header === 'GIF89a'
+  if (header !== 'GIF87a' && header !== 'GIF89a') return false
+  if (bytes.length >= 10) {
+    const width = bytes[6] | (bytes[7] << 8)
+    const height = bytes[8] | (bytes[9] << 8)
+    if (width === 0 || height === 0) return false
+  }
+  return true
 }
 
 function isBmpBytes(bytes: Uint8Array): boolean {
-  return bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d
+  if (bytes.length < 18) return false
+  if (bytes[0] !== 0x42 || bytes[1] !== 0x4d) return false
+  // Standard BITMAPFILEHEADER reserved bytes [6..9] are zero
+  if (bytes[6] !== 0 || bytes[7] !== 0 || bytes[8] !== 0 || bytes[9] !== 0) {
+    return false
+  }
+  const pixelOffset = readUint32LE(bytes, 10)
+  const dibSize = readUint32LE(bytes, 14)
+  return pixelOffset >= 14 && VALID_BMP_DIB_SIZES.has(dibSize)
+}
+
+function getFtypBrands(bytes: Uint8Array): { major: string; brands: string[]; boxSize: number } | null {
+  if (bytes.length < 12 || readAscii(bytes, 4, 4) !== 'ftyp') return null
+  const boxSize = readUint32BE(bytes, 0)
+  if (boxSize > 0 && (boxSize < 16 || boxSize > 4096)) return null
+  const major = readAscii(bytes, 8, 4).toLowerCase()
+  const brands = [major]
+  const limit = Math.min(bytes.length, boxSize >= 16 ? boxSize : bytes.length)
+  for (let offset = 16; offset + 4 <= limit; offset += 4) {
+    brands.push(readAscii(bytes, offset, 4).toLowerCase())
+  }
+  return { major, brands, boxSize }
 }
 
 function isAvifBytes(bytes: Uint8Array): boolean {
-  if (bytes.length < 12 || readAscii(bytes, 4, 4) !== 'ftyp') return false
-  const major = readAscii(bytes, 8, 4).toLowerCase()
-  if (major === 'avif' || major === 'avis') return true
-  const limit = Math.min(bytes.length, 32)
-  for (let offset = 16; offset + 4 <= limit; offset += 4) {
-    const brand = readAscii(bytes, offset, 4).toLowerCase()
-    if (brand === 'avif' || brand === 'avis') return true
+  const ftyp = getFtypBrands(bytes)
+  if (!ftyp) return false
+  if (ftyp.major === 'avif' || ftyp.major === 'avis') return true
+  if (ftyp.brands.includes('avif') || ftyp.brands.includes('avis')) {
+    return !['heic', 'heix', 'hevc', 'hevx'].includes(ftyp.major)
   }
   return false
 }
 
 function isPdfBytes(bytes: Uint8Array): boolean {
-  // Allow optional UTF-8 BOM or leading whitespace within first 16 bytes
-  const maxOffset = Math.min(16, bytes.length - PDF_MAGIC.length)
-  for (let offset = 0; offset <= maxOffset; offset += 1) {
-    let matched = true
-    for (let i = 0; i < PDF_MAGIC.length; i += 1) {
-      if (bytes[offset + i] !== PDF_MAGIC[i]) {
-        matched = false
-        break
-      }
-    }
-    if (matched) return true
+  let offset = 0
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    offset = 3
   }
-  return false
+  while (offset < bytes.length && offset < 16 && isAsciiWhitespace(bytes[offset])) {
+    offset += 1
+  }
+  if (offset + 8 > bytes.length) return false
+  for (let i = 0; i < PDF_MAGIC.length; i += 1) {
+    if (bytes[offset + i] !== PDF_MAGIC[i]) return false
+  }
+  const majorVer = bytes[offset + 5]
+  const dot = bytes[offset + 6]
+  const minorVer = bytes[offset + 7]
+  return (majorVer === 0x31 || majorVer === 0x32) && dot === 0x2e && minorVer >= 0x30 && minorVer <= 0x39
+}
+
+function checkTruncatedImage(
+  file: File,
+  headerBytes: Uint8Array,
+  formatLabel: ImageFormatLabel,
+): FileValidationFailure | null {
+  if (formatLabel === 'JPG' && (file.size < 16 || headerBytes.length < 4)) {
+    return { valid: false, reason: 'File JPG terlalu pendek atau terpotong sehingga tidak valid.' }
+  }
+  if (formatLabel === 'PNG' && (file.size < 33 || headerBytes.length < 24 || readAscii(headerBytes, 12, 4) !== 'IHDR')) {
+    return { valid: false, reason: 'File PNG terpotong atau tidak memiliki header IHDR yang valid.' }
+  }
+  if (formatLabel === 'WEBP' && (file.size < 20 || headerBytes.length < 20 || readAscii(headerBytes, 12, 3) !== 'VP8')) {
+    return { valid: false, reason: 'File WebP terpotong atau tidak memiliki chunk VP8 yang valid.' }
+  }
+  if (formatLabel === 'GIF' && (file.size < 14 || headerBytes.length < 14)) {
+    return { valid: false, reason: 'File GIF terpotong atau rusak.' }
+  }
+  if (formatLabel === 'BMP' && (file.size < 26 || headerBytes.length < 18)) {
+    return { valid: false, reason: 'File BMP terpotong atau header DIB tidak valid.' }
+  }
+  if ((formatLabel === 'AVIF' || formatLabel === 'HEIC') && (file.size < 24 || headerBytes.length < 16)) {
+    return { valid: false, reason: `File ${formatLabel} terlalu pendek atau terpotong.` }
+  }
+  return null
 }
 
 /**
  * Detects JPEG (`FF D8 FF`) or PNG (`89 50 4E 47 0D 0A 1A 0A`) strictly via binary magic bytes.
  */
 export function detectImageFormatFromBytes(bytes: Uint8Array): SupportedImageMime | null {
-  if (matchesPrefix(bytes, JPEG_MAGIC)) return 'image/jpeg'
-  if (matchesPrefix(bytes, PNG_MAGIC)) return 'image/png'
+  if (isJpegBytes(bytes)) return 'image/jpeg'
+  if (isPngBytes(bytes)) return 'image/png'
   return null
 }
 
@@ -121,10 +306,10 @@ export function detectImageFormatFromBytes(bytes: Uint8Array): SupportedImageMim
 export function detectUniversalImageFromBytes(
   bytes: Uint8Array,
 ): { mimeType: UniversalImageMime; formatLabel: ImageFormatLabel } | null {
-  if (matchesPrefix(bytes, JPEG_MAGIC)) {
+  if (isJpegBytes(bytes)) {
     return { mimeType: 'image/jpeg', formatLabel: 'JPG' }
   }
-  if (matchesPrefix(bytes, PNG_MAGIC)) {
+  if (isPngBytes(bytes)) {
     return { mimeType: 'image/png', formatLabel: 'PNG' }
   }
   if (isWebpBytes(bytes)) {
@@ -172,11 +357,23 @@ export async function validateImageFile(
     }
   }
 
+  if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
+    return {
+      valid: false,
+      reason:
+        'File SVG/HTML/XML atau skrip teks tidak didukung dan ditolak demi keamanan. Gunakan gambar raster JPG atau PNG.',
+    }
+  }
+
   const detected = detectImageFormatFromBytes(headerBytes)
   if (detected === 'image/jpeg') {
+    const trunc = checkTruncatedImage(file, headerBytes, 'JPG')
+    if (trunc) return trunc
     return { valid: true, mimeType: 'image/jpeg', formatLabel: 'JPG' }
   }
   if (detected === 'image/png') {
+    const trunc = checkTruncatedImage(file, headerBytes, 'PNG')
+    if (trunc) return trunc
     return { valid: true, mimeType: 'image/png', formatLabel: 'PNG' }
   }
 
@@ -205,7 +402,8 @@ export async function validateImageFile(
 }
 
 function looksLikeHeicCandidate(file: File, headerBytes: Uint8Array): boolean {
-  const hasFtyp = headerBytes.length >= 12 && readAscii(headerBytes, 4, 4) === 'ftyp'
+  if (file.size < 24) return false
+  const hasFtyp = headerBytes.length >= 16 && readAscii(headerBytes, 4, 4) === 'ftyp'
   const extOrMime =
     /\.(heic|heif)$/i.test(file.name) ||
     file.type === 'image/heic' ||
@@ -232,8 +430,19 @@ export async function validatePdfImageFile(
     }
   }
 
+  if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
+    return {
+      valid: false,
+      reason:
+        'File SVG/HTML/XML atau skrip teks tidak didukung dan ditolak demi keamanan. Gunakan gambar raster JPG, PNG, WebP, atau HEIC.',
+    }
+  }
+
   const detected = detectUniversalImageFromBytes(headerBytes)
   if (detected) {
+    const trunc = checkTruncatedImage(file, headerBytes, detected.formatLabel)
+    if (trunc) return trunc
+
     if (
       detected.mimeType === 'image/jpeg' ||
       detected.mimeType === 'image/png' ||
@@ -293,8 +502,19 @@ export async function validateUniversalImageFile(
     }
   }
 
+  if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
+    return {
+      valid: false,
+      reason:
+        'File SVG/HTML/XML atau skrip teks tidak didukung dan ditolak demi keamanan. Gunakan gambar raster (JPG, PNG, WebP, HEIC, AVIF, BMP, GIF).',
+    }
+  }
+
   const detected = detectUniversalImageFromBytes(headerBytes)
   if (detected) {
+    const trunc = checkTruncatedImage(file, headerBytes, detected.formatLabel)
+    if (trunc) return trunc
+
     return {
       valid: true,
       mimeType: detected.mimeType,
@@ -330,12 +550,22 @@ export async function validatePdfFile(file: File): Promise<PdfValidationResult> 
     return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat dibaca.' }
   }
 
-  const headerBytes = await readHeaderBytes(file, 32)
+  const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
     return { valid: false, reason: 'Gagal membaca header file PDF.' }
   }
 
+  if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
+    return {
+      valid: false,
+      reason: 'File HTML/SVG/XML bukan dokumen PDF yang valid.',
+    }
+  }
+
   if (isPdfBytes(headerBytes)) {
+    if (file.size < 10) {
+      return { valid: false, reason: 'File PDF terpotong atau rusak.' }
+    }
     return { valid: true }
   }
 
@@ -371,9 +601,13 @@ export async function validateVideoFile(file: File): Promise<VideoValidationResu
     return { valid: false, reason: 'File video kosong (0 byte).' }
   }
 
-  const headerBytes = await readHeaderBytes(file, 64)
+  const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
     return { valid: false, reason: 'Gagal membaca header file video.' }
+  }
+
+  if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
+    return { valid: false, reason: 'File HTML/SVG/XML atau skrip teks bukan file video yang valid.' }
   }
 
   if (isPdfBytes(headerBytes)) {
@@ -388,10 +622,35 @@ export async function validateVideoFile(file: File): Promise<VideoValidationResu
     }
   }
 
+  if (file.size < 32 || headerBytes.length < 16) {
+    return {
+      valid: false,
+      reason: 'File video terlalu pendek atau terpotong sehingga tidak valid.',
+    }
+  }
+
   // ISO BMFF container (MP4 / MOV / M4V): bytes[4..7] === 'ftyp'
-  if (headerBytes.length >= 12 && readAscii(headerBytes, 4, 4) === 'ftyp') {
-    const brand = readAscii(headerBytes, 8, 4).toLowerCase()
-    const isMov = brand === 'qt  ' || /\.mov$/i.test(file.name)
+  const ftyp = getFtypBrands(headerBytes)
+  if (ftyp) {
+    const hasVideoBrand = ftyp.brands.some(
+      (b) =>
+        VIDEO_FTYP_BRANDS.has(b) ||
+        b.startsWith('mp4') ||
+        b.startsWith('iso') ||
+        b.startsWith('3gp') ||
+        b.startsWith('3g2'),
+    )
+    const isNonVideoMajor = NON_VIDEO_FTYP_BRANDS.has(ftyp.major)
+
+    if (!hasVideoBrand || isNonVideoMajor) {
+      return {
+        valid: false,
+        reason:
+          'Container ISO BMFF ini bukan video MP4/MOV yang valid (kemungkinan audio M4A atau gambar HEIC/AVIF).',
+      }
+    }
+
+    const isMov = ftyp.major === 'qt  ' || /\.mov$/i.test(file.name)
     return {
       valid: true,
       formatLabel: isMov ? 'MOV' : 'MP4',
@@ -401,7 +660,6 @@ export async function validateVideoFile(file: File): Promise<VideoValidationResu
 
   // EBML Matroska / WebM container: 1A 45 DF A3
   if (
-    headerBytes.length >= 4 &&
     headerBytes[0] === 0x1a &&
     headerBytes[1] === 0x45 &&
     headerBytes[2] === 0xdf &&
@@ -417,15 +675,17 @@ export async function validateVideoFile(file: File): Promise<VideoValidationResu
   }
 
   // Some fragmented MP4/MOV clips start with `moov`, `mdat`, `free`, or `wide`
-  if (headerBytes.length >= 8) {
-    const atom = readAscii(headerBytes, 4, 4)
-    if (atom === 'moov' || atom === 'mdat' || atom === 'free' || atom === 'wide') {
-      const isMov = /\.mov$/i.test(file.name)
-      return {
-        valid: true,
-        formatLabel: isMov ? 'MOV' : 'MP4',
-        extension: isMov ? 'mov' : 'mp4',
-      }
+  const atomSize = readUint32BE(headerBytes, 0)
+  const atom = readAscii(headerBytes, 4, 4)
+  if (
+    (atom === 'moov' || atom === 'mdat' || atom === 'free' || atom === 'wide') &&
+    (atomSize === 0 || atomSize === 1 || atomSize >= 8)
+  ) {
+    const isMov = /\.mov$/i.test(file.name)
+    return {
+      valid: true,
+      formatLabel: isMov ? 'MOV' : 'MP4',
+      extension: isMov ? 'mov' : 'mp4',
     }
   }
 

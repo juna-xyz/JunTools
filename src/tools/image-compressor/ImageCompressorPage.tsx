@@ -13,10 +13,12 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
+import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
+import { extractBaseName } from '../../core/filename'
 import { formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
@@ -53,6 +55,8 @@ export default function ImageCompressorPage() {
     completedItems,
     rejectedFiles,
     settings,
+    outputBaseName,
+    setOutputBaseName,
     totals,
     isImporting,
     isCompressing,
@@ -67,6 +71,8 @@ export default function ImageCompressorPage() {
     clearAll,
     compressAll,
     cancelCompression,
+    getPredictedItemExt,
+    getOutputFileName,
     downloadSingle,
     downloadAllZip,
   } = useImageCompressor()
@@ -106,6 +112,21 @@ export default function ImageCompressorPage() {
   ]
 
   const hasItems = items.length > 0
+  const isBatch = items.length > 1
+  const singleItem = items.length === 1 ? items[0] : null
+  const singleTargetExt = singleItem
+    ? getPredictedItemExt(singleItem)
+    : settings.formatStrategy === 'image/webp'
+      ? 'webp'
+      : 'jpg'
+  const singleFallback = singleItem
+    ? extractBaseName(singleItem.name) || 'juntools-compressed'
+    : 'juntools-compressed'
+  const batchExts = isBatch ? new Set(items.map((item) => getPredictedItemExt(item))) : null
+  const batchItemExt = isBatch ? getPredictedItemExt(items[0]) : undefined
+  const hasMixedAutoExts = Boolean(
+    isBatch && settings.formatStrategy === 'auto' && batchExts && batchExts.size > 1,
+  )
   const presetLabel =
     settings.preset === 'balanced'
       ? 'Balanced'
@@ -409,7 +430,7 @@ export default function ImageCompressorPage() {
                             <ShareFileButton
                               compact
                               blob={item.output.blob}
-                              fileName={item.output.fileName}
+                              fileName={getOutputFileName(item)}
                               label={pick('Bagikan', 'Share')}
                             />
                           </>
@@ -603,6 +624,31 @@ export default function ImageCompressorPage() {
                       )}
                     </p>
                   </fieldset>
+
+                  <FilenameInput
+                    id="compress-img-filename-input"
+                    testId="compress-img-filename-input"
+                    value={outputBaseName}
+                    onChange={setOutputBaseName}
+                    extension={isBatch ? 'zip' : singleTargetExt}
+                    fallbackBase={isBatch ? 'juntools-compressed' : singleFallback}
+                    disabled={isCompressing}
+                    batchCount={isBatch ? items.length : undefined}
+                    batchItemExt={batchItemExt}
+                    extraHint={
+                      isBatch
+                        ? hasMixedAutoExts
+                          ? pick(
+                              'Kosongkan untuk menjaga nama asli; mode Auto memakai .webp (PNG/WebP) & .jpg (foto).',
+                              'Leave blank to keep original names; Auto uses .webp (PNG/WebP) & .jpg (photos).',
+                            )
+                          : pick(
+                              'Kosongkan untuk menjaga nama asli tiap file; isi nama baru untuk penomoran otomatis (-01, -02, …).',
+                              'Leave blank to keep original filenames; enter a name for automatic numbering (-01, -02, …).',
+                            )
+                        : undefined
+                    }
+                  />
                 </div>
 
                 <div className="space-y-2 border-t border-white/[0.08] p-3.5 lg:p-4">

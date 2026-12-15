@@ -15,10 +15,10 @@ import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
+import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
-import { sanitizePdfFileName } from '../../core/download'
 import { formatBytes } from '../../core/format'
 import { useT } from '../../core/preferences'
 import { PdfFileRow } from './components/PdfFileRow'
@@ -30,6 +30,8 @@ export default function MergePdfPage() {
     items,
     rejectedFiles,
     outputFileName,
+    defaultBaseName,
+    safeOutputFileName,
     setOutputFileName,
     totals,
     isImporting,
@@ -54,7 +56,6 @@ export default function MergePdfPage() {
   }, [locale])
 
   const hasItems = items.length > 0
-  const sanitizedPreview = sanitizePdfFileName(outputFileName)
 
   return (
     <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
@@ -208,7 +209,7 @@ export default function MergePdfPage() {
                   <ShareFileButton
                     id="merge-share-btn"
                     blob={result.blob}
-                    fileName={sanitizedPreview}
+                    fileName={safeOutputFileName}
                   />
                   <button
                     type="button"
@@ -337,25 +338,16 @@ export default function MergePdfPage() {
                     </div>
                   </dl>
 
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="merge-filename-input"
-                      className="block text-[11px] font-medium text-[#A1A1AA]"
-                    >
-                      {pick('Nama File Output', 'Output Filename')}
-                    </label>
-                    <input
-                      id="merge-filename-input"
-                      type="text"
-                      value={outputFileName}
-                      disabled={isMerging}
-                      onChange={(e) => setOutputFileName(e.target.value)}
-                      className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-2.5 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none disabled:opacity-50 sm:min-h-[34px]"
-                    />
-                    <p className="truncate font-mono text-[10px] text-[#71717A]">
-                      Output: <span className="text-[#A1A1AA]">{sanitizedPreview}</span>
-                    </p>
-                  </div>
+                  <FilenameInput
+                    id="merge-filename-input"
+                    testId="merge-filename-input"
+                    value={outputFileName}
+                    onChange={setOutputFileName}
+                    extension="pdf"
+                    fallbackBase={defaultBaseName}
+                    label={pick('Nama File Output', 'Output Filename')}
+                    disabled={isMerging}
+                  />
 
                   {items.length < 2 && (
                     <p className="text-[11px] text-[#71717A]">
@@ -404,7 +396,7 @@ export default function MergePdfPage() {
             summary={`${items.length} PDF · ${totals.pages} ${pick('halaman', 'pages')}`}
             subsummary={
               result
-                ? `${pick('Siap', 'Ready')} (${formatBytes(result.outputSize)})`
+                ? `${safeOutputFileName} (${formatBytes(result.outputSize)})`
                 : formatBytes(totals.bytes)
             }
             actionLabel={

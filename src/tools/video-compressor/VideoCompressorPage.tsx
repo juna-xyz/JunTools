@@ -16,11 +16,16 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
+import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
-import { sanitizeFileNameWithExt } from '../../core/download'
+import {
+  extractBaseName,
+  sanitizeFilename,
+  sanitizeFilenameBase,
+} from '../../core/filename'
 import { compareByteSizes, formatBytes } from '../../core/format'
 import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
@@ -98,7 +103,12 @@ export default function VideoCompressorPage() {
   const comparison = result
     ? compareByteSizes(result.inputSize, result.outputSize, locale)
     : null
-  const sanitizedPreview = sanitizeFileNameWithExt(outputFileName || 'video-compressed', 'mp4')
+  const videoBase = video
+    ? sanitizeFilenameBase(`${extractBaseName(video.name) || 'video'}-compressed`, {
+        fallbackBase: 'video-compressed',
+      })
+    : 'video-compressed'
+  const sanitizedPreview = sanitizeFilename(outputFileName, 'mp4', { fallbackBase: videoBase })
   const isMultiThread = runtimeInfo.mode === 'multi-thread'
   const canDownloadMobile = Boolean(result && !isCompressing && !hasStaleResult)
 
@@ -516,25 +526,15 @@ export default function VideoCompressorPage() {
                   </div>
 
                   {/* Output Filename */}
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="video-filename-input"
-                      className="block text-[11px] font-medium text-zinc-400"
-                    >
-                      {pick('Nama File Output', 'Output Filename')}
-                    </label>
-                    <input
-                      id="video-filename-input"
-                      type="text"
-                      value={outputFileName}
-                      disabled={isCompressing}
-                      onChange={(e) => setOutputFileName(e.target.value)}
-                      className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-zinc-100 focus:border-[#38BDF8] focus:outline-none disabled:opacity-50 sm:min-h-[34px]"
-                    />
-                    <p className="truncate font-mono text-[10px] text-zinc-500">
-                      Output: <span className="text-zinc-300">{sanitizedPreview}</span>
-                    </p>
-                  </div>
+                  <FilenameInput
+                    id="video-filename-input"
+                    testId="video-filename-input"
+                    value={outputFileName}
+                    onChange={setOutputFileName}
+                    extension="mp4"
+                    fallbackBase={videoBase}
+                    disabled={isCompressing}
+                  />
                 </div>
 
                 {/* Desktop CTA */}

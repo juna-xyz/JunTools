@@ -169,8 +169,8 @@ export function LandingPage() {
 
   useEffect(() => {
     document.title = pick(
-      'JunTools v2.2 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan',
-      'JunTools v2.2 — Privacy-First File, Media, AI Super Resolution & Network Suite',
+      'JunTools v2.5 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan',
+      'JunTools v2.5 — Privacy-First File, Media, AI Super Resolution & Network Suite',
     )
   }, [pick])
 
@@ -254,6 +254,18 @@ export function LandingPage() {
     <div className="space-y-8">
       {/* Compact Header — Catalog sits immediately above the fold */}
       <section className="animate-enter-up space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded border border-white/[0.10] bg-[#111216] px-2 py-0.5 font-mono text-[11px] font-medium text-[#38BDF8]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#38BDF8]" aria-hidden="true" />
+            v2.5
+          </span>
+          <span className="font-mono text-[11px] text-zinc-400">
+            {pick(
+              'Ubah nama file sebelum unduh · Foto Dokumen & JunSR 3-Level',
+              'Custom filename renaming before download · Upgraded Doc Scanner & 3-Level JunSR',
+            )}
+          </span>
+        </div>
         <h1 className="text-2xl font-semibold tracking-[-0.02em] text-zinc-50 sm:text-3xl">
           {pick(
             'Ekosistem utilitas privacy-first di browser.',
@@ -264,20 +276,22 @@ export function LandingPage() {
           {locale === 'en' ? (
             <>
               Four unified sub-suites — <span className="text-zinc-200">JunFiles</span> for PDF,
-              camera document scan &amp; archives,{' '}
+              projective camera scan &amp; archives,{' '}
               <span className="text-zinc-200">JunPicts / JunVids</span> for media conversion &amp;
-              compression, <span className="text-zinc-200">JunSR</span> for 3-level DSP &amp; ONNX
-              AI super resolution, and <span className="text-zinc-200">JunNet</span> for real
-              speedtest, DoH benchmark, and privacy checks.
+              compression, <span className="text-zinc-200">JunSR</span> for 3-level DSP &amp;
+              halo-free ONNX AI super resolution, and <span className="text-zinc-200">JunNet</span>{' '}
+              for real speedtest, DoH benchmark &amp; OS scripts — all with locked-extension custom
+              filename renaming before download.
             </>
           ) : (
             <>
               Empat sub-suite terpadu — <span className="text-zinc-200">JunFiles</span> untuk PDF,
-              foto dokumen &amp; arsip, <span className="text-zinc-200">JunPicts / JunVids</span>{' '}
-              untuk konversi &amp; kompresi media, <span className="text-zinc-200">JunSR</span>{' '}
-              untuk super resolution DSP &amp; AI ONNX 3-level, serta{' '}
-              <span className="text-zinc-200">JunNet</span> untuk speedtest, benchmark DoH, dan
-              inspeksi privasi.
+              foto dokumen proyeksi &amp; arsip,{' '}
+              <span className="text-zinc-200">JunPicts / JunVids</span> untuk konversi &amp; kompresi
+              media, <span className="text-zinc-200">JunSR</span> untuk super resolution DSP &amp;
+              AI ONNX 3-level alami anti-halo, serta <span className="text-zinc-200">JunNet</span>{' '}
+              untuk speedtest, benchmark DoH &amp; skrip OS — lengkap dengan ubah nama file kustom
+              sebelum unduh.
             </>
           )}
         </p>

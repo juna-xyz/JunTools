@@ -1,8 +1,19 @@
-import { applyEdgeAwareMicroDetailInPlace, resizeRgbaLanczos3 } from './image-sr-dsp'
+import {
+  applyEdgeAwareMicroDetailInPlace,
+  applyFrequencySeparatedDetailInPlace,
+  bilateralDenoise3x3,
+  resizeRgbaLanczos3,
+} from './image-sr-dsp'
 
 export type AiSrModelId = 'espcn-x3' | 'realesr-general-x4v3'
 export type AiExecutionBackend = 'webgpu' | 'wasm-mt' | 'wasm-st'
-export type AiDetailBoostMode = 'auto' | 'none' | 'subtle' | 'crisp'
+export type AiDetailBoostMode =
+  | 'auto'
+  | 'none'
+  | 'balanced'
+  | 'natural-ultra'
+  | 'subtle'
+  | 'crisp'
 
 export interface AiSrModelSpec {
   id: AiSrModelId
@@ -16,6 +27,7 @@ export interface AiSrModelSpec {
   tileMobile: number
   pad: number
   overlap: number
+  overlapMobile?: number
 }
 
 export const AI_SR_MODELS: Record<AiSrModelId, AiSrModelSpec> = {
@@ -30,7 +42,8 @@ export const AI_SR_MODELS: Record<AiSrModelId, AiSrModelSpec> = {
     tileDesktop: 256,
     tileMobile: 192,
     pad: 12,
-    overlap: 12,
+    overlap: 14,
+    overlapMobile: 14,
   },
   'realesr-general-x4v3': {
     id: 'realesr-general-x4v3',
@@ -43,7 +56,8 @@ export const AI_SR_MODELS: Record<AiSrModelId, AiSrModelSpec> = {
     tileDesktop: 144,
     tileMobile: 96,
     pad: 16,
-    overlap: 16,
+    overlap: 20,
+    overlapMobile: 16,
   },
 }
 
@@ -322,6 +336,16 @@ async function loadModelBytesWithProgress(
   return { bytes, fromCache: false }
 }
 
+async function releaseOrtSession(session: OrtSession | null | undefined): Promise<void> {
+  if (!session) return
+  try {
+    const releasable = session as OrtSession & { release?: () => Promise<void> }
+    await releasable.release?.()
+  } catch {
+    // Ignore already released session
+  }
+}
+
 async function getOrCreateSession(
   spec: AiSrModelSpec,
   signal?: AbortSignal,
@@ -355,40 +379,55 @@ async function getOrCreateSession(
     const wasmThreads = detectWasmThreadCount()
     const wasmBackend: AiExecutionBackend = wasmThreads > 1 ? 'wasm-mt' : 'wasm-st'
     const canTryWebGpu = await hasUsableWebGpuAdapter()
+    assertNotAborted(signal)
 
     if (canTryWebGpu) {
+      let gpuSession: OrtSession | null = null
       try {
-        const gpuSession = await ort.InferenceSession.create(bytes, {
+        gpuSession = await ort.InferenceSession.create(bytes, {
           executionProviders: ['webgpu'],
           graphOptimizationLevel: 'all',
         })
-        return { session: gpuSession, backend: 'webgpu' }
       } catch {
         // Gracefully fall back to multi-threaded / SIMD WASM if WebGPU op coverage rejects a node
       }
+      if (gpuSession) {
+        if (signal?.aborted) {
+          await releaseOrtSession(gpuSession)
+          throw new AiSrAbortedError()
+        }
+        return { session: gpuSession, backend: 'webgpu' }
+      }
     }
 
+    assertNotAborted(signal)
     const wasmSession = await ort.InferenceSession.create(bytes, {
       executionProviders: ['wasm'],
       graphOptimizationLevel: 'all',
     })
+    if (signal?.aborted) {
+      await releaseOrtSession(wasmSession)
+      throw new AiSrAbortedError()
+    }
     return { session: wasmSession, backend: wasmBackend }
   })()
 
   sessionCache.set(spec.id, createPromise)
+  let createdEntry: CachedSessionEntry | null = null
   try {
-    const entry = await createPromise
+    createdEntry = await createPromise
     assertNotAborted(signal)
     onProgress?.({
       phase: 'session',
       percent: 100,
-      backend: entry.backend,
+      backend: createdEntry.backend,
       fromCache,
     })
-    return { entry, fromCache }
+    return { entry: createdEntry, fromCache }
   } catch (err) {
     if (sessionCache.get(spec.id) === createPromise) {
       sessionCache.delete(spec.id)
+      await releaseOrtSession(createdEntry?.session)
     }
     throw err
   }
@@ -478,14 +517,42 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   const ort = await getOrtModule()
   assertNotAborted(signal)
 
+  const normalizedBoost: 'none' | 'balanced' | 'natural-ultra' =
+    detailBoost === 'none'
+      ? 'none'
+      : detailBoost === 'auto'
+        ? modelId === 'realesr-general-x4v3'
+          ? 'natural-ultra'
+          : 'balanced'
+        : detailBoost === 'subtle' || detailBoost === 'balanced'
+          ? 'balanced'
+          : 'natural-ultra'
+
+  // Level 2 (`espcn-x3`): apply subtle fast edge-preserving pre-denoise at 1x input before 3x inference
+  let workingRgba: Uint8ClampedArray = rgba
+  if (modelId === 'espcn-x3' && normalizedBoost === 'balanced') {
+    const denoised = bilateralDenoise3x3(
+      rgba,
+      srcWidth,
+      srcHeight,
+      10,
+      undefined,
+      () => Boolean(signal?.aborted),
+    )
+    if (!denoised) {
+      throw new AiSrAbortedError()
+    }
+    workingRgba = denoised
+  }
+
   const scale = spec.nativeScale
   const nativeW = srcWidth * scale
   const nativeH = srcHeight * scale
-  const nativeRgba = new Uint8ClampedArray(nativeW * nativeH * 4)
+  let nativeRgba: Uint8ClampedArray | null = new Uint8ClampedArray(nativeW * nativeH * 4)
 
   const tileBaseSize = isMobile ? spec.tileMobile : spec.tileDesktop
   const pad = spec.pad
-  const overlap = spec.overlap
+  const overlap = isMobile ? (spec.overlapMobile ?? spec.overlap) : spec.overlap
   const ovOut = overlap * scale
 
   const rowRanges = buildOverlapTileRanges(srcHeight, tileBaseSize, overlap)
@@ -548,9 +615,9 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
           const sx = Math.min(srcWidth - 1, Math.max(0, x0 - padLeft + lx))
           const rgbaIdx = srcRowOffset + sx * 4
           const pIdx = dstRowOffset + lx
-          nchw[pIdx] = rgba[rgbaIdx] / 255
-          nchw[planeSize + pIdx] = rgba[rgbaIdx + 1] / 255
-          nchw[2 * planeSize + pIdx] = rgba[rgbaIdx + 2] / 255
+          nchw[pIdx] = workingRgba[rgbaIdx] / 255
+          nchw[planeSize + pIdx] = workingRgba[rgbaIdx + 1] / 255
+          nchw[2 * planeSize + pIdx] = workingRgba[rgbaIdx + 2] / 255
         }
       }
 
@@ -690,6 +757,8 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
     }
   }
 
+  // Release temporary pre-denoised input reference before target resize allocations
+  workingRgba = rgba
   assertNotAborted(signal)
 
   let finalRgba: Uint8ClampedArray = nativeRgba
@@ -701,16 +770,12 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
       fromCache,
     })
     finalRgba = resizeRgbaLanczos3(nativeRgba, nativeW, nativeH, targetWidth, targetHeight)
+    nativeRgba = null
   }
 
-  const effectiveBoost =
-    detailBoost === 'auto'
-      ? modelId === 'realesr-general-x4v3'
-        ? 'crisp'
-        : 'subtle'
-      : detailBoost
+  let refRgba: Uint8ClampedArray | null = null
 
-  if (effectiveBoost !== 'none') {
+  if (normalizedBoost === 'balanced') {
     assertNotAborted(signal)
     onProgress?.({
       phase: 'resize',
@@ -718,35 +783,68 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
       backend: entry.backend,
       fromCache,
     })
-    applyEdgeAwareMicroDetailInPlace(
+    const ok = applyEdgeAwareMicroDetailInPlace(
       finalRgba,
       targetWidth,
       targetHeight,
-      effectiveBoost === 'crisp'
-        ? {
-            casStrength: 0.46,
-            deblurAmount: 0.26,
-            noiseFloor: 0.014,
-            maxOvershoot: 0.022,
-          }
-        : {
-            casStrength: 0.32,
-            deblurAmount: 0.18,
-            noiseFloor: 0.012,
-            maxOvershoot: 0.018,
-          },
+      {
+        casStrength: 0.40,
+        deblurAmount: 0.22,
+        noiseFloor: 0.011,
+        maxOvershoot: 0.020,
+      },
       undefined,
       () => Boolean(signal?.aborted),
     )
+    if (!ok) {
+      throw new AiSrAbortedError()
+    }
+  } else if (normalizedBoost === 'natural-ultra') {
+    assertNotAborted(signal)
+    onProgress?.({
+      phase: 'resize',
+      percent: 95,
+      backend: entry.backend,
+      fromCache,
+    })
+    refRgba = resizeRgbaLanczos3(rgba, srcWidth, srcHeight, targetWidth, targetHeight)
+    assertNotAborted(signal)
+    onProgress?.({
+      phase: 'resize',
+      percent: 97,
+      backend: entry.backend,
+      fromCache,
+    })
+    const ok = applyFrequencySeparatedDetailInPlace(
+      finalRgba,
+      refRgba,
+      targetWidth,
+      targetHeight,
+      {
+        lowBandAnchor: 0.15,
+        fineBoost: 0.34,
+        midBoost: 0.22,
+        edgeDamping: 7,
+        noiseFloor: 0.009,
+        maxOvershoot: 0.016,
+      },
+      undefined,
+      () => Boolean(signal?.aborted),
+    )
+    if (!ok) {
+      throw new AiSrAbortedError()
+    }
   }
 
   // Reapply source alpha cleanly if the input image had transparency
   if (hasAlphaTransparency(rgba)) {
-    const resizedAlphaSource = resizeRgbaLanczos3(rgba, srcWidth, srcHeight, targetWidth, targetHeight)
+    const resizedAlphaSource =
+      refRgba ?? resizeRgbaLanczos3(rgba, srcWidth, srcHeight, targetWidth, targetHeight)
     for (let i = 3; i < finalRgba.length; i += 4) {
       finalRgba[i] = resizedAlphaSource[i]
     }
   }
+  refRgba = null
 
   return {
     rgba: finalRgba,

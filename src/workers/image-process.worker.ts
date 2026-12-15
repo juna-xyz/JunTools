@@ -15,7 +15,8 @@ interface WorkerGlobal {
 
 const workerScope = self as unknown as WorkerGlobal
 
-let cancelledJobId: string | null = null
+const cancelledJobIds = new Set<string>()
+let activeJobId: string | null = null
 
 async function encodeSingleImage(
   item: ImageProcessTaskItem,
@@ -29,10 +30,13 @@ async function encodeSingleImage(
     assertSafeImageDimensions(srcW, srcH)
 
     const longest = Math.max(srcW, srcH)
-    const scale =
-      options.maxDimension !== null && longest > options.maxDimension
-        ? options.maxDimension / longest
-        : 1
+    const maxDim =
+      options.maxDimension !== null &&
+      Number.isFinite(options.maxDimension) &&
+      options.maxDimension > 0
+        ? options.maxDimension
+        : null
+    const scale = maxDim !== null && longest > maxDim ? maxDim / longest : 1
 
     const rawTargetW = Math.max(1, Math.round(srcW * scale))
     const rawTargetH = Math.max(1, Math.round(srcH * scale))
@@ -55,7 +59,9 @@ async function encodeSingleImage(
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(bitmap, 0, 0, targetW, targetH)
 
-      const clampedQuality = Math.min(1, Math.max(0.1, options.quality))
+      const clampedQuality = Number.isFinite(options.quality)
+        ? Math.min(1, Math.max(0.1, options.quality))
+        : 0.85
       let finalMime: OutputImageMime = item.outputMime
       let blob: Blob
 
@@ -89,6 +95,8 @@ async function handleProcess(
   items: ImageProcessTaskItem[],
   options: ImageProcessOptions,
 ): Promise<void> {
+  const isCancelled = () => cancelledJobIds.has(jobId) || activeJobId !== jobId
+
   const total = items.length
   if (total === 0) {
     workerScope.postMessage({
@@ -103,7 +111,7 @@ async function handleProcess(
   let failedCount = 0
 
   for (let i = 0; i < total; i += 1) {
-    if (cancelledJobId === jobId) {
+    if (isCancelled()) {
       workerScope.postMessage({ type: 'cancelled', jobId })
       return
     }
@@ -119,6 +127,10 @@ async function handleProcess(
 
     try {
       const encoded = await encodeSingleImage(item, options)
+      if (isCancelled()) {
+        workerScope.postMessage({ type: 'cancelled', jobId })
+        return
+      }
       processedCount += 1
       workerScope.postMessage(
         {
@@ -133,6 +145,10 @@ async function handleProcess(
         [encoded.bytes],
       )
     } catch (err) {
+      if (isCancelled()) {
+        workerScope.postMessage({ type: 'cancelled', jobId })
+        return
+      }
       failedCount += 1
       const classified = classifyImageDecodeError(err)
       workerScope.postMessage({
@@ -145,7 +161,7 @@ async function handleProcess(
     }
   }
 
-  if (cancelledJobId === jobId) {
+  if (isCancelled()) {
     workerScope.postMessage({ type: 'cancelled', jobId })
     return
   }
@@ -162,21 +178,33 @@ workerScope.onmessage = (event: MessageEvent<ImageProcessWorkerRequest>) => {
   const msg = event.data
 
   if (msg.type === 'cancel') {
-    cancelledJobId = msg.jobId
+    cancelledJobIds.add(msg.jobId)
+    if (activeJobId === msg.jobId) {
+      activeJobId = null
+    }
     return
   }
 
   if (msg.type === 'process') {
-    cancelledJobId = null
-    handleProcess(msg.jobId, msg.items, msg.options).catch((err: unknown) => {
-      workerScope.postMessage({
-        type: 'error',
-        jobId: msg.jobId,
-        message:
-          err instanceof Error && err.message
-            ? err.message
-            : 'Terjadi kesalahan saat memproses gambar.',
+    activeJobId = msg.jobId
+    cancelledJobIds.delete(msg.jobId)
+    handleProcess(msg.jobId, msg.items, msg.options)
+      .catch((err: unknown) => {
+        if (cancelledJobIds.has(msg.jobId)) {
+          workerScope.postMessage({ type: 'cancelled', jobId: msg.jobId })
+          return
+        }
+        workerScope.postMessage({
+          type: 'error',
+          jobId: msg.jobId,
+          message:
+            err instanceof Error && err.message
+              ? err.message
+              : 'Terjadi kesalahan saat memproses gambar.',
+        })
       })
-    })
+      .finally(() => {
+        cancelledJobIds.delete(msg.jobId)
+      })
   }
 }

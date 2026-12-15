@@ -18,33 +18,222 @@ interface ToolTranslation {
   keywords: readonly string[]
 }
 
+const SUITE_TRANSLATIONS_ID: Record<ToolSuiteId, SuiteTranslation> = {
+  junfiles: {
+    name: 'JunFiles',
+    tagline: 'Dokumen & Arsip',
+    description:
+      'Susun gambar ke PDF, scan dokumen proyeksi & deteksi duplikat, gabungkan, pisahkan, ekspor halaman PDF, & kemas ZIP dengan ubah nama file sebelum unduh 100% lokal.',
+    privacyNote: '100% Lokal — nol unggah file',
+  },
+  junpicts: {
+    name: 'JunPicts / JunVids',
+    tagline: 'Gambar & Video',
+    description:
+      'Konversi HEIC/WebP/AVIF serta kompres gambar dan video via FFmpeg WASM lengkap dengan rename nama file output kustom langsung di browser.',
+    privacyNote: '100% Lokal — WASM & Canvas di perangkat',
+  },
+  junsr: {
+    name: 'JunSR',
+    tagline: 'Super Resolution',
+    description:
+      'Perbesar & perjelas gambar maupun video lewat 3 level nyata: L1 Fast DSP (Catmull-Rom + CAS, 0 KB), L2 Balanced AI (ESPCN), & L3 Real-ESRGAN v3 detail alami anti-halo + rename output.',
+    privacyNote: '100% Lokal — DSP, ONNX AI & FFmpeg WASM',
+  },
+  junnet: {
+    name: 'JunNet',
+    tagline: 'Jaringan, DNS & Privasi',
+    description:
+      'Speedtest & benchmark DoH nyata, generator skrip optimasi OS (.ps1/.sh/.mobileconfig) anti-injeksi dengan nama file kustom, kalkulator CIDR, serta inspektor privasi.',
+    privacyNote: 'Zero Telemetry — endpoint uji publik opt-in',
+  },
+}
+
 const SUITE_TRANSLATIONS_EN: Record<ToolSuiteId, SuiteTranslation> = {
   junfiles: {
     name: 'JunFiles',
     tagline: 'Documents & Archives',
     description:
-      'Combine images to PDF, scan paper documents, merge, split, export PDF pages, and package files/folders into ZIP 100% locally.',
+      'Combine images to PDF, scan paper with projective deskew & duplicate alert, merge, split, export PDF pages, and bundle ZIP with custom filenames before download 100% locally.',
     privacyNote: '100% Local — zero file uploads',
   },
   junpicts: {
     name: 'JunPicts / JunVids',
     tagline: 'Images & Video',
-    description: 'Convert HEIC/WebP/AVIF and compress images or videos directly in your browser.',
+    description:
+      'Convert HEIC/WebP/AVIF and compress images or videos via FFmpeg WASM with custom output filename renaming directly in your browser.',
     privacyNote: '100% Local — in-device WASM & Canvas',
   },
   junsr: {
     name: 'JunSR',
     tagline: 'Super Resolution',
     description:
-      'Upscale and clarify blurry images & videos with 3 real local engines: Fast DSP (0 KB) and on-demand ONNX AI models (ESPCN & Real-ESRGAN Deblur).',
+      'Upscale and clarify images & videos with 3 real local engines: L1 Fast DSP (Catmull-Rom + CAS, 0 KB), L2 Balanced AI (ESPCN), and L3 halo-free Real-ESRGAN v3 + custom filenames.',
     privacyNote: '100% Local — DSP, ONNX AI & FFmpeg WASM',
   },
   junnet: {
     name: 'JunNet',
     tagline: 'Network, DNS & Privacy',
     description:
-      'Real speedtest & DoH latency benchmark, injection-safe OS optimizer script generator, CIDR calculator, and browser privacy inspector.',
+      'Real speedtest & DoH latency benchmark, injection-safe OS optimizer scripts (.ps1/.sh/.mobileconfig) with custom filenames, CIDR calculator, and browser privacy inspector.',
     privacyNote: 'Zero Telemetry — opt-in public test endpoints',
+  },
+}
+
+const TOOL_TRANSLATIONS_ID: Record<string, ToolTranslation> = {
+  'jpg-to-pdf': {
+    name: 'Image to PDF',
+    shortName: 'Image to PDF',
+    category: 'PDF',
+    tagline: 'Gabungkan JPG, PNG, WebP, & HEIC (iPhone) jadi satu PDF dengan nama file kustom.',
+    description:
+      'Atur urutan halaman drag-and-drop, putar 90°, margin & ukuran kertas (A4, Letter, Fit), preset LMS, serta ubah nama PDF sebelum unduh.',
+    highlights: ['JPG/PNG/WebP/HEIC', 'EXIF Auto-Fix', 'Rename + LMS-Ready'],
+    keywords: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf', 'converter', 'rename', 'nama file'],
+  },
+  'doc-scanner': {
+    name: 'Foto Dokumen',
+    shortName: 'Foto Dokumen',
+    category: 'Dokumen',
+    tagline: 'Scan kamera deskew proyeksi, jeda 3,8 dtk dengan hitung mundur, & peringatan duplikat >2×.',
+    description:
+      'Deteksi tepi sub-pixel IRLS + aspek rasio proyeksi Zhang-He, jeda ganti kertas 3,8 detik, peringatan duplikat dHash >2×, hapus bayangan / Sauvola B&W, serta ekspor bernama kustom ke PDF, JPG, PNG, WebP, & ZIP.',
+    highlights: ['Deskew Proyeksi', 'Jeda 3.8s + Cek >2×', 'PDF / Gambar / ZIP'],
+    keywords: [
+      'scan',
+      'scanner',
+      'foto dokumen',
+      'dokumen',
+      'kamera',
+      'camera',
+      'deskew',
+      'perspektif',
+      'camscanner',
+      'pdf',
+      'duplikat',
+      'rename',
+      'nama file',
+    ],
+  },
+  'merge-pdf': {
+    name: 'Merge PDF',
+    shortName: 'Merge PDF',
+    category: 'PDF',
+    tagline: 'Satukan beberapa PDF via drag-and-drop, info jumlah halaman, & nama output kustom.',
+    description:
+      'Susun ulang dokumen makalah, lampiran, atau slide kuliah, atur nama PDF terkunci sebelum unduh, lalu gabungkan langsung di browser.',
+    highlights: ['Drag & Drop', 'Info Halaman', 'Rename Output'],
+    keywords: ['merge', 'gabung', 'pdf', 'combine', 'rename', 'nama file'],
+  },
+  'split-pdf': {
+    name: 'Split & Extract PDF',
+    shortName: 'Split PDF',
+    category: 'PDF',
+    tagline: 'Ekstrak rentang halaman (1-3, 5) atau pecah semua halaman ke ZIP bernomor otomatis.',
+    description:
+      'Validasi rentang halaman real-time untuk menghasilkan PDF baru atau memisahkan tiap halaman ke satu arsip ZIP dengan nama file kustom.',
+    highlights: ['Rentang Kustom', 'Split All (.zip)', 'Rename Terkunci'],
+    keywords: ['split', 'pisah', 'extract', 'pdf', 'zip', 'rename', 'nama file'],
+  },
+  'pdf-to-image': {
+    name: 'PDF to Image',
+    shortName: 'PDF to Image',
+    category: 'PDF',
+    tagline: 'Render halaman PDF ke gambar JPG atau PNG hingga 3x dengan nama batch kustom + ZIP.',
+    description:
+      'Pilih semua halaman atau rentang tertentu, atur skala 1x/2x/3x, tentukan nama dasar output, lalu unduh satuan atau sekaligus dalam ZIP.',
+    highlights: ['1x / 2x / 3x', 'JPG & PNG', 'Rename + .zip'],
+    keywords: ['pdf', 'image', 'jpg', 'png', 'render', 'ekspor', 'rename', 'nama file'],
+  },
+  'zip-compressor': {
+    name: 'ZIP Compressor',
+    shortName: 'ZIP Compressor',
+    category: 'Arsip',
+    tagline: 'Kemas & kompres segala file atau folder bersarang ke arsip ZIP bernama kustom 100% lokal.',
+    description:
+      'Mendukung upload multi-file & folder bersarang, preset Smart DEFLATE, filter file sistem (.DS_Store, ._*), serta rename arsip sebelum unduh.',
+    highlights: ['Semua Format & Folder', 'Smart DEFLATE', 'Anti Zip-Slip'],
+    keywords: ['zip', 'arsip', 'archive', 'compress', 'kompres', 'folder', 'bundle', 'rename', 'nama file'],
+  },
+  'image-converter': {
+    name: 'Image Converter',
+    shortName: 'Image Converter',
+    category: 'Gambar',
+    tagline: 'Konversi HEIC, WebP, AVIF, BMP, GIF, PNG, & JPG dengan rename otomatis sebelum unduh.',
+    description:
+      'Dukungan foto iPhone (HEIC/HEIF), kontrol kualitas 50–100%, resize otomatis, rename file/batch kustom, dan unduh satuan atau ZIP.',
+    highlights: ['HEIC/WebP/AVIF', 'Rename + Batch ZIP', 'Quality & Resize'],
+    keywords: ['heic', 'heif', 'webp', 'avif', 'bmp', 'gif', 'png', 'jpg', 'convert', 'rename', 'nama file'],
+  },
+  'image-compressor': {
+    name: 'Image Compressor',
+    shortName: 'Image Compressor',
+    category: 'Gambar',
+    tagline: 'Kompresi batch JPG, PNG, WebP, & HEIC preset LMS-Ready dengan rename sebelum unduh.',
+    description:
+      'Pantau persentase penghematan ukuran per file maupun total batch, atur nama output satuan/ZIP kustom, dan ekspor langsung di browser.',
+    highlights: ['Batch Worker', 'LMS-Ready', 'Rename + .zip'],
+    keywords: ['compress', 'kompres', 'jpg', 'png', 'webp', 'heic', 'rename', 'nama file'],
+  },
+  'video-compressor': {
+    name: 'Video Compressor',
+    shortName: 'Video Compressor',
+    category: 'Video',
+    tagline: 'Kompres MP4, MOV, WebM, & MKV ke MP4 ringan via FFmpeg WASM + ubah nama file output.',
+    description:
+      'Preset Ringan (720p WA/LMS), Seimbang (1080p), & Ekstra Kecil (480p), opsi mute audio, serta rename MP4 terkunci sebelum unduh atau bagikan.',
+    highlights: ['FFmpeg WASM', '720p / 480p / 1080p', 'Rename MP4'],
+    keywords: ['video', 'compress', 'kompres', 'mp4', 'mov', 'webm', 'mkv', 'ffmpeg', 'rename', 'nama file'],
+  },
+  'sr-image': {
+    name: 'Image Upscaler',
+    shortName: 'Image Upscaler',
+    category: 'Super Resolution',
+    tagline: 'Upscale gambar hingga 4x: L1 Fast Catmull, L2 ESPCN AI, & L3 Real-ESRGAN v3 anti-halo.',
+    description:
+      '3 level berbeda: L1 Fast DSP (Catmull-Rom + CAS 0 KB), L2 Balanced AI (bilateral pre-denoise + ESPCN 3×), & L3 High-Detail AI (Real-ESRGAN v3 + detail frekuensi alami tanpa efek plastik/halo) + rename output.',
+    highlights: ['3 Level Nyata', 'Detail Alami Anti-Halo', 'Rename + Slider'],
+    keywords: ['upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'esrgan', 'espcn', 'catmull', 'junsr', '4k', 'rename'],
+  },
+  'sr-video': {
+    name: 'Video Upscaler',
+    shortName: 'Video Upscaler',
+    category: 'Super Resolution',
+    tagline: 'Upscale video hingga 1440p/4K via FFmpeg DSP (L1) atau AI per-frame L2/L3 + rename MP4.',
+    description:
+      'Multi-threaded FFmpeg WASM + ONNX Runtime Web: L1 Fast DSP (Bicubic + CAS ultrafast), L2 Balanced AI (ESPCN 3×), & L3 Real-ESRGAN v3 (detail alami + shimmer smoothing) beserta rename MP4 sebelum unduh.',
+    highlights: ['3 Level Nyata', 'AI + Temporal Smooth', 'Rename + Slider'],
+    keywords: ['video', 'upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'ffmpeg', '4k', 'junsr', 'rename'],
+  },
+  'net-speedtest': {
+    name: 'Real Speedtest & DoH',
+    shortName: 'Speedtest & DoH',
+    category: 'Jaringan',
+    tagline: 'Uji nyata ping, jitter, unduh/unggah (Avg/Max/Min) via Cloudflare Speed & benchmark 5 DoH.',
+    description:
+      'Pengukuran langsung tanpa angka palsu dengan jendela sampling lebih panjang, statistik Average/Max/Min, grafik throughput, serta benchmark DoH.',
+    highlights: ['Avg / Max / Min', 'Cloudflare Speed', 'DoH Benchmark'],
+    keywords: ['speedtest', 'ping', 'jitter', 'download', 'upload', 'doh', 'dns', 'latency', 'junnet'],
+  },
+  'net-optimizer': {
+    name: 'Network Optimizer',
+    shortName: 'Network Optimizer',
+    category: 'Jaringan',
+    tagline: 'Preset DNS, kanal Wi-Fi, & MTU + generator skrip OS (.ps1/.sh/.mobileconfig) bernama kustom.',
+    description:
+      'Gabungkan profil perangkat, lingkungan, regulasi region, & hasil DoH untuk menyusun skrip Windows, macOS, Linux, Android, dan iOS dengan nama file CLI-safe.',
+    highlights: ['Preset Optimal', 'Rename CLI-Safe', 'Skrip OS Tervalidasi'],
+    keywords: ['optimizer', 'dns', 'wifi', 'channel', 'mtu', 'powershell', 'nmcli', 'mobileconfig', 'junnet', 'rename'],
+  },
+  'net-inspector': {
+    name: 'CIDR & Privacy Inspector',
+    shortName: 'CIDR & Privacy',
+    category: 'Jaringan',
+    tagline: 'Kalkulator subnet/CIDR IPv4 real-time + inspeksi metadata koneksi, TLS, & WebRTC.',
+    description:
+      'Hitung network, broadcast, rentang host, wildcard, dan bit biner 32-bit serta audit jejak privasi yang diekspos browser Anda.',
+    highlights: ['IPv4 CIDR + Biner', 'WebRTC mDNS Check', 'TLS & Client Info'],
+    keywords: ['cidr', 'subnet', 'ipv4', 'netmask', 'wildcard', 'webrtc', 'privacy', 'tls', 'junnet'],
   },
 }
 
@@ -53,111 +242,124 @@ const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
     name: 'Image to PDF',
     shortName: 'Image to PDF',
     category: 'PDF',
-    tagline: 'Combine JPG, PNG, WebP & HEIC (iPhone) photos into a clean PDF document.',
+    tagline: 'Combine JPG, PNG, WebP & HEIC (iPhone) photos into a custom-named PDF document.',
     description:
-      'Drag-and-drop page ordering, 90° rotation, EXIF orientation auto-fix, A4/Letter/Fit sizing, and LMS-ready compression.',
-    highlights: ['JPG/PNG/WebP/HEIC', 'EXIF Auto-Fix', 'LMS-Ready Presets'],
-    keywords: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf', 'converter', 'image'],
+      'Drag-and-drop page ordering, 90° rotation, EXIF orientation auto-fix, A4/Letter/Fit sizing, LMS-ready compression, and custom PDF filename before download.',
+    highlights: ['JPG/PNG/WebP/HEIC', 'EXIF Auto-Fix', 'Rename + LMS-Ready'],
+    keywords: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf', 'converter', 'image', 'rename', 'filename'],
   },
   'doc-scanner': {
     name: 'Document Scanner',
     shortName: 'Doc Scanner',
     category: 'Document',
-    tagline: 'Camera document scan or photo upload with Auto/Manual deskew and multi-page export.',
+    tagline: 'Camera scan with projective deskew, 3.8s cooldown countdown & >2× duplicate alert.',
     description:
-      'Stabilized paper edge detection, auto-capture, draggable 4-corner perspective warp, shadow removal & Sauvola B&W Crisp filters, and export to PDF, JPG, PNG, WebP, or ZIP.',
-    highlights: ['Auto / Manual Crop', 'Shadow Removal', 'PDF / JPG / PNG / WebP / ZIP'],
-    keywords: ['scan', 'scanner', 'document', 'camera', 'deskew', 'perspective', 'pdf', 'camscanner', 'photo'],
+      'Sub-pixel IRLS edge detection, Zhang-He projective aspect-ratio recovery, 3.8s paper-swap cooldown countdown, >2× dHash duplicate warning, shadow removal & Sauvola B&W, plus custom-named export to PDF, JPG, PNG, WebP, or ZIP.',
+    highlights: ['Projective Deskew', '3.8s + >2× Alert', 'PDF / Image / ZIP'],
+    keywords: [
+      'scan',
+      'scanner',
+      'document',
+      'camera',
+      'deskew',
+      'perspective',
+      'pdf',
+      'camscanner',
+      'photo',
+      'duplicate',
+      'rename',
+      'filename',
+    ],
   },
   'merge-pdf': {
     name: 'Merge PDF',
     shortName: 'Merge PDF',
     category: 'PDF',
-    tagline: 'Merge multiple PDF documents with drag-and-drop ordering and page counts.',
+    tagline: 'Merge multiple PDFs with drag-and-drop order, page counts & custom output filename.',
     description:
-      'Reorder essays, attachments, or lecture slides and merge them into a single PDF directly inside your browser.',
-    highlights: ['Drag & Drop', 'Page Counts', '100% Local'],
-    keywords: ['merge', 'combine', 'pdf', 'join'],
+      'Reorder essays, attachments, or lecture slides, set a locked-extension PDF filename before download, and merge them directly in your browser.',
+    highlights: ['Drag & Drop', 'Page Counts', 'Custom Filename'],
+    keywords: ['merge', 'combine', 'pdf', 'join', 'rename', 'filename'],
   },
   'split-pdf': {
     name: 'Split & Extract PDF',
     shortName: 'Split PDF',
     category: 'PDF',
-    tagline: 'Extract custom page ranges (1-3, 5, 8-10) or split every page into a ZIP archive.',
+    tagline: 'Extract page ranges (1-3, 5) or split every page into an auto-numbered ZIP archive.',
     description:
-      'Real-time range validation to generate a new PDF or split every single page automatically into one ZIP download.',
-    highlights: ['Custom Ranges', 'Split All (.zip)', 'Zero Upload'],
-    keywords: ['split', 'extract', 'pdf', 'zip', 'pages'],
+      'Real-time range validation to generate a custom-named PDF or split every page automatically into one auto-numbered ZIP download.',
+    highlights: ['Custom Ranges', 'Split All (.zip)', 'Custom Filename'],
+    keywords: ['split', 'extract', 'pdf', 'zip', 'pages', 'rename', 'filename'],
   },
   'pdf-to-image': {
     name: 'PDF to Image',
     shortName: 'PDF to Image',
     category: 'PDF',
-    tagline: 'Render PDF pages to high-resolution JPG or PNG images up to 3x + ZIP.',
+    tagline: 'Render PDF pages to JPG or PNG up to 3x with custom batch naming + ZIP.',
     description:
-      'Choose all pages or specific ranges, adjust 1x/2x/3x scale, and download individually or all together in a ZIP archive.',
-    highlights: ['1x / 2x / 3x', 'JPG & PNG', 'Download .zip'],
-    keywords: ['pdf', 'image', 'jpg', 'png', 'render', 'export'],
+      'Choose all pages or specific ranges, adjust 1x/2x/3x scale, customize the output basename, and download individually or together in one ZIP archive.',
+    highlights: ['1x / 2x / 3x', 'JPG & PNG', 'Rename + .zip'],
+    keywords: ['pdf', 'image', 'jpg', 'png', 'render', 'export', 'rename', 'filename'],
   },
   'zip-compressor': {
     name: 'ZIP Compressor',
     shortName: 'ZIP Compressor',
     category: 'Archive',
-    tagline: 'Package and compress any files or nested folders into a local ZIP archive.',
+    tagline: 'Package & compress any files or nested folders into a custom-named local ZIP archive.',
     description:
-      'Supports multi-file and nested folder uploads, Smart DEFLATE presets, and automatic system file filtering (.DS_Store, ._*, Thumbs.db).',
+      'Supports multi-file and nested folder uploads, Smart DEFLATE presets, system file filtering (.DS_Store, ._*, Thumbs.db), and custom archive renaming.',
     highlights: ['All Formats & Folders', 'Smart DEFLATE', 'Anti Zip-Slip'],
-    keywords: ['zip', 'archive', 'compress', 'folder', 'documents', 'bundle'],
+    keywords: ['zip', 'archive', 'compress', 'folder', 'documents', 'bundle', 'rename', 'filename'],
   },
   'image-converter': {
     name: 'Image Converter',
     shortName: 'Image Converter',
     category: 'Images',
-    tagline: 'Convert HEIC, WebP, AVIF, BMP, GIF, PNG & JPG to JPG, PNG or WebP + ZIP.',
+    tagline: 'Convert HEIC, WebP, AVIF, BMP, GIF, PNG & JPG with custom output naming + ZIP.',
     description:
-      'Includes iPhone HEIC/HEIF photo support, 50–100% quality control, auto resize, and batch download in one ZIP.',
-    highlights: ['HEIC/WebP/AVIF', 'Quality & Resize', 'Download .zip'],
-    keywords: ['heic', 'heif', 'webp', 'avif', 'bmp', 'gif', 'png', 'jpg', 'convert'],
+      'Includes iPhone HEIC/HEIF photo support, 50–100% quality control, auto resize, custom single or batch filenames, and ZIP download.',
+    highlights: ['HEIC/WebP/AVIF', 'Rename + Batch ZIP', 'Quality & Resize'],
+    keywords: ['heic', 'heif', 'webp', 'avif', 'bmp', 'gif', 'png', 'jpg', 'convert', 'rename', 'filename'],
   },
   'image-compressor': {
     name: 'Image Compressor',
     shortName: 'Image Compressor',
     category: 'Images',
-    tagline: 'Batch compress JPG, PNG, WebP & HEIC with Balanced, LMS-Ready & Custom presets.',
+    tagline: 'Batch compress JPG, PNG, WebP & HEIC with LMS presets + custom naming & ZIP.',
     description:
-      'Track per-file and total size savings metrics and export all compressed images in a single ZIP archive.',
-    highlights: ['Batch Worker', 'LMS-Ready', 'Download .zip'],
-    keywords: ['compress', 'jpg', 'png', 'webp', 'heic', 'shrink'],
+      'Track per-file and total size savings metrics, customize single or batch ZIP filenames, and export all compressed images directly in browser.',
+    highlights: ['Batch Worker', 'LMS-Ready', 'Rename + .zip'],
+    keywords: ['compress', 'jpg', 'png', 'webp', 'heic', 'shrink', 'rename', 'filename'],
   },
   'video-compressor': {
     name: 'Video Compressor',
     shortName: 'Video Compressor',
     category: 'Video',
-    tagline: 'Compress MP4, MOV, WebM & MKV videos to lightweight MP4 via local FFmpeg WASM.',
+    tagline: 'Compress MP4, MOV, WebM & MKV via local FFmpeg WASM with custom MP4 filename.',
     description:
-      'Practical presets for Light (720p WA/LMS), Balanced (1080p), & Extra Small (480p) plus audio mute 100% locally.',
-    highlights: ['FFmpeg WASM', '720p / 480p / 1080p', '100% Local'],
-    keywords: ['video', 'compress', 'mp4', 'mov', 'webm', 'mkv', 'ffmpeg'],
+      'Practical presets for Light (720p Chat/LMS), Balanced (1080p), & Extra Small (480p), audio mute, plus custom MP4 renaming before download or share.',
+    highlights: ['FFmpeg WASM', '720p / 480p / 1080p', 'Custom Filename'],
+    keywords: ['video', 'compress', 'mp4', 'mov', 'webm', 'mkv', 'ffmpeg', 'rename', 'filename'],
   },
   'sr-image': {
     name: 'Image Upscaler',
     shortName: 'Image Upscaler',
     category: 'Super Resolution',
-    tagline: 'Upscale & deblur images up to 4x via Fast DSP (L1) or on-demand ONNX AI (L2 & L3).',
+    tagline: 'Upscale images up to 4x: L1 Fast Catmull, L2 ESPCN AI & L3 halo-free Real-ESRGAN v3.',
     description:
-      '3 local levels: L1 Fast DSP (0 KB), L2 Balanced AI (ESPCN 3x), and L3 High-Detail AI + Deblur (Real-ESRGAN v3) with seamless feathered tiling & Cache API.',
-    highlights: ['Feathered Tiling', 'On-Demand ONNX', 'Before / After'],
-    keywords: ['upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'esrgan', 'espcn', 'junsr', '4k', 'image'],
+      '3 distinct local levels: L1 Fast DSP (Catmull-Rom + CAS, 0 KB), L2 Balanced AI (bilateral pre-denoise + ESPCN 3x), and L3 High-Detail AI (Real-ESRGAN v3 + natural frequency-separated detail with zero plastic/halo) + custom filename.',
+    highlights: ['3 Real Levels', 'Halo-Free Detail', 'Rename + Slider'],
+    keywords: ['upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'esrgan', 'espcn', 'catmull', 'junsr', '4k', 'rename'],
   },
   'sr-video': {
     name: 'Video Upscaler',
     shortName: 'Video Upscaler',
     category: 'Super Resolution',
-    tagline: 'Upscale videos up to 4K via FFmpeg DSP/CAS (L1) or frame-by-frame ONNX AI (L2/L3).',
+    tagline: 'Upscale videos up to 1440p/4K via FFmpeg DSP (L1) or AI per-frame (L2/L3) + rename MP4.',
     description:
-      'Multi-threaded FFmpeg WASM with adaptive bitrate and 3 real local tiers: L1 Fast DSP (Lanczos + CAS), L2 Balanced AI (ESPCN 3x), and L3 Real-ESRGAN v3 feathered tiling.',
-    highlights: ['3 Real Levels', 'Adaptive Bitrate', 'Before / After'],
-    keywords: ['video', 'upscale', 'super resolution', 'ai', 'onnx', 'ffmpeg', 'deblur', '4k', 'hd', 'junsr'],
+      'Multi-threaded FFmpeg WASM + ONNX Runtime Web: L1 Fast DSP (Bicubic + CAS ultrafast), L2 Balanced AI (ESPCN 3x), and L3 Real-ESRGAN v3 (natural detail + temporal shimmer smoothing) with custom MP4 naming.',
+    highlights: ['3 Real Levels', 'AI + Temporal Smooth', 'Rename + Slider'],
+    keywords: ['video', 'upscale', 'super resolution', 'ai', 'onnx', 'ffmpeg', 'deblur', '4k', 'hd', 'junsr', 'rename'],
   },
   'net-speedtest': {
     name: 'Real Speedtest & DoH',
@@ -173,11 +375,11 @@ const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
     name: 'Network Optimizer',
     shortName: 'Network Optimizer',
     category: 'Network',
-    tagline: 'Optimal DNS, Wi-Fi channel & MTU presets + injection-safe OS script generator (.ps1/.sh).',
+    tagline: 'Optimal DNS, Wi-Fi & MTU presets + injection-safe OS scripts with custom filenames.',
     description:
-      'Combine device profile, environment, regional regulations, and DoH results to generate safe scripts for Windows, macOS, Linux, Android, and iOS.',
-    highlights: ['Optimal Preset', 'Power User Tuner', 'Validated OS Scripts'],
-    keywords: ['optimizer', 'dns', 'wifi', 'channel', 'mtu', 'powershell', 'nmcli', 'networksetup', 'junnet'],
+      'Combine device profile, environment, regional regulations, and DoH results to generate safe scripts (.ps1/.sh/.mobileconfig) with CLI-safe custom filenames.',
+    highlights: ['Optimal Preset', 'CLI-Safe Naming', 'Validated OS Scripts'],
+    keywords: ['optimizer', 'dns', 'wifi', 'channel', 'mtu', 'powershell', 'nmcli', 'networksetup', 'mobileconfig', 'junnet', 'rename'],
   },
   'net-inspector': {
     name: 'CIDR & Privacy Inspector',
@@ -192,30 +394,26 @@ const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
 }
 
 export function getLocalizedSuite(suite: ToolSuiteMeta, locale: LocaleCode): ToolSuiteMeta {
-  if (locale === 'id') return suite
-  const en = SUITE_TRANSLATIONS_EN[suite.id]
-  return en ? { ...suite, ...en } : suite
+  const translation = locale === 'en' ? SUITE_TRANSLATIONS_EN[suite.id] : SUITE_TRANSLATIONS_ID[suite.id]
+  return translation ? { ...suite, ...translation } : suite
 }
 
 export function getLocalizedTool(
   tool: ToolRegistryEntry,
   locale: LocaleCode,
 ): ToolRegistryEntry & { categoryLabel: string } {
-  if (locale === 'id') {
-    return { ...tool, categoryLabel: tool.category }
-  }
-  const en = TOOL_TRANSLATIONS_EN[tool.id]
-  if (!en) {
+  const translation = locale === 'en' ? TOOL_TRANSLATIONS_EN[tool.id] : TOOL_TRANSLATIONS_ID[tool.id]
+  if (!translation) {
     return { ...tool, categoryLabel: tool.category }
   }
   return {
     ...tool,
-    name: en.name,
-    shortName: en.shortName,
-    categoryLabel: en.category,
-    tagline: en.tagline,
-    description: en.description,
-    highlights: en.highlights,
-    keywords: [...new Set([...tool.keywords, ...en.keywords])],
+    name: translation.name,
+    shortName: translation.shortName,
+    categoryLabel: translation.category,
+    tagline: translation.tagline,
+    description: translation.description,
+    highlights: translation.highlights,
+    keywords: [...new Set([...tool.keywords, ...translation.keywords])],
   }
 }

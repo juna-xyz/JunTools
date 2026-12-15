@@ -13,10 +13,12 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
+import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
+import { extractBaseName } from '../../core/filename'
 import { compareByteSizes, formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
@@ -44,6 +46,12 @@ function formatShortTarget(mime: OutputImageMime): string {
   return 'JPG'
 }
 
+function mimeToExt(mime: OutputImageMime): string {
+  if (mime === 'image/png') return 'png'
+  if (mime === 'image/webp') return 'webp'
+  return 'jpg'
+}
+
 export default function ImageConverterPage() {
   const { locale, pick } = useT()
   const {
@@ -51,6 +59,8 @@ export default function ImageConverterPage() {
     completedItems,
     rejectedFiles,
     settings,
+    outputBaseName,
+    setOutputBaseName,
     totals,
     isImporting,
     isProcessing,
@@ -65,6 +75,7 @@ export default function ImageConverterPage() {
     clearAll,
     convertAll,
     cancelProcessing,
+    getOutputFileName,
     downloadSingle,
     downloadAllZip,
   } = useImageConverter()
@@ -83,6 +94,13 @@ export default function ImageConverterPage() {
 
   const hasItems = items.length > 0
   const isLosslessPng = settings.outputMime === 'image/png'
+  const targetExt = mimeToExt(settings.outputMime)
+  const isBatch = items.length > 1
+  const singleItem = items.length === 1 ? items[0] : null
+  const singleExt = singleItem?.output ? mimeToExt(singleItem.output.mime) : targetExt
+  const singleFallback = singleItem
+    ? extractBaseName(singleItem.name) || 'juntools-converted'
+    : 'juntools-converted'
   const totalComparison =
     completedItems.length > 0
       ? compareByteSizes(totals.completedInputBytes, totals.completedOutputBytes, locale)
@@ -371,7 +389,7 @@ export default function ImageConverterPage() {
                             <ShareFileButton
                               compact
                               blob={item.output.blob}
-                              fileName={item.output.fileName}
+                              fileName={getOutputFileName(item)}
                               label={pick('Bagikan', 'Share')}
                             />
                           </>
@@ -529,6 +547,26 @@ export default function ImageConverterPage() {
                       })}
                     </div>
                   </fieldset>
+
+                  <FilenameInput
+                    id="convert-filename-input"
+                    testId="convert-filename-input"
+                    value={outputBaseName}
+                    onChange={setOutputBaseName}
+                    extension={isBatch ? 'zip' : singleExt}
+                    fallbackBase={isBatch ? 'juntools-converted' : singleFallback}
+                    disabled={isProcessing}
+                    batchCount={isBatch ? items.length : undefined}
+                    batchItemExt={isBatch ? targetExt : undefined}
+                    extraHint={
+                      isBatch
+                        ? pick(
+                            'Kosongkan untuk menjaga nama asli tiap file; isi nama baru untuk penomoran otomatis (-01, -02, …).',
+                            'Leave blank to keep original filenames; enter a name for automatic numbering (-01, -02, …).',
+                          )
+                        : undefined
+                    }
+                  />
                 </div>
 
                 {/* Primary CTA */}

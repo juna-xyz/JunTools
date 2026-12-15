@@ -67,6 +67,20 @@ function defaultOutputStem(name: string, level: ImageSrLevelId, scale: number): 
   return `${base}-sr-${levelTag}-${scale}x`
 }
 
+function compositeWhiteBackgroundInPlace(pixels: Uint8ClampedArray): void {
+  for (let i = 0; i < pixels.length; i += 4) {
+    const a = pixels[i + 3]
+    if (a < 255) {
+      const alpha = a / 255
+      const inv = 1 - alpha
+      pixels[i] = Math.round(pixels[i] * alpha + 255 * inv)
+      pixels[i + 1] = Math.round(pixels[i + 1] * alpha + 255 * inv)
+      pixels[i + 2] = Math.round(pixels[i + 2] * alpha + 255 * inv)
+      pixels[i + 3] = 255
+    }
+  }
+}
+
 function renderPixelsToHtmlCanvasBlob(
   rgba: Uint8ClampedArray,
   width: number,
@@ -93,17 +107,7 @@ function renderPixelsToHtmlCanvasBlob(
 
       const working = new Uint8ClampedArray(rgba)
       if (outputMime === 'image/jpeg') {
-        for (let i = 0; i < working.length; i += 4) {
-          const a = working[i + 3]
-          if (a < 255) {
-            const alpha = a / 255
-            const inv = 1 - alpha
-            working[i] = Math.round(working[i] * alpha + 255 * inv)
-            working[i + 1] = Math.round(working[i + 1] * alpha + 255 * inv)
-            working[i + 2] = Math.round(working[i + 2] * alpha + 255 * inv)
-            working[i + 3] = 255
-          }
-        }
+        compositeWhiteBackgroundInPlace(working)
       }
 
       ctx.putImageData(new ImageData(working, width, height), 0, 0)
@@ -118,18 +122,25 @@ function renderPixelsToHtmlCanvasBlob(
           }
 
           if (outputMime === 'image/webp') {
-            canvas.toBlob(
-              (fbBlob) => {
-                cleanup()
-                if (!fbBlob) {
-                  reject(new Error('Gagal mengekspor gambar hasil dari kanvas browser.'))
-                  return
-                }
-                resolve({ blob: fbBlob, mime: 'image/jpeg' })
-              },
-              'image/jpeg',
-              q,
-            )
+            try {
+              compositeWhiteBackgroundInPlace(working)
+              ctx.putImageData(new ImageData(working, width, height), 0, 0)
+              canvas.toBlob(
+                (fbBlob) => {
+                  cleanup()
+                  if (!fbBlob) {
+                    reject(new Error('Gagal mengekspor gambar hasil dari kanvas browser.'))
+                    return
+                  }
+                  resolve({ blob: fbBlob, mime: 'image/jpeg' })
+                },
+                'image/jpeg',
+                q,
+              )
+            } catch (fbErr) {
+              cleanup()
+              reject(fbErr)
+            }
             return
           }
 
@@ -176,6 +187,7 @@ export function useImageUpscaler() {
   const workerRef = useRef<Worker | null>(null)
   const aiAbortRef = useRef<AbortController | null>(null)
   const activeJobIdRef = useRef<string | null>(null)
+  const loadSeqRef = useRef(0)
   const isMountedRef = useRef(true)
 
   const refreshCacheStatus = useCallback(async () => {
@@ -212,6 +224,7 @@ export function useImageUpscaler() {
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
+      loadSeqRef.current += 1
       mediaQuery.removeEventListener('change', onMediaChange)
       terminateWorker()
       sourcePreviewUrlRef.current = null
@@ -226,12 +239,18 @@ export function useImageUpscaler() {
       const file = cleaned[0]
       if (!file) return
 
+      const loadSeq = loadSeqRef.current + 1
+      loadSeqRef.current = loadSeq
+
       terminateWorker()
+      setIsProcessing(false)
+      setProgress(null)
       setError(null)
       setIsImporting(true)
 
       try {
         const validation = await validateUniversalImageFile(file)
+        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
         if (!validation.valid) {
           setError(validation.reason)
           return
@@ -253,6 +272,7 @@ export function useImageUpscaler() {
           workingFile = await decodeHeicSafariSafe(file, 'image/png', 0.95)
           workingMime = workingFile.type || 'image/png'
         }
+        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
 
         const decoded = await decodeImageSource(workingFile, {
           isHeic: validation.mimeType === 'image/heic',
@@ -261,7 +281,7 @@ export function useImageUpscaler() {
 
         let width: number
         let height: number
-        let usedFallback = decoded.usedHtmlFallback || !canUseImageWorker()
+        const usedFallback = decoded.usedHtmlFallback || !canUseImageWorker()
         try {
           width = decoded.width
           height = decoded.height
@@ -270,7 +290,7 @@ export function useImageUpscaler() {
           decoded.dispose()
         }
 
-        if (!isMountedRef.current) return
+        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
 
         if (resultPreviewUrlRef.current) {
           urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
@@ -313,11 +333,11 @@ export function useImageUpscaler() {
           ),
         )
       } catch (err) {
-        if (!isMountedRef.current) return
+        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
         const classified = classifyImageDecodeError(err)
         setError(classified.message)
       } finally {
-        if (isMountedRef.current) {
+        if (isMountedRef.current && loadSeqRef.current === loadSeq) {
           setIsImporting(false)
         }
       }
@@ -383,6 +403,7 @@ export function useImageUpscaler() {
   }, [isProcessing, terminateWorker])
 
   const reset = useCallback(() => {
+    loadSeqRef.current += 1
     terminateWorker()
     sourcePreviewUrlRef.current = null
     resultPreviewUrlRef.current = null
@@ -392,6 +413,7 @@ export function useImageUpscaler() {
     setSettingsDirty(false)
     setError(null)
     setOutputFileName('')
+    setIsImporting(false)
     setIsProcessing(false)
     setProgress(null)
   }, [terminateWorker])
@@ -411,7 +433,7 @@ export function useImageUpscaler() {
         if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
 
         const decoded = await decodeImageSource(loaded.file, { formatLabel: loaded.formatLabel })
-        let srcPixels: Uint8ClampedArray
+        let srcPixels: Uint8ClampedArray | null = null
         const srcW = decoded.width
         const srcH = decoded.height
         try {
@@ -432,7 +454,7 @@ export function useImageUpscaler() {
           decoded.dispose()
         }
 
-        if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+        if (!srcPixels || !isMountedRef.current || activeJobIdRef.current !== jobId) return
 
         const safeDim = clampCanvasDimensions(targetWidth, targetHeight, isMobileViewport)
         const dstW = safeDim.width
@@ -451,6 +473,7 @@ export function useImageUpscaler() {
             isCancelled: () => !isMountedRef.current || activeJobIdRef.current !== jobId,
           },
         )
+        srcPixels = null
         if (!outputPixels || !isMountedRef.current || activeJobIdRef.current !== jobId) return
 
         setProgress({ percent: 96, stageLabel: 'Mengkodekan gambar hasil…' })
@@ -533,7 +556,7 @@ export function useImageUpscaler() {
         }
 
         const decoded = await decodeImageSource(loaded.file, { formatLabel: loaded.formatLabel })
-        let srcPixels: Uint8ClampedArray
+        let srcPixels: Uint8ClampedArray | null = null
         const srcW = decoded.width
         const srcH = decoded.height
         try {
@@ -554,7 +577,7 @@ export function useImageUpscaler() {
           decoded.dispose()
         }
 
-        if (abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
+        if (!srcPixels || abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
           return
         }
 
@@ -571,6 +594,7 @@ export function useImageUpscaler() {
           targetHeight: dstH,
           isMobile: isMobileViewport,
           signal: abortController.signal,
+          detailBoost: currentSettings.level === 'l3-ultra' ? 'natural-ultra' : 'balanced',
           onProgress: (info) => {
             if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
             if (info.phase === 'download') {
@@ -614,6 +638,7 @@ export function useImageUpscaler() {
             })
           },
         })
+        srcPixels = null
 
         void refreshCacheStatus()
         if (abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {

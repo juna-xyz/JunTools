@@ -1,12 +1,16 @@
 import { Check, Download, RotateCcw } from 'lucide-react'
+import { FilenameInput } from '../../../components/ui/FilenameInput'
 import { ShareFileButton } from '../../../components/ui/ShareFileButton'
-import { sanitizePdfFileName } from '../../../core/download'
+import { getDefaultPdfFileName } from '../../../core/download'
+import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { compareByteSizes, formatBytes } from '../../../core/format'
+import { useT } from '../../../core/preferences'
 import type { PdfOutputResult } from '../types'
 
 interface PdfResultBannerProps {
   result: PdfOutputResult
   outputFileName: string
+  defaultBaseName?: string
   onChangeFileName: (name: string) => void
   onDownload: () => void
   onClearAll: () => void
@@ -15,12 +19,16 @@ interface PdfResultBannerProps {
 export function PdfResultBanner({
   result,
   outputFileName,
+  defaultBaseName,
   onChangeFileName,
   onDownload,
   onClearAll,
 }: PdfResultBannerProps) {
-  const comparison = compareByteSizes(result.inputSize, result.outputSize)
-  const safeFileName = sanitizePdfFileName(outputFileName)
+  const { locale, pick } = useT()
+  const fallbackBase =
+    defaultBaseName || extractBaseName(getDefaultPdfFileName(), 'pdf') || 'juntools-pdf'
+  const comparison = compareByteSizes(result.inputSize, result.outputSize, locale)
+  const safeFileName = sanitizeFilename(outputFileName, 'pdf', { fallbackBase })
 
   return (
     <div
@@ -34,8 +42,10 @@ export function PdfResultBanner({
               <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
             </span>
             <p className="text-sm font-medium text-[#F4F4F5]">
-              PDF siap diunduh{' '}
-              <span className="font-mono text-xs text-[#A1A1AA]">({result.pageCount} halaman)</span>
+              {pick('PDF siap diunduh', 'PDF ready to download')}{' '}
+              <span className="font-mono text-xs text-[#A1A1AA]">
+                ({result.pageCount} {pick('halaman', result.pageCount === 1 ? 'page' : 'pages')})
+              </span>
             </p>
           </div>
 
@@ -54,29 +64,30 @@ export function PdfResultBanner({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <label htmlFor="result-filename-input" className="sr-only">
-            Edit Nama File Sebelum Unduh
-          </label>
-          <input
-            id="result-filename-input"
-            type="text"
-            value={outputFileName}
-            onChange={(event) => onChangeFileName(event.target.value)}
-            aria-label="Edit nama file sebelum unduh"
-            className="min-h-[44px] flex-1 rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none sm:min-h-[36px]"
-          />
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start">
+          <div className="min-w-0 flex-1">
+            <FilenameInput
+              id="result-filename-input"
+              testId="result-filename-input"
+              value={outputFileName}
+              onChange={onChangeFileName}
+              extension="pdf"
+              fallbackBase={fallbackBase}
+              label=""
+              compact
+            />
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               id="download-pdf-btn"
               onClick={onDownload}
-              title={`Unduh ${safeFileName}`}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
+              title={pick(`Unduh ${safeFileName}`, `Download ${safeFileName}`)}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[34px] sm:flex-none"
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              <span>Unduh PDF</span>
+              <span>{pick('Unduh PDF', 'Download PDF')}</span>
             </button>
 
             <ShareFileButton id="share-pdf-btn" blob={result.blob} fileName={safeFileName} />
@@ -85,10 +96,10 @@ export function PdfResultBanner({
               type="button"
               id="result-clear-all-btn"
               onClick={onClearAll}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] sm:min-h-[36px]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] sm:min-h-[34px]"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-              <span>Bersihkan</span>
+              <span>{pick('Bersihkan', 'Clear')}</span>
             </button>
           </div>
         </div>

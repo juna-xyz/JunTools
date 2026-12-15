@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
+import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
@@ -45,6 +46,9 @@ export default function PdfToImagePage() {
   const {
     pdfInfo,
     settings,
+    outputBaseName,
+    fallbackBase,
+    setOutputBaseName,
     parsedRange,
     targetPageNumbers,
     renderedPages,
@@ -60,6 +64,7 @@ export default function PdfToImagePage() {
     renderPages,
     cancelRender,
     reset,
+    getPageOutputFileName,
     downloadSingle,
     downloadAllZip,
   } = usePdfToImage()
@@ -74,6 +79,7 @@ export default function PdfToImagePage() {
   const canRender = Boolean(pdfInfo && !isRendering && targetPageNumbers.length > 0)
   const canDownloadMobile = renderedPages.length > 0 && !isRendering && !hasStaleResult
   const formatLabel = settings.format === 'image/png' ? 'PNG' : 'JPG'
+  const ext = settings.format === 'image/png' ? 'png' : 'jpg'
   const mobileSummaryText = `${formatLabel} · ${settings.scale}x · ${
     settings.selectionMode === 'all'
       ? pick('Semua', 'All')
@@ -273,6 +279,10 @@ export default function PdfToImagePage() {
                           <button
                             type="button"
                             data-testid="pdf2img-download-single"
+                            title={pick(
+                              `Unduh ${getPageOutputFileName(item)}`,
+                              `Download ${getPageOutputFileName(item)}`,
+                            )}
                             onClick={() => downloadSingle(item)}
                             className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.10] bg-[#17191F] px-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-white/[0.20] sm:min-h-[32px]"
                           >
@@ -282,7 +292,7 @@ export default function PdfToImagePage() {
                           <ShareFileButton
                             compact
                             blob={item.blob}
-                            fileName={item.fileName}
+                            fileName={getPageOutputFileName(item)}
                             label={pick('Bagikan', 'Share')}
                           />
                         </div>
@@ -486,6 +496,21 @@ export default function PdfToImagePage() {
                       })}
                     </div>
                   </fieldset>
+
+                  {/* Output Filename */}
+                  <FilenameInput
+                    id="pdf-to-img-filename-input"
+                    testId="pdf-to-img-filename-input"
+                    value={outputBaseName}
+                    onChange={setOutputBaseName}
+                    extension={renderedPages.length > 1 ? 'zip' : ext}
+                    fallbackBase={fallbackBase}
+                    label={pick('Nama File Output', 'Output Filename')}
+                    disabled={isRendering || isZipping}
+                    batchCount={targetPageNumbers.length}
+                    batchItemExt={ext}
+                    batchPrefixLabel="halaman"
+                  />
                 </div>
 
                 {/* Desktop CTA (hidden on mobile where StickyMobileBar handles primary action) */}

@@ -12,10 +12,10 @@ import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
+import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
-import { sanitizePdfFileName } from '../../core/download'
 import { formatBytes } from '../../core/format'
 import { useT } from '../../core/preferences'
 import { useSplitPdf } from './hooks/useSplitPdf'
@@ -27,6 +27,8 @@ export default function SplitPdfPage() {
     mode,
     rangeExpression,
     outputFileName,
+    fallbackBase,
+    safeOutputFileName,
     setOutputFileName,
     parsedRange,
     isLoadingFile,
@@ -202,10 +204,7 @@ export default function SplitPdfPage() {
                     </p>
                   </div>
                   <p className="pl-7 font-mono text-xs text-[#A1A1AA]">
-                    {result.kind === 'pdf'
-                      ? sanitizePdfFileName(outputFileName || result.fileName)
-                      : result.fileName}{' '}
-                    · {formatBytes(result.outputSize)}
+                    {safeOutputFileName} · {formatBytes(result.outputSize)}
                   </p>
                 </div>
 
@@ -230,11 +229,7 @@ export default function SplitPdfPage() {
                   <ShareFileButton
                     id="split-share-btn"
                     blob={result.blob}
-                    fileName={
-                      result.kind === 'pdf'
-                        ? sanitizePdfFileName(outputFileName || result.fileName)
-                        : result.fileName
-                    }
+                    fileName={safeOutputFileName}
                   />
                 </div>
               </div>
@@ -342,23 +337,6 @@ export default function SplitPdfPage() {
                       </p>
                     )}
                   </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="split-filename-input"
-                      className="block text-[11px] font-medium text-[#A1A1AA]"
-                    >
-                      {pick('Nama File Output', 'Output Filename')}
-                    </label>
-                    <input
-                      id="split-filename-input"
-                      type="text"
-                      value={outputFileName}
-                      disabled={isProcessing}
-                      onChange={(e) => setOutputFileName(e.target.value)}
-                      className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none sm:min-h-[36px]"
-                    />
-                  </div>
                 </div>
               ) : (
                 <div className="rounded-md border border-white/[0.06] bg-[#0A0A0C] p-3.5 text-xs text-[#A1A1AA]">
@@ -368,6 +346,20 @@ export default function SplitPdfPage() {
                   )}
                 </div>
               )}
+
+              <FilenameInput
+                id="split-filename-input"
+                testId="split-filename-input"
+                value={outputFileName}
+                onChange={setOutputFileName}
+                extension={mode === 'all' ? 'zip' : 'pdf'}
+                fallbackBase={fallbackBase}
+                label={pick('Nama File Output', 'Output Filename')}
+                disabled={isProcessing}
+                batchCount={mode === 'all' ? pdf.pageCount : undefined}
+                batchItemExt={mode === 'all' ? 'pdf' : undefined}
+                batchPrefixLabel={mode === 'all' ? 'halaman' : undefined}
+              />
             </div>
 
             <div className="space-y-2 border-t border-white/[0.08] p-4">
@@ -412,7 +404,7 @@ export default function SplitPdfPage() {
 
           <StickyMobileBar
             summary={`${pdf.pageCount} ${pick('halaman', 'pages')} · ${mode === 'range' ? 'Extract' : 'Split All'}`}
-            subsummary={result ? `${pick('Siap', 'Ready')} (${formatBytes(result.outputSize)})` : pdf.name}
+            subsummary={result ? `${safeOutputFileName} (${formatBytes(result.outputSize)})` : pdf.name}
             actionLabel={
               result && !isProcessing
                 ? result.kind === 'zip'

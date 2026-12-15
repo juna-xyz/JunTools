@@ -41,7 +41,8 @@ const COMPRESSION_CONFIG: Record<
   small: { maxDimension: 1400, quality: 0.65 },
 }
 
-let activeCancelledJobId: string | null = null
+const cancelledJobIds = new Set<string>()
+let activeJobId: string | null = null
 
 /**
  * Reads JPEG EXIF Orientation tag (0x0112) from APP1 header.
@@ -223,11 +224,14 @@ async function embedImageIntoPdf(
     if (exifOrientation === 1) {
       try {
         const rawBytes = new Uint8Array(await item.file.arrayBuffer())
-        return item.mimeType === 'image/png'
-          ? await pdfDoc.embedPng(rawBytes)
-          : await pdfDoc.embedJpg(rawBytes)
+        const direct =
+          item.mimeType === 'image/png'
+            ? await pdfDoc.embedPng(rawBytes)
+            : await pdfDoc.embedJpg(rawBytes)
+        assertSafeImageDimensions(direct.width, direct.height)
+        return direct
       } catch {
-        // Fallback to OffscreenCanvas normalization for exotic JPEG/PNG encodings
+        // Fallback to OffscreenCanvas normalization for exotic/oversized encodings
       }
     }
   }
@@ -245,16 +249,18 @@ function computePageLayout(
   orientation: OrientationOption,
   margin: MarginOption,
 ): { pageWidth: number; pageHeight: number; x: number; y: number; drawWidth: number; drawHeight: number } {
+  const safeImgW = Math.max(1, imgWidth)
+  const safeImgH = Math.max(1, imgHeight)
   const marginPt = MARGIN_POINTS[margin]
 
   if (pageSize === 'fit') {
     return {
-      pageWidth: imgWidth + marginPt * 2,
-      pageHeight: imgHeight + marginPt * 2,
+      pageWidth: safeImgW + marginPt * 2,
+      pageHeight: safeImgH + marginPt * 2,
       x: marginPt,
       y: marginPt,
-      drawWidth: imgWidth,
-      drawHeight: imgHeight,
+      drawWidth: safeImgW,
+      drawHeight: safeImgH,
     }
   }
 
@@ -264,17 +270,17 @@ function computePageLayout(
       ? true
       : orientation === 'portrait'
         ? false
-        : imgWidth > imgHeight
+        : safeImgW > safeImgH
 
   const pageWidth = isLandscape ? dim.long : dim.short
   const pageHeight = isLandscape ? dim.short : dim.long
 
   const availableWidth = Math.max(1, pageWidth - marginPt * 2)
   const availableHeight = Math.max(1, pageHeight - marginPt * 2)
-  const scale = Math.min(availableWidth / imgWidth, availableHeight / imgHeight)
+  const scale = Math.min(availableWidth / safeImgW, availableHeight / safeImgH)
 
-  const drawWidth = imgWidth * scale
-  const drawHeight = imgHeight * scale
+  const drawWidth = safeImgW * scale
+  const drawHeight = safeImgH * scale
   const x = (pageWidth - drawWidth) / 2
   const y = (pageHeight - drawHeight) / 2
 
@@ -286,6 +292,8 @@ async function handleConvert(
   items: WorkerImageInput[],
   settings: PdfConversionSettings,
 ): Promise<void> {
+  const isCancelled = () => cancelledJobIds.has(jobId) || activeJobId !== jobId
+
   const total = items.length
   if (total === 0) {
     workerScope.postMessage({
@@ -308,7 +316,7 @@ async function handleConvert(
   // Lazy-import pdf-lib inside worker to keep the main application bundle minimal
   const { PDFDocument: PdfLibDocument } = await import('pdf-lib')
 
-  if (activeCancelledJobId === jobId) {
+  if (isCancelled()) {
     workerScope.postMessage({ type: 'cancelled', jobId })
     return
   }
@@ -323,7 +331,7 @@ async function handleConvert(
 
   // Strict sequential loop (1 image at a time) to bound peak RAM on mobile devices
   for (let index = 0; index < total; index += 1) {
-    if (activeCancelledJobId === jobId) {
+    if (isCancelled()) {
       workerScope.postMessage({ type: 'cancelled', jobId })
       return
     }
@@ -340,6 +348,11 @@ async function handleConvert(
 
     try {
       const embedded = await embedImageIntoPdf(pdfDoc, item, settings.compression)
+      if (isCancelled()) {
+        workerScope.postMessage({ type: 'cancelled', jobId })
+        return
+      }
+
       const layout = computePageLayout(
         embedded.width,
         embedded.height,
@@ -357,6 +370,10 @@ async function handleConvert(
       })
       pageCount += 1
     } catch (err) {
+      if (isCancelled()) {
+        workerScope.postMessage({ type: 'cancelled', jobId })
+        return
+      }
       skippedCount += 1
       const classified = classifyImageDecodeError(err)
       workerScope.postMessage({
@@ -369,7 +386,7 @@ async function handleConvert(
     }
   }
 
-  if (activeCancelledJobId === jobId) {
+  if (isCancelled()) {
     workerScope.postMessage({ type: 'cancelled', jobId })
     return
   }
@@ -393,6 +410,11 @@ async function handleConvert(
   })
 
   const pdfBytes = await pdfDoc.save({ useObjectStreams: true })
+  if (isCancelled()) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   // Copy into a tightly sized ArrayBuffer before transferring zero-copy back to main thread
   const buffer = pdfBytes.buffer.slice(
     pdfBytes.byteOffset,
@@ -415,22 +437,34 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const message = event.data
 
   if (message.type === 'cancel') {
-    activeCancelledJobId = message.jobId
+    cancelledJobIds.add(message.jobId)
+    if (activeJobId === message.jobId) {
+      activeJobId = null
+    }
     return
   }
 
   if (message.type === 'convert') {
-    activeCancelledJobId = null
-    handleConvert(message.jobId, message.items, message.settings).catch((err: unknown) => {
-      const errorMessage =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Terjadi kesalahan tak terduga saat membangun PDF.'
-      workerScope.postMessage({
-        type: 'error',
-        jobId: message.jobId,
-        message: errorMessage,
+    activeJobId = message.jobId
+    cancelledJobIds.delete(message.jobId)
+    handleConvert(message.jobId, message.items, message.settings)
+      .catch((err: unknown) => {
+        if (cancelledJobIds.has(message.jobId)) {
+          workerScope.postMessage({ type: 'cancelled', jobId: message.jobId })
+          return
+        }
+        const errorMessage =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Terjadi kesalahan tak terduga saat membangun PDF.'
+        workerScope.postMessage({
+          type: 'error',
+          jobId: message.jobId,
+          message: errorMessage,
+        })
       })
-    })
+      .finally(() => {
+        cancelledJobIds.delete(message.jobId)
+      })
   }
 }

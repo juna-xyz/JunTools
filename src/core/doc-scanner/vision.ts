@@ -57,6 +57,8 @@ function polygonArea(pts: readonly Point2D[]): number {
 
 /**
  * Orders 4 arbitrary corner points clockwise starting from top-left: [TL, TR, BR, BL].
+ * Validates all 4 cyclic shifts against horizontal/vertical midpoint alignment so
+ * mildly tilted documents of any aspect ratio never get 90°-swapped.
  */
 export function orderQuadPoints(points: readonly Point2D[]): DocQuad {
   if (points.length < 4) return defaultDocQuad()
@@ -74,35 +76,66 @@ export function orderQuadPoints(points: readonly Point2D[]): DocQuad {
   // Sort clockwise in image coordinate space (y grows downwards)
   four.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx))
 
-  // Rotate so top-left (smallest x + y) becomes index 0
-  let tlIdx = 0
-  let bestSum = four[0].x + four[0].y
-  for (let i = 1; i < 4; i += 1) {
-    const s = four[i].x + four[i].y
-    if (s < bestSum) {
-      bestSum = s
-      tlIdx = i
-    }
-  }
-
-  const rotated: Point2D[] = [
-    four[tlIdx],
-    four[(tlIdx + 1) % 4],
-    four[(tlIdx + 2) % 4],
-    four[(tlIdx + 3) % 4],
-  ]
-
   // Verify clockwise orientation in Y-down coordinates via shoelace signed area
   let signed = 0
   for (let i = 0; i < 4; i += 1) {
-    const p1 = rotated[i]
-    const p2 = rotated[(i + 1) % 4]
+    const p1 = four[i]
+    const p2 = four[(i + 1) % 4]
     signed += p1.x * p2.y - p2.x * p1.y
   }
-  if (signed < 0) {
-    return [rotated[0], rotated[3], rotated[2], rotated[1]]
+  const cw: Point2D[] = signed < 0 ? [four[0], four[3], four[2], four[1]] : four
+
+  // Pick the cyclic rotation matching upright/mildly-tilted [TL, TR, BR, BL]:
+  // top midpoint y < bottom midpoint y, left midpoint x < right midpoint x,
+  // maximizing unit horizontal + vertical alignment (2*cos(theta) vs +-2*sin(theta)).
+  let bestValidIdx = -1
+  let bestValidScore = -Infinity
+  let bestFallbackIdx = 0
+  let bestFallbackScore = -Infinity
+
+  for (let r = 0; r < 4; r += 1) {
+    const tl = cw[r]
+    const tr = cw[(r + 1) % 4]
+    const br = cw[(r + 2) % 4]
+    const bl = cw[(r + 3) % 4]
+
+    const topMidX = (tl.x + tr.x) * 0.5
+    const topMidY = (tl.y + tr.y) * 0.5
+    const bottomMidX = (bl.x + br.x) * 0.5
+    const bottomMidY = (bl.y + br.y) * 0.5
+    const leftMidX = (tl.x + bl.x) * 0.5
+    const leftMidY = (tl.y + bl.y) * 0.5
+    const rightMidX = (tr.x + br.x) * 0.5
+    const rightMidY = (tr.y + br.y) * 0.5
+
+    const hx = rightMidX - leftMidX
+    const hy = rightMidY - leftMidY
+    const vx = bottomMidX - topMidX
+    const vy = bottomMidY - topMidY
+    const hLen = Math.hypot(hx, hy)
+    const vLen = Math.hypot(vx, vy)
+    const ux = hLen > 1e-6 ? hx / hLen : 0
+    const vyUnit = vLen > 1e-6 ? vy / vLen : 0
+    const score = ux + vyUnit - (tl.x + tl.y) * 1e-4
+
+    if (score > bestFallbackScore) {
+      bestFallbackScore = score
+      bestFallbackIdx = r
+    }
+
+    if (topMidY < bottomMidY && leftMidX < rightMidX && score > bestValidScore) {
+      bestValidScore = score
+      bestValidIdx = r
+    }
   }
-  return [rotated[0], rotated[1], rotated[2], rotated[3]]
+
+  const pickIdx = bestValidIdx >= 0 ? bestValidIdx : bestFallbackIdx
+  return [
+    cw[pickIdx],
+    cw[(pickIdx + 1) % 4],
+    cw[(pickIdx + 2) % 4],
+    cw[(pickIdx + 3) % 4],
+  ]
 }
 
 function cross2D(o: Point2D, a: Point2D, b: Point2D): number {
@@ -331,9 +364,127 @@ function morphClose3x3(mask: Uint8Array, gw: number, gh: number): Uint8Array {
   return closed
 }
 
+interface Line2D {
+  a: number
+  b: number
+  c: number
+}
+
+function lineFromTwoPoints(p1: Point2D, p2: Point2D): Line2D | null {
+  const dx = p2.x - p1.x
+  const dy = p2.y - p1.y
+  const len = Math.hypot(dx, dy)
+  if (len < 1e-6) return null
+  const a = -dy / len
+  const b = dx / len
+  return { a, b, c: -(a * p1.x + b * p1.y) }
+}
+
+function sampleGradBilinear(
+  grad: Float32Array,
+  gw: number,
+  gh: number,
+  fx: number,
+  fy: number,
+): number {
+  if (fx < 1 || fx > gw - 2 || fy < 1 || fy > gh - 2) return 0
+  const x0 = Math.floor(fx)
+  const y0 = Math.floor(fy)
+  const x1 = Math.min(gw - 2, x0 + 1)
+  const y1 = Math.min(gh - 2, y0 + 1)
+  const tx = fx - x0
+  const ty = fy - y0
+  const r0 = y0 * gw
+  const r1 = y1 * gw
+  const v00 = grad[r0 + x0]
+  const v10 = grad[r0 + x1]
+  const v01 = grad[r1 + x0]
+  const v11 = grad[r1 + x1]
+  return (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty
+}
+
+function fitOrthogonalTLS(
+  samples: ReadonlyArray<{ x: number; y: number }>,
+  weights: readonly number[],
+): Line2D | null {
+  let wSum = 0
+  let mx = 0
+  let my = 0
+  for (let i = 0; i < samples.length; i += 1) {
+    const w = weights[i]
+    if (w <= 0) continue
+    wSum += w
+    mx += w * samples[i].x
+    my += w * samples[i].y
+  }
+  if (wSum <= 1e-9) return null
+  mx /= wSum
+  my /= wSum
+
+  let cxx = 0
+  let cyy = 0
+  let cxy = 0
+  for (let i = 0; i < samples.length; i += 1) {
+    const w = weights[i]
+    if (w <= 0) continue
+    const dx = samples[i].x - mx
+    const dy = samples[i].y - my
+    cxx += w * dx * dx
+    cyy += w * dy * dy
+    cxy += w * dx * dy
+  }
+
+  const trace = cxx + cyy
+  if (trace <= 1e-9) return null
+  const diff = cxx - cyy
+  const disc = Math.hypot(diff, 2 * cxy)
+  if (disc <= 1e-9) return null
+
+  const tx = diff >= 0 ? diff + disc : 2 * cxy
+  const ty = diff >= 0 ? 2 * cxy : -diff + disc
+  const tLen = Math.hypot(tx, ty)
+  if (tLen <= 1e-9) return null
+
+  const ux = tx / tLen
+  const uy = ty / tLen
+  const a = -uy
+  const b = ux
+  return { a, b, c: -(a * mx + b * my) }
+}
+
+function fitWeightedLineIRLS(
+  samples: ReadonlyArray<{ x: number; y: number; weight: number }>,
+): Line2D | null {
+  if (samples.length < 2) return null
+  const weights = samples.map((s) => s.weight)
+  let line = fitOrthogonalTLS(samples, weights)
+  if (!line) return null
+
+  for (let iter = 0; iter < 3; iter += 1) {
+    const res = samples.map((s) => Math.abs(line!.a * s.x + line!.b * s.y + line!.c))
+    const sorted = res.slice().sort((u, v) => u - v)
+    const medR = sorted[Math.floor(sorted.length / 2)]
+    const mad = Math.max(0.38, 1.4826 * medR)
+    const huberK = Math.max(0.55, Math.min(2.0, 1.345 * mad))
+
+    for (let i = 0; i < samples.length; i += 1) {
+      const r = res[i]
+      const huber = r <= huberK ? 1 : r > huberK * 2.5 ? (huberK / r) * 0.2 : huberK / r
+      weights[i] = samples[i].weight * huber
+    }
+
+    const updated = fitOrthogonalTLS(samples, weights)
+    if (!updated) break
+    line = updated
+  }
+
+  return line
+}
+
 /**
- * Refines 4 hull corners toward local Sobel edge peaks along each quad side
- * (sub-pixel contour smoothing, clamped strictly within +-0.022 normalized).
+ * Refines 4 hull corners via 11-point parabolic sub-pixel Sobel gradient peak search
+ * along each edge normal, Huber-IRLS weighted line fitting (`a*x + b*y + c = 0`),
+ * and 4 exact line-line intersections clamped within +-0.032 normalized.
  */
 function refineQuadEdges(
   quad: DocQuad,
@@ -343,73 +494,112 @@ function refineQuadEdges(
   gh: number,
 ): DocQuad {
   if (maxGrad < 20) return quad
-  const minPeak = Math.max(22, maxGrad * 0.2)
-  const edgeShiftX = [0, 0, 0, 0]
-  const edgeShiftY = [0, 0, 0, 0]
+  const minPeak = Math.max(18, maxGrad * 0.16)
+  const sampleCount = 11
+  const normalVals = new Float32Array(9)
+  const gridPts: Point2D[] = quad.map((p) => ({
+    x: p.x * gw - 0.5,
+    y: p.y * gh - 0.5,
+  }))
+  const edgeLines: Array<Line2D | null> = [null, null, null, null]
+  const cosMaxTilt = Math.cos((15 * Math.PI) / 180)
 
   for (let e = 0; e < 4; e += 1) {
-    const a = quad[e]
-    const b = quad[(e + 1) % 4]
-    const ax = a.x * gw
-    const ay = a.y * gh
-    const bx = b.x * gw
-    const by = b.y * gh
-    const ex = bx - ax
-    const ey = by - ay
+    const pA = gridPts[e]
+    const pB = gridPts[(e + 1) % 4]
+    const baseLine = lineFromTwoPoints(pA, pB)
+    edgeLines[e] = baseLine
+
+    const ex = pB.x - pA.x
+    const ey = pB.y - pA.y
     const len = Math.hypot(ex, ey)
-    if (len < 12) continue
+    if (len < 12 || !baseLine) continue
 
     const nx = -ey / len
     const ny = ex / len
-    let wSum = 0
-    let shiftSum = 0
-    let hits = 0
+    const samples: Array<{ x: number; y: number; weight: number; u: number }> = []
 
-    for (let s = 1; s <= 6; s += 1) {
-      const t = s / 7
-      const px = ax + ex * t
-      const py = ay + ey * t
-      let bestD = 0
+    for (let s = 1; s <= sampleCount; s += 1) {
+      const u = s / (sampleCount + 1)
+      const px = pA.x + ex * u
+      const py = pA.y + ey * u
+
+      let bestIdx = 4
       let bestMag = -1
-
-      for (let d = -3; d <= 3; d += 1) {
-        const sx = Math.round(px + nx * d)
-        const sy = Math.round(py + ny * d)
-        if (sx < 1 || sx >= gw - 1 || sy < 1 || sy >= gh - 1) continue
-        const mag = grad[sy * gw + sx]
+      for (let d = -4; d <= 4; d += 1) {
+        const mag = sampleGradBilinear(grad, gw, gh, px + nx * d, py + ny * d)
+        const k = d + 4
+        normalVals[k] = mag
         if (mag > bestMag) {
           bestMag = mag
-          bestD = d
+          bestIdx = k
         }
       }
 
-      if (bestMag >= minPeak) {
-        shiftSum += bestD * bestMag
-        wSum += bestMag
-        hits += 1
+      if (bestMag < minPeak) continue
+
+      let delta = 0
+      if (bestIdx > 0 && bestIdx < 8) {
+        const yL = normalVals[bestIdx - 1]
+        const yC = normalVals[bestIdx]
+        const yR = normalVals[bestIdx + 1]
+        const denom = 2 * (yL - 2 * yC + yR)
+        if (denom < -1e-6) {
+          delta = Math.max(-0.5, Math.min(0.5, (yL - yR) / denom))
+        }
       }
+
+      const dSub = bestIdx - 4 + delta
+      samples.push({
+        x: px + nx * dSub,
+        y: py + ny * dSub,
+        weight: bestMag,
+        u,
+      })
     }
 
-    if (hits >= 3 && wSum > 0) {
-      const avgD = Math.max(-2.5, Math.min(2.5, shiftSum / wSum))
-      edgeShiftX[e] = (nx * avgD) / gw
-      edgeShiftY[e] = (ny * avgD) / gh
+    if (samples.length < 5) continue
+    const spanU = samples[samples.length - 1].u - samples[0].u
+    if (spanU < 0.35) continue
+
+    const fitted = fitWeightedLineIRLS(samples)
+    if (!fitted) continue
+
+    const alignCos = Math.abs(fitted.a * nx + fitted.b * ny)
+    if (alignCos >= cosMaxTilt) {
+      edgeLines[e] = fitted
     }
   }
 
   const refinedPts: Point2D[] = []
   for (let i = 0; i < 4; i += 1) {
-    const prevEdge = (i + 3) % 4
-    const nextEdge = i
-    const dx = Math.max(-0.022, Math.min(0.022, (edgeShiftX[prevEdge] + edgeShiftX[nextEdge]) * 0.65))
-    const dy = Math.max(-0.022, Math.min(0.022, (edgeShiftY[prevEdge] + edgeShiftY[nextEdge]) * 0.65))
-    refinedPts.push({
-      x: clamp01(quad[i].x + dx),
-      y: clamp01(quad[i].y + dy),
-    })
+    const lPrev = edgeLines[(i + 3) % 4]
+    const lNext = edgeLines[i]
+    let nextX = quad[i].x
+    let nextY = quad[i].y
+
+    if (lPrev && lNext) {
+      const det = lPrev.a * lNext.b - lNext.a * lPrev.b
+      if (Math.abs(det) > 1e-5) {
+        const ix = (lPrev.b * lNext.c - lNext.b * lPrev.c) / det
+        const iy = (lPrev.c * lNext.a - lNext.c * lPrev.a) / det
+        const normX = (ix + 0.5) / gw
+        const normY = (iy + 0.5) / gh
+        if (Number.isFinite(normX) && Number.isFinite(normY)) {
+          const dx = Math.max(-0.032, Math.min(0.032, normX - quad[i].x))
+          const dy = Math.max(-0.032, Math.min(0.032, normY - quad[i].y))
+          nextX = clamp01(quad[i].x + dx)
+          nextY = clamp01(quad[i].y + dy)
+        }
+      }
+    }
+
+    refinedPts.push({ x: nextX, y: nextY })
   }
 
-  return orderQuadPoints(refinedPts)
+  const ordered = orderQuadPoints(refinedPts)
+  const check = validateQuadGeometry(ordered, 30, 150, 0.08, 0.96)
+  return check.valid ? ordered : quad
 }
 
 function measurePerimeterEdgeSupport(
@@ -800,6 +990,16 @@ function medianOf3(a: number, b: number, c: number): number {
   return b > c ? c : b
 }
 
+export const AUTO_CAPTURE_COOLDOWN_MS = 3800
+
+export interface QuadStabilityPushResult {
+  stableProgress: number
+  shouldAutoCapture: boolean
+  smoothedQuad: DocQuad | null
+  cooldownRemainingMs: number
+  isInCooldown: boolean
+}
+
 /**
  * Temporal median + velocity-adaptive EMA + micro-deadband quad tracker
  * eliminating live viewfinder corner jitter and ignoring brief 1-2 frame focus drops.
@@ -816,7 +1016,7 @@ export class QuadStabilityTracker {
   private missedCount = 0
   private smoothedQuad: DocQuad | null = null
   private history: DocQuad[] = []
-  private lastCaptureMs = -Infinity
+  private cooldownUntilMs = -Infinity
 
   constructor(options?: {
     requiredFrames?: number
@@ -829,7 +1029,7 @@ export class QuadStabilityTracker {
     this.requiredFrames = options?.requiredFrames ?? 6
     this.maxCornerDrift = options?.maxCornerDrift ?? 0.032
     this.minConfidence = options?.minConfidence ?? 0.68
-    this.cooldownMs = options?.cooldownMs ?? 2200
+    this.cooldownMs = options?.cooldownMs ?? AUTO_CAPTURE_COOLDOWN_MS
     this.maxMissedFrames = options?.maxMissedFrames ?? 2
     this.deadband = options?.deadband ?? 0.0035
   }
@@ -839,27 +1039,48 @@ export class QuadStabilityTracker {
     this.missedCount = 0
     this.smoothedQuad = null
     this.history = []
+    this.cooldownUntilMs = -Infinity
+  }
+
+  startCooldown(nowMs: number): void {
+    this.cooldownUntilMs = nowMs + this.cooldownMs
+    this.stableCount = 0
+    this.missedCount = 0
+    this.history = []
+  }
+
+  getCooldownRemainingMs(nowMs: number): number {
+    if (!Number.isFinite(this.cooldownUntilMs)) return 0
+    return Math.max(0, Math.round(this.cooldownUntilMs - nowMs))
+  }
+
+  getCooldownDurationMs(): number {
+    return this.cooldownMs
   }
 
   push(
     result: QuadDetectionResult,
     nowMs: number,
     allowAutoCapture: boolean = true,
-  ): {
-    stableProgress: number
-    shouldAutoCapture: boolean
-    smoothedQuad: DocQuad | null
-  } {
+  ): QuadStabilityPushResult {
+    const rawRemaining = this.getCooldownRemainingMs(nowMs)
+    const cooldownRemainingMs = allowAutoCapture ? rawRemaining : 0
+    const isInCooldown = cooldownRemainingMs > 0
+
     if (!result.quad || result.confidence < this.minConfidence) {
       this.missedCount += 1
       if (this.missedCount <= this.maxMissedFrames && this.smoothedQuad) {
-        this.stableCount = Math.max(0, this.stableCount - 1)
+        this.stableCount =
+          !allowAutoCapture || isInCooldown ? 0 : Math.max(0, this.stableCount - 1)
         return {
-          stableProgress: allowAutoCapture
-            ? Number((this.stableCount / this.requiredFrames).toFixed(2))
-            : 0,
+          stableProgress:
+            allowAutoCapture && !isInCooldown
+              ? Number((this.stableCount / this.requiredFrames).toFixed(2))
+              : 0,
           shouldAutoCapture: false,
           smoothedQuad: this.smoothedQuad,
+          cooldownRemainingMs,
+          isInCooldown,
         }
       }
       this.stableCount = 0
@@ -869,6 +1090,8 @@ export class QuadStabilityTracker {
         stableProgress: 0,
         shouldAutoCapture: false,
         smoothedQuad: null,
+        cooldownRemainingMs,
+        isInCooldown,
       }
     }
 
@@ -877,7 +1100,7 @@ export class QuadStabilityTracker {
     if (!this.smoothedQuad) {
       this.smoothedQuad = result.quad
       this.history = [result.quad]
-      this.stableCount = 1
+      this.stableCount = isInCooldown || !allowAutoCapture ? 0 : 1
     } else {
       let maxDrift = 0
       for (let i = 0; i < 4; i += 1) {
@@ -885,7 +1108,10 @@ export class QuadStabilityTracker {
       }
 
       if (maxDrift <= this.maxCornerDrift) {
-        this.stableCount = Math.min(this.requiredFrames, this.stableCount + 1)
+        this.stableCount =
+          isInCooldown || !allowAutoCapture
+            ? 0
+            : Math.min(this.requiredFrames, this.stableCount + 1)
         this.history.push(result.quad)
         if (this.history.length > 3) {
           this.history.shift()
@@ -933,23 +1159,35 @@ export class QuadStabilityTracker {
       } else {
         this.smoothedQuad = result.quad
         this.history = [result.quad]
-        this.stableCount = 1
+        this.stableCount = isInCooldown || !allowAutoCapture ? 0 : 1
       }
     }
 
     if (!allowAutoCapture) {
+      this.stableCount = 0
       return {
         stableProgress: 0,
         shouldAutoCapture: false,
         smoothedQuad: this.smoothedQuad,
+        cooldownRemainingMs: 0,
+        isInCooldown: false,
       }
     }
 
-    const cooldownPassed = nowMs - this.lastCaptureMs >= this.cooldownMs
-    const ready = this.stableCount >= this.requiredFrames && cooldownPassed
-    if (ready) {
+    if (isInCooldown) {
+      this.stableCount = 0
+      return {
+        stableProgress: 0,
+        shouldAutoCapture: false,
+        smoothedQuad: this.smoothedQuad,
+        cooldownRemainingMs,
+        isInCooldown: true,
+      }
+    }
+
+    if (this.stableCount >= this.requiredFrames) {
       const captured = this.smoothedQuad
-      this.lastCaptureMs = nowMs
+      this.cooldownUntilMs = nowMs + this.cooldownMs
       this.stableCount = 0
       this.smoothedQuad = null
       this.history = []
@@ -957,6 +1195,8 @@ export class QuadStabilityTracker {
         stableProgress: 1,
         shouldAutoCapture: true,
         smoothedQuad: captured,
+        cooldownRemainingMs: this.cooldownMs,
+        isInCooldown: true,
       }
     }
 
@@ -964,6 +1204,8 @@ export class QuadStabilityTracker {
       stableProgress: Number((this.stableCount / this.requiredFrames).toFixed(2)),
       shouldAutoCapture: false,
       smoothedQuad: this.smoothedQuad,
+      cooldownRemainingMs: 0,
+      isInCooldown: false,
     }
   }
 }
@@ -1059,13 +1301,23 @@ function rotateCanvas(
   out.height = swap ? srcW : srcH
 
   const ctx = out.getContext('2d')
-  if (!ctx) return input
+  if (!ctx) {
+    out.width = 0
+    out.height = 0
+    return input
+  }
 
-  ctx.save()
-  ctx.translate(out.width / 2, out.height / 2)
-  ctx.rotate((rotationDeg * Math.PI) / 180)
-  ctx.drawImage(input, -srcW / 2, -srcH / 2)
-  ctx.restore()
+  try {
+    ctx.save()
+    ctx.translate(out.width / 2, out.height / 2)
+    ctx.rotate((rotationDeg * Math.PI) / 180)
+    ctx.drawImage(input, -srcW / 2, -srcH / 2)
+    ctx.restore()
+  } catch (err) {
+    out.width = 0
+    out.height = 0
+    throw err
+  }
 
   input.width = 0
   input.height = 0
@@ -1079,6 +1331,94 @@ function catmullRomWeights(t: number, out: Float32Array): void {
   out[1] = 1 - 2.5 * t2 + 1.5 * t3
   out[2] = 0.5 * t + 2 * t2 - 1.5 * t3
   out[3] = -0.5 * t2 + 0.5 * t3
+}
+
+function det3(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+): number {
+  return ax * (by - cy) - ay * (bx - cx) + (bx * cy - by * cx)
+}
+
+/**
+ * Recovers rectangle aspect ratio (W/H) from 4 projected corners using Zhang & He (2007)
+ * closed-form projective foreshortening with principal point `(srcW/2, srcH/2)`, blending
+ * smoothly to orthographic `max(topW, bottomW) / max(leftH, rightH)` when nearly parallel.
+ */
+function estimateProjectiveAspectRatio(
+  srcPts: readonly Point2D[],
+  srcW: number,
+  srcH: number,
+  refW: number,
+  refH: number,
+): number {
+  const orthoAspect = Math.min(2.4, Math.max(0.42, refW / Math.max(1, refH)))
+  const u0 = srcW * 0.5
+  const v0 = srcH * 0.5
+
+  const u1 = srcPts[0].x - u0
+  const v1 = srcPts[0].y - v0
+  const u2 = srcPts[1].x - u0
+  const v2 = srcPts[1].y - v0
+  const u3 = srcPts[2].x - u0
+  const v3 = srcPts[2].y - v0
+  const u4 = srcPts[3].x - u0
+  const v4 = srcPts[3].y - v0
+
+  const d0 = det3(u2, v2, u3, v3, u4, v4)
+  if (Math.abs(d0) < 1e-6) return orthoAspect
+
+  const k2 = det3(u1, v1, u3, v3, u4, v4) / d0
+  const k4 = det3(u1, v1, u2, v2, u3, v3) / d0
+  if (
+    !Number.isFinite(k2) ||
+    !Number.isFinite(k4) ||
+    k2 <= 0.15 ||
+    k4 <= 0.15 ||
+    k2 > 6 ||
+    k4 > 6
+  ) {
+    return orthoAspect
+  }
+
+  const dn2 = k2 - 1
+  const dn4 = k4 - 1
+  const conv = Math.max(Math.abs(dn2), Math.abs(dn4))
+  if (conv < 0.02) return orthoAspect
+
+  const dxW = k2 * u2 - u1
+  const dyW = k2 * v2 - v1
+  const dxH = k4 * u4 - u1
+  const dyH = k4 * v4 - v1
+
+  const diag = Math.hypot(srcW, srcH)
+  let f = diag * 0.72
+
+  if (Math.abs(dn2) >= 0.03 && Math.abs(dn4) >= 0.03) {
+    const fSq = -(dxW * dxH + dyW * dyH) / (dn2 * dn4)
+    if (fSq > 0) {
+      const fSolved = Math.sqrt(fSq)
+      if (fSolved >= diag * 0.35 && fSolved <= diag * 3.5) {
+        f = fSolved
+      }
+    }
+  }
+
+  const w3D = Math.hypot(dxW, dyW, dn2 * f)
+  const h3D = Math.hypot(dxH, dyH, dn4 * f)
+  if (w3D <= 1e-4 || h3D <= 1e-4) return orthoAspect
+
+  const projAspect = w3D / h3D
+  if (!Number.isFinite(projAspect)) return orthoAspect
+
+  const t = Math.min(1, Math.max(0, (conv - 0.02) / 0.06))
+  const blend = t * t * (3 - 2 * t)
+  const blended = orthoAspect * (1 - blend) + projAspect * blend
+  return Math.min(2.4, Math.max(0.42, blended))
 }
 
 /**
@@ -1108,8 +1448,14 @@ export function warpPerspectiveDocument(
   const leftH = dist(srcPts[0], srcPts[3])
   const rightH = dist(srcPts[1], srcPts[2])
 
-  let outW = Math.max(64, Math.round((topW + bottomW) * 0.5))
-  let outH = Math.max(64, Math.round((leftH + rightH) * 0.5))
+  const refW = Math.max(topW, bottomW)
+  const refH = Math.max(leftH, rightH)
+  const aspect = estimateProjectiveAspectRatio(srcPts, srcW, srcH, refW, refH)
+  const rawW = Math.max(refW, refH * aspect)
+  const rawH = rawW / aspect
+
+  let outW = Math.max(64, Math.round(rawW))
+  let outH = Math.max(64, Math.round(rawH))
 
   const longest = Math.max(outW, outH)
   if (longest > maxLongEdge) {
@@ -1839,4 +2185,105 @@ export function applyDocumentFilter(
   applyDocumentSharpenInPlace(dst, w, h, 0.45, 5)
   outCtx.putImageData(dstImg, 0, 0)
   return out
+}
+
+const HEX_POPCOUNT = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4] as const
+
+function hexNibbleValue(code: number): number {
+  if (code >= 48 && code <= 57) return code - 48
+  if (code >= 65 && code <= 70) return code - 55
+  if (code >= 97 && code <= 102) return code - 87
+  return -1
+}
+
+function encodeBitsToHex64(bits: Uint8Array): string {
+  let hex = ''
+  for (let i = 0; i < 64; i += 4) {
+    const nibble = (bits[i] << 3) | (bits[i + 1] << 2) | (bits[i + 2] << 1) | bits[i + 3]
+    hex += nibble.toString(16)
+  }
+  return hex
+}
+
+/**
+ * Computes upright and 180-degree rotated 64-bit difference hashes (dHash)
+ * over a 9x8 grayscale downsampled copy of `canvas`, zeroing temporary canvas dimensions.
+ */
+export function computeDocumentPerceptualHashes(canvas: HTMLCanvasElement): {
+  hash: string
+  hashRotated180: string
+} {
+  const zero = '0000000000000000'
+  if (canvas.width < 1 || canvas.height < 1) {
+    return { hash: zero, hashRotated180: zero }
+  }
+
+  const tmp = document.createElement('canvas')
+  tmp.width = 9
+  tmp.height = 8
+  try {
+    const ctx = tmp.getContext('2d', { willReadFrequently: true })
+    if (!ctx) {
+      return { hash: zero, hashRotated180: zero }
+    }
+    ctx.imageSmoothingEnabled = true
+    if ('imageSmoothingQuality' in ctx) {
+      ctx.imageSmoothingQuality = 'medium'
+    }
+    ctx.drawImage(canvas, 0, 0, 9, 8)
+    const rgba = ctx.getImageData(0, 0, 9, 8).data
+
+    const gray = new Float32Array(72)
+    for (let i = 0; i < 72; i += 1) {
+      const p = i * 4
+      gray[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]
+    }
+
+    const uprightBits = new Uint8Array(64)
+    const rotatedBits = new Uint8Array(64)
+    for (let y = 0; y < 8; y += 1) {
+      const row = y * 9
+      const rotRow = (7 - y) * 9
+      for (let x = 0; x < 8; x += 1) {
+        const bitIdx = y * 8 + x
+        uprightBits[bitIdx] = gray[row + x] > gray[row + x + 1] ? 1 : 0
+        rotatedBits[bitIdx] = gray[rotRow + (8 - x)] > gray[rotRow + (7 - x)] ? 1 : 0
+      }
+    }
+
+    return {
+      hash: encodeBitsToHex64(uprightBits),
+      hashRotated180: encodeBitsToHex64(rotatedBits),
+    }
+  } finally {
+    tmp.width = 0
+    tmp.height = 0
+  }
+}
+
+/**
+ * Computes a 64-bit perceptual difference hash (dHash) over a 9x8 grayscale
+ * downsampled warped document canvas, returning a 16-character lowercase hex string.
+ */
+export function computeDocumentPerceptualHash(canvas: HTMLCanvasElement): string {
+  return computeDocumentPerceptualHashes(canvas).hash
+}
+
+/**
+ * Returns the Hamming bit distance (0..64) between two 64-bit hex hashes.
+ */
+export function hammingDistanceHex64(a: string, b: string): number {
+  const ca = a.trim()
+  const cb = b.trim()
+  if (ca.length !== 16 || cb.length !== 16) {
+    return 64
+  }
+  let bits = 0
+  for (let i = 0; i < 16; i += 1) {
+    const na = hexNibbleValue(ca.charCodeAt(i))
+    const nb = hexNibbleValue(cb.charCodeAt(i))
+    if (na < 0 || nb < 0) return 64
+    bits += HEX_POPCOUNT[na ^ nb]
+  }
+  return bits
 }
