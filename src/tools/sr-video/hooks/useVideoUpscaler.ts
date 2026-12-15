@@ -91,8 +91,9 @@ async function decodePngBytesToRgba(
   }
 
   const url = URL.createObjectURL(blob)
+  let img: HTMLImageElement | null = null
   try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image()
       el.onload = () => resolve(el)
       el.onerror = () => reject(new Error('Gagal mendekode frame PNG.'))
@@ -113,6 +114,11 @@ async function decodePngBytesToRgba(
       canvas.height = 0
     }
   } finally {
+    if (img) {
+      img.onload = null
+      img.onerror = null
+      img.src = ''
+    }
     URL.revokeObjectURL(url)
   }
 }
@@ -178,6 +184,8 @@ export function useVideoUpscaler() {
   const isProcessingRef = useRef(false)
   const cancelledRef = useRef(false)
   const aiAbortRef = useRef<AbortController | null>(null)
+  const loadSeqRef = useRef(0)
+  const activeRunIdRef = useRef(0)
   const isMountedRef = useRef(true)
 
   const refreshAiCacheStatus = useCallback(async () => {
@@ -204,7 +212,7 @@ export function useVideoUpscaler() {
     setEngineError(null)
     try {
       const instance = await getFfmpegInstance()
-      if (isMountedRef.current) {
+      if (isMountedRef.current && !cancelledRef.current) {
         setRuntimeInfo(getFfmpegRuntimeInfo())
         setEngineState('ready')
       }
@@ -214,6 +222,9 @@ export function useVideoUpscaler() {
         err instanceof Error && err.message
           ? err.message
           : 'Gagal memuat engine FFmpeg WebAssembly di browser.'
+      if (cancelledRef.current || message === 'Pemuatan FFmpeg dibatalkan.') {
+        throw new AiSrAbortedError()
+      }
       if (isMountedRef.current) {
         setEngineState('error')
         setEngineError(message)
@@ -240,13 +251,13 @@ export function useVideoUpscaler() {
           }
         })
         .catch((err: unknown) => {
-          if (isMountedRef.current) {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Gagal memuat engine FFmpeg WebAssembly di browser.'
+          if (isMountedRef.current && message !== 'Pemuatan FFmpeg dibatalkan.') {
             setEngineState('error')
-            setEngineError(
-              err instanceof Error && err.message
-                ? err.message
-                : 'Gagal memuat engine FFmpeg WebAssembly di browser.',
-            )
+            setEngineError(message)
           }
         })
     }
@@ -254,6 +265,8 @@ export function useVideoUpscaler() {
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
+      loadSeqRef.current += 1
+      activeRunIdRef.current += 1
       mediaQuery.removeEventListener('change', handleMediaChange)
       aiAbortRef.current?.abort()
       aiAbortRef.current = null
@@ -273,9 +286,13 @@ export function useVideoUpscaler() {
       const file = files[0]
       if (!file) return
 
+      const loadSeq = loadSeqRef.current + 1
+      loadSeqRef.current = loadSeq
+
       setError(null)
 
       const validation = await validateVideoFile(file)
+      if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
       if (!validation.valid) {
         setError(validation.reason)
         return
@@ -293,7 +310,7 @@ export function useVideoUpscaler() {
         return
       }
 
-      if (!isMountedRef.current) return
+      if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
 
       if (resultPreviewUrlRef.current) {
         urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
@@ -403,6 +420,7 @@ export function useVideoUpscaler() {
 
   const cancelProcessing = useCallback(() => {
     if (!isProcessingRef.current) return
+    activeRunIdRef.current += 1
     cancelledRef.current = true
     isProcessingRef.current = false
     aiAbortRef.current?.abort()
@@ -415,6 +433,8 @@ export function useVideoUpscaler() {
   }, [])
 
   const reset = useCallback(() => {
+    loadSeqRef.current += 1
+    activeRunIdRef.current += 1
     aiAbortRef.current?.abort()
     aiAbortRef.current = null
     if (isProcessingRef.current) {
@@ -445,6 +465,8 @@ export function useVideoUpscaler() {
       return
     }
 
+    const runId = activeRunIdRef.current + 1
+    activeRunIdRef.current = runId
     cancelledRef.current = false
     isProcessingRef.current = true
     setError(null)
@@ -471,7 +493,7 @@ export function useVideoUpscaler() {
 
     let ffmpeg: Awaited<ReturnType<typeof getFfmpegInstance>> | null = null
     const handleDspProgress = ({ progress }: { progress: number; time: number }) => {
-      if (cancelledRef.current || !isMountedRef.current) return
+      if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) return
       if (!Number.isFinite(progress)) return
       const pct = Math.min(99, Math.max(1, Math.round(progress * 100)))
       setProgressPercent(pct)
@@ -484,7 +506,14 @@ export function useVideoUpscaler() {
 
     try {
       ffmpeg = await ensureEngineReady()
-      if (cancelledRef.current || abortController.signal.aborted || !isMountedRef.current) return
+      if (
+        cancelledRef.current ||
+        abortController.signal.aborted ||
+        !isMountedRef.current ||
+        activeRunIdRef.current !== runId
+      ) {
+        return
+      }
 
       const currentRuntime = getFfmpegRuntimeInfo()
       setRuntimeInfo(currentRuntime)
@@ -495,7 +524,14 @@ export function useVideoUpscaler() {
           : 'Menyalin video ke memori virtual FFmpeg…',
       )
       const inputBytes = await fetchFile(video.file)
-      if (cancelledRef.current || abortController.signal.aborted || !isMountedRef.current) return
+      if (
+        cancelledRef.current ||
+        abortController.signal.aborted ||
+        !isMountedRef.current ||
+        activeRunIdRef.current !== runId
+      ) {
+        return
+      }
 
       await ffmpeg.writeFile(inputPath, inputBytes)
 
@@ -505,6 +541,7 @@ export function useVideoUpscaler() {
         const maxFrames =
           (isMobileViewport ? spec.aiMaxFramesMobile : spec.aiMaxFramesDesktop) ?? 120
         const aiFps = settings.aiFps
+        const detailBoost = settings.level === 'l3-ultra' ? 'natural-ultra' : 'balanced'
 
         setProgressPercent(3)
         setStatusLabel(
@@ -524,7 +561,14 @@ export function useVideoUpscaler() {
           'ai_in_%04d.png',
         ])
 
-        if (cancelledRef.current || abortController.signal.aborted || !isMountedRef.current) return
+        if (
+          cancelledRef.current ||
+          abortController.signal.aborted ||
+          !isMountedRef.current ||
+          activeRunIdRef.current !== runId
+        ) {
+          return
+        }
         if (extractExit !== 0) {
           throw new Error(
             isEn
@@ -565,7 +609,12 @@ export function useVideoUpscaler() {
         let finalOutHeight: number | null = null
 
         for (let idx = 0; idx < frameNames.length; idx += 1) {
-          if (cancelledRef.current || abortController.signal.aborted || !isMountedRef.current) {
+          if (
+            cancelledRef.current ||
+            abortController.signal.aborted ||
+            !isMountedRef.current ||
+            activeRunIdRef.current !== runId
+          ) {
             return
           }
 
@@ -578,7 +627,8 @@ export function useVideoUpscaler() {
             throw new Error('Frame PNG tidak valid dari FFmpeg.')
           }
 
-          const decoded = await decodePngBytesToRgba(rawPng)
+          let decoded: { rgba: Uint8ClampedArray; width: number; height: number } | null =
+            await decodePngBytesToRgba(rawPng)
           const safeTarget = computeSafeSrVideoTarget(
             decoded.width,
             decoded.height,
@@ -598,7 +648,7 @@ export function useVideoUpscaler() {
           const frameSpanStart = 15 + Math.round((idx / frameNames.length) * 70)
           const frameSpanEnd = 15 + Math.round(((idx + 1) / frameNames.length) * 70)
 
-          const aiResult = await runAiSrOnRgba({
+          let aiResult: Awaited<ReturnType<typeof runAiSrOnRgba>> | null = await runAiSrOnRgba({
             rgba: decoded.rgba,
             srcWidth: decoded.width,
             srcHeight: decoded.height,
@@ -608,11 +658,17 @@ export function useVideoUpscaler() {
             isMobile: isMobileViewport,
             signal: abortController.signal,
             suppressModelProgress: idx > 0,
-            detailBoost: 'subtle',
+            detailBoost,
             onProgress:
               idx === 0
                 ? (info) => {
-                    if (cancelledRef.current || !isMountedRef.current) return
+                    if (
+                      cancelledRef.current ||
+                      !isMountedRef.current ||
+                      activeRunIdRef.current !== runId
+                    ) {
+                      return
+                    }
                     if (info.phase === 'download') {
                       setProgressPercent(Math.round(5 + info.percent * 0.06))
                       setStatusLabel(
@@ -642,32 +698,48 @@ export function useVideoUpscaler() {
                   }
                 : undefined,
           })
+          decoded = null
 
           if (idx === 0) {
             void refreshAiCacheStatus()
           }
 
-          if (cancelledRef.current || abortController.signal.aborted || !isMountedRef.current) {
+          if (
+            cancelledRef.current ||
+            abortController.signal.aborted ||
+            !isMountedRef.current ||
+            activeRunIdRef.current !== runId
+          ) {
+            aiResult = null
             return
           }
 
-          lastBackend = aiResult.backend
+          const frameBackend = aiResult.backend
+          lastBackend = frameBackend
           if (firstFromCache === undefined) {
             firstFromCache = aiResult.fromCache
           }
 
           const outPngBytes = await encodeRgbaToPngBytes(aiResult.rgba, dstW, dstH)
+          aiResult = null
           const outName = `ai_out_${String(idx + 1).padStart(4, '0')}.png`
           await ffmpeg.writeFile(outName, outPngBytes)
           tempAiFiles.add(outName)
 
           setProgressPercent(frameSpanEnd)
           setStatusLabel(
-            `Frame ${idx + 1}/${frameNames.length} · ${formatAiBackendLabel(aiResult.backend)}`,
+            `Frame ${idx + 1}/${frameNames.length} · ${formatAiBackendLabel(frameBackend)}`,
           )
         }
 
-        if (cancelledRef.current || abortController.signal.aborted || !isMountedRef.current) return
+        if (
+          cancelledRef.current ||
+          abortController.signal.aborted ||
+          !isMountedRef.current ||
+          activeRunIdRef.current !== runId
+        ) {
+          return
+        }
 
         setProgressPercent(86)
         setStatusLabel(
@@ -682,55 +754,87 @@ export function useVideoUpscaler() {
           currentRuntime.mode,
         )
 
-        const muxArgs: string[] = [
-          '-y',
-          '-framerate',
-          String(aiFps),
-          '-i',
-          'ai_out_%04d.png',
-        ]
-        if (!settings.muteAudio) {
-          muxArgs.push('-i', inputPath, '-map', '0:v:0', '-map', '1:a?')
-        } else {
-          muxArgs.push('-map', '0:v:0')
+        const useTemporalSmoothing = settings.level === 'l3-ultra'
+        const buildAiMuxArgs = (withTemporalSmoothing: boolean): string[] => {
+          const args: string[] = [
+            '-y',
+            '-framerate',
+            String(aiFps),
+            '-i',
+            'ai_out_%04d.png',
+          ]
+          if (!settings.muteAudio) {
+            args.push('-i', inputPath, '-map', '0:v:0', '-map', '1:a?')
+          } else {
+            args.push('-map', '0:v:0')
+          }
+          if (withTemporalSmoothing) {
+            args.push('-vf', 'hqdn3d=0.5:0.4:2.0:1.5')
+          }
+          args.push(
+            '-c:v',
+            'libx264',
+            '-crf',
+            String(aiEnc.crf),
+            '-maxrate',
+            aiEnc.maxrate,
+            '-bufsize',
+            aiEnc.bufsize,
+            '-preset',
+            aiEnc.preset,
+            '-pix_fmt',
+            'yuv420p',
+            '-movflags',
+            '+faststart',
+          )
+          if (settings.muteAudio) {
+            args.push('-an')
+          } else {
+            args.push('-c:a', 'aac', '-b:a', spec.audioBitrate, '-shortest')
+          }
+          args.push(outputPath)
+          return args
         }
-        muxArgs.push(
-          '-c:v',
-          'libx264',
-          '-crf',
-          String(aiEnc.crf),
-          '-maxrate',
-          aiEnc.maxrate,
-          '-bufsize',
-          aiEnc.bufsize,
-          '-preset',
-          aiEnc.preset,
-          '-pix_fmt',
-          'yuv420p',
-          '-movflags',
-          '+faststart',
-        )
-        if (settings.muteAudio) {
-          muxArgs.push('-an')
-        } else {
-          muxArgs.push('-c:a', 'aac', '-b:a', spec.audioBitrate, '-shortest')
-        }
-        muxArgs.push(outputPath)
 
         const muxProgress = ({ progress }: { progress: number }) => {
-          if (cancelledRef.current || !isMountedRef.current) return
+          if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
+            return
+          }
           if (!Number.isFinite(progress)) return
           setProgressPercent(Math.min(99, 86 + Math.round(progress * 13)))
         }
         ffmpeg.on('progress', muxProgress)
         let muxExit = 1
         try {
-          muxExit = await ffmpeg.exec(muxArgs)
+          muxExit = await ffmpeg.exec(buildAiMuxArgs(useTemporalSmoothing))
+          if (
+            muxExit !== 0 &&
+            useTemporalSmoothing &&
+            !cancelledRef.current &&
+            !abortController.signal.aborted &&
+            isMountedRef.current &&
+            activeRunIdRef.current === runId
+          ) {
+            await ffmpeg.deleteFile(outputPath).catch(() => {})
+            setStatusLabel(
+              isEn
+                ? 'Retrying H.264 encode without temporal smoothing…'
+                : 'Mengulang encode MP4 tanpa filter temporal…',
+            )
+            muxExit = await ffmpeg.exec(buildAiMuxArgs(false))
+          }
         } finally {
           ffmpeg.off('progress', muxProgress)
         }
 
-        if (cancelledRef.current || abortController.signal.aborted || !isMountedRef.current) return
+        if (
+          cancelledRef.current ||
+          abortController.signal.aborted ||
+          !isMountedRef.current ||
+          activeRunIdRef.current !== runId
+        ) {
+          return
+        }
         if (muxExit !== 0) {
           throw new Error(
             isEn
@@ -746,7 +850,14 @@ export function useVideoUpscaler() {
         if (typeof rawOutput === 'string') {
           throw new Error('Format output FFmpeg tidak valid.')
         }
-        if (!isMountedRef.current || cancelledRef.current || abortController.signal.aborted) return
+        if (
+          !isMountedRef.current ||
+          cancelledRef.current ||
+          abortController.signal.aborted ||
+          activeRunIdRef.current !== runId
+        ) {
+          return
+        }
 
         const buffer = rawOutput.buffer.slice(
           rawOutput.byteOffset,
@@ -830,9 +941,12 @@ export function useVideoUpscaler() {
       )
       let exitCode = await ffmpeg.exec(buildL1Args(filterChain))
 
-      if (cancelledRef.current || !isMountedRef.current) return
+      if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
+        return
+      }
 
       if (exitCode !== 0) {
+        await ffmpeg.deleteFile(outputPath).catch(() => {})
         const fallbackFilterChain = buildSrVideoFallbackFilterChain(
           settings.level,
           targetEstimate,
@@ -845,7 +959,9 @@ export function useVideoUpscaler() {
         exitCode = await ffmpeg.exec(buildL1Args(fallbackFilterChain))
       }
 
-      if (cancelledRef.current || !isMountedRef.current) return
+      if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
+        return
+      }
 
       if (exitCode !== 0) {
         throw new Error(
@@ -863,7 +979,9 @@ export function useVideoUpscaler() {
         throw new Error('Format output FFmpeg tidak valid.')
       }
 
-      if (!isMountedRef.current || cancelledRef.current) return
+      if (!isMountedRef.current || cancelledRef.current || activeRunIdRef.current !== runId) {
+        return
+      }
 
       const buffer = rawOutput.buffer.slice(
         rawOutput.byteOffset,
@@ -897,11 +1015,13 @@ export function useVideoUpscaler() {
         err instanceof AiSrAbortedError ||
         (err instanceof Error && err.name === 'AbortError') ||
         abortController.signal.aborted ||
-        cancelledRef.current
+        cancelledRef.current ||
+        activeRunIdRef.current !== runId
       ) {
         return
       }
       if (isMountedRef.current) {
+        setProgressPercent(0)
         setError(
           err instanceof Error && err.message
             ? err.message
@@ -909,19 +1029,30 @@ export function useVideoUpscaler() {
         )
       }
     } finally {
-      if (aiAbortRef.current === abortController) {
-        aiAbortRef.current = null
+      const isCurrentRun = activeRunIdRef.current === runId
+      if (isCurrentRun) {
+        if (aiAbortRef.current === abortController) {
+          aiAbortRef.current = null
+        }
+        isProcessingRef.current = false
       }
-      isProcessingRef.current = false
-      if (ffmpeg && !cancelledRef.current) {
+      if (ffmpeg) {
         ffmpeg.off('progress', handleDspProgress)
+      }
+      if (ffmpeg && !cancelledRef.current && isCurrentRun) {
         await ffmpeg.deleteFile(inputPath).catch(() => {})
         await ffmpeg.deleteFile(outputPath).catch(() => {})
         for (const tempName of tempAiFiles) {
           await ffmpeg.deleteFile(tempName).catch(() => {})
         }
+        const remainingEntries = await ffmpeg.listDir('/').catch(() => [])
+        for (const entry of remainingEntries) {
+          if (!entry.isDir && /^(?:ai_in_|ai_out_)\d+\.png$/i.test(entry.name)) {
+            await ffmpeg.deleteFile(entry.name).catch(() => {})
+          }
+        }
       }
-      if (isMountedRef.current) {
+      if (isMountedRef.current && isCurrentRun) {
         setIsProcessing(false)
         setStatusLabel('')
       }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { classifyImageDecodeError } from '../../../core/bitmap-utils'
-import { downloadBlob, getDefaultPdfFileName } from '../../../core/download'
+import { downloadGenericBlob, getDefaultPdfFileName } from '../../../core/download'
+import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { validatePdfImageFile } from '../../../core/file-validator'
 import {
   buildPdfOnMainThread,
@@ -39,11 +40,16 @@ function detectMobileViewport(): boolean {
   return window.matchMedia('(max-width: 767px)').matches
 }
 
+function getDefaultPdfBaseName(): string {
+  return extractBaseName(getDefaultPdfFileName(), 'pdf') || 'juntools-pdf'
+}
+
 export function useJpgToPdf() {
+  const defaultBaseName = useMemo(() => getDefaultPdfBaseName(), [])
   const [items, setItems] = useState<ImageQueueItem[]>([])
   const [rejectedFiles, setRejectedFiles] = useState<RejectedFileError[]>([])
   const [settings, setSettings] = useState<PdfConversionSettings>(DEFAULT_PDF_SETTINGS)
-  const [outputFileName, setOutputFileName] = useState<string>(() => getDefaultPdfFileName())
+  const [outputFileName, setOutputFileName] = useState<string>(() => defaultBaseName)
   const [isImporting, setIsImporting] = useState(false)
   const [isConverting, setIsConverting] = useState(false)
   const [progress, setProgress] = useState<ConversionProgress | null>(null)
@@ -52,6 +58,9 @@ export function useJpgToPdf() {
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
 
   const urlRegistryRef = useRef<ObjectUrlRegistry>(new ObjectUrlRegistry())
+  const thumbUrlByIdRef = useRef<Map<string, string>>(new Map())
+  const importCounterRef = useRef(0)
+  const queueEpochRef = useRef(0)
   const workerRef = useRef<Worker | null>(null)
   const activeJobIdRef = useRef<string | null>(null)
   const isMountedRef = useRef(true)
@@ -65,17 +74,25 @@ export function useJpgToPdf() {
     mediaQuery.addEventListener('change', handleChange)
 
     const registry = urlRegistryRef.current
+    const thumbMap = thumbUrlByIdRef.current
     return () => {
       isMountedRef.current = false
+      queueEpochRef.current += 1
       activeJobIdRef.current = null
       mediaQuery.removeEventListener('change', handleChange)
       if (workerRef.current) {
         workerRef.current.terminate()
         workerRef.current = null
       }
+      thumbMap.clear()
       registry.revokeAll()
     }
   }, [])
+
+  const safeOutputFileName = useMemo(
+    () => sanitizeFilename(outputFileName, 'pdf', { fallbackBase: defaultBaseName }),
+    [defaultBaseName, outputFileName],
+  )
 
   const totalInputBytes = useMemo(
     () => items.reduce((sum, item) => sum + item.size, 0),
@@ -89,102 +106,118 @@ export function useJpgToPdf() {
   const addFiles = useCallback(async (incomingFiles: File[]) => {
     if (incomingFiles.length === 0) return
 
+    const epoch = queueEpochRef.current
+    importCounterRef.current += 1
     setIsImporting(true)
     setConversionError(null)
 
     const validItems: ImageQueueItem[] = []
     const failures: RejectedFileError[] = []
 
-    const filesToProcess = filterMixedSystemJunk(incomingFiles)
+    try {
+      const filesToProcess = filterMixedSystemJunk(incomingFiles)
 
-    // Process incoming files sequentially to keep memory usage predictable on mobile devices
-    for (const file of filesToProcess) {
-      if (!isMountedRef.current) break
+      // Process incoming files sequentially to keep memory usage predictable on mobile devices
+      for (const file of filesToProcess) {
+        if (!isMountedRef.current || queueEpochRef.current !== epoch) break
 
-      const validation = await validatePdfImageFile(file)
-      if (!validation.valid) {
-        failures.push({
-          id: createUniqueId(),
-          fileName: file.name || 'file-tanpa-nama',
-          size: file.size,
-          reason: validation.reason,
-        })
-        continue
-      }
+        const validation = await validatePdfImageFile(file)
+        if (!isMountedRef.current || queueEpochRef.current !== epoch) break
 
-      try {
-        let workingFile: File = file
-        let workerMime: WorkerPdfImageMime
-
-        if (validation.mimeType === 'image/heic') {
-          workingFile = await decodeHeicSafariSafe(file, 'image/jpeg', 0.94)
-          workerMime = 'image/jpeg'
-        } else {
-          workerMime = validation.mimeType
+        if (!validation.valid) {
+          failures.push({
+            id: createUniqueId(),
+            fileName: file.name || 'file-tanpa-nama',
+            size: file.size,
+            reason: validation.reason,
+          })
+          continue
         }
 
-        const thumb = await createDownscaledThumbnail(
-          workingFile,
-          workerMime,
-          urlRegistryRef.current,
-          320,
-          validation.formatLabel,
-        )
+        try {
+          let workingFile: File = file
+          let workerMime: WorkerPdfImageMime
 
-        if (!isMountedRef.current) {
-          urlRegistryRef.current.revoke(thumb.thumbnailUrl)
-          break
+          if (validation.mimeType === 'image/heic') {
+            workingFile = await decodeHeicSafariSafe(file, 'image/jpeg', 0.94)
+            workerMime = 'image/jpeg'
+          } else {
+            workerMime = validation.mimeType
+          }
+
+          const thumb = await createDownscaledThumbnail(
+            workingFile,
+            workerMime,
+            urlRegistryRef.current,
+            320,
+            validation.formatLabel,
+          )
+
+          if (!isMountedRef.current || queueEpochRef.current !== epoch) {
+            urlRegistryRef.current.revoke(thumb.thumbnailUrl)
+            break
+          }
+
+          validItems.push({
+            id: createUniqueId(),
+            file: workingFile,
+            name: file.name || `gambar.${validation.formatLabel.toLowerCase()}`,
+            size: file.size,
+            mimeType: workerMime,
+            formatLabel: validation.formatLabel,
+            thumbnailUrl: thumb.thumbnailUrl,
+            naturalWidth: thumb.naturalWidth,
+            naturalHeight: thumb.naturalHeight,
+            rotation: 0,
+            needsMainThreadFallback: thumb.usedMainThreadFallback,
+          })
+        } catch (err) {
+          const classified = classifyImageDecodeError(err, {
+            isHeic: validation.mimeType === 'image/heic',
+            formatLabel: validation.formatLabel,
+          })
+          failures.push({
+            id: createUniqueId(),
+            fileName: file.name || 'file-tanpa-nama',
+            size: file.size,
+            reason: classified.message,
+          })
         }
+      }
 
-        validItems.push({
-          id: createUniqueId(),
-          file: workingFile,
-          name: file.name || `gambar.${validation.formatLabel.toLowerCase()}`,
-          size: file.size,
-          mimeType: workerMime,
-          formatLabel: validation.formatLabel,
-          thumbnailUrl: thumb.thumbnailUrl,
-          naturalWidth: thumb.naturalWidth,
-          naturalHeight: thumb.naturalHeight,
-          rotation: 0,
-          needsMainThreadFallback: thumb.usedMainThreadFallback,
-        })
-      } catch (err) {
-        const classified = classifyImageDecodeError(err, {
-          isHeic: validation.mimeType === 'image/heic',
-          formatLabel: validation.formatLabel,
-        })
-        failures.push({
-          id: createUniqueId(),
-          fileName: file.name || 'file-tanpa-nama',
-          size: file.size,
-          reason: classified.message,
-        })
+      if (!isMountedRef.current || queueEpochRef.current !== epoch) {
+        for (const item of validItems) {
+          urlRegistryRef.current.revoke(item.thumbnailUrl)
+        }
+        return
+      }
+
+      if (validItems.length > 0) {
+        for (const item of validItems) {
+          thumbUrlByIdRef.current.set(item.id, item.thumbnailUrl)
+        }
+        setItems((prev) => [...prev, ...validItems])
+        setResult(null)
+      }
+
+      if (failures.length > 0) {
+        setRejectedFiles((prev) => [...failures, ...prev])
+      }
+    } finally {
+      importCounterRef.current = Math.max(0, importCounterRef.current - 1)
+      if (isMountedRef.current && importCounterRef.current === 0) {
+        setIsImporting(false)
       }
     }
-
-    if (!isMountedRef.current) return
-
-    if (validItems.length > 0) {
-      setItems((prev) => [...prev, ...validItems])
-      setResult(null)
-    }
-
-    if (failures.length > 0) {
-      setRejectedFiles((prev) => [...failures, ...prev])
-    }
-
-    setIsImporting(false)
   }, [])
 
   const removeItem = useCallback((id: string) => {
-    setItems((prev) => {
-      const target = prev.find((item) => item.id === id)
-      if (target) {
-        urlRegistryRef.current.revoke(target.thumbnailUrl)
-      }
-      return prev.filter((item) => item.id !== id)
-    })
+    const thumbUrl = thumbUrlByIdRef.current.get(id)
+    if (thumbUrl) {
+      thumbUrlByIdRef.current.delete(id)
+      urlRegistryRef.current.revoke(thumbUrl)
+    }
+    setItems((prev) => prev.filter((item) => item.id !== id))
     setResult(null)
   }, [])
 
@@ -248,7 +281,9 @@ export function useJpgToPdf() {
   }, [isConverting, terminateWorker])
 
   const clearAll = useCallback(() => {
+    queueEpochRef.current += 1
     terminateWorker()
+    thumbUrlByIdRef.current.clear()
     urlRegistryRef.current.revokeAll()
     setItems([])
     setRejectedFiles([])
@@ -256,7 +291,7 @@ export function useJpgToPdf() {
     setConversionError(null)
     setIsConverting(false)
     setProgress(null)
-    setOutputFileName(getDefaultPdfFileName())
+    setOutputFileName(getDefaultPdfBaseName())
   }, [terminateWorker])
 
   const runMainThreadPdfBuild = useCallback(
@@ -444,14 +479,16 @@ export function useJpgToPdf() {
 
   const downloadResult = useCallback(() => {
     if (!result) return
-    downloadBlob(result.blob, outputFileName)
-  }, [outputFileName, result])
+    downloadGenericBlob(result.blob, safeOutputFileName)
+  }, [result, safeOutputFileName])
 
   return {
     items,
     rejectedFiles,
     settings,
     outputFileName,
+    defaultBaseName,
+    safeOutputFileName,
     setOutputFileName,
     isImporting,
     isConverting,

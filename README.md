@@ -1,22 +1,44 @@
-# JunTools
+<div align="center">
 
-> **Ekosistem utilitas web *privacy-first* (*zero-bloat*, 60fps, PWA offline-ready, zero-fake-metrics)** — bagian dari **`junspace.dev`** (`tools.junspace.dev`), kini memasuki **v2.2** dengan **4 sub-suite** (**JunFiles**, **JunPicts / JunVids**, **JunSR**, dan **JunNet**) berisi **14 utilitas aktif**, **AI Super Resolution** berbasis `onnxruntime-web` on-demand (seamless overlapping tiling + edge-aware micro-detail), **Foto Dokumen (`Doc Scanner`)** dengan stabilisasi tepi & *shadow removal*, dukungan **Dark / Light Mode**, antarmuka dwibahasa **`ID` / `EN`**, serta di-deploy ke **Vercel** dengan isolasi `COOP`/`COEP` untuk Multi-Threaded WebAssembly.
+# JunTools `v2.5`
 
-[![Release](https://img.shields.io/badge/Release-v2.2-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
+**Ekosistem utilitas web *privacy-first* (*zero-bloat*, 60fps, PWA offline-ready, *zero fake metrics*)**<br/>
+Bagian dari **`junspace.dev`** (`tools.junspace.dev`) · **4 Sub-Suite · 14 Utilitas Aktif · 100% Client-Side**
+
+[![Release](https://img.shields.io/badge/Release-v2.5-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
 [![Suites](https://img.shields.io/badge/Suites-4_Sub--Suites_(14_Tools)-38BDF8?style=flat-square)](#-4-sub-suite--14-utilitas-aktif)
-[![Hosting](https://img.shields.io/badge/Deploy-Vercel_(COOP%2FCOEP)-000000?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app)
-[![Live App](https://img.shields.io/badge/Live-juntools.vercel.app-34D399?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app)
+[![Privacy](https://img.shields.io/badge/Privacy-100%25_Client--Side-34D399?style=flat-square)](#-kenapa-juntools)
+[![Live App](https://img.shields.io/badge/Live-juntools.vercel.app-000000?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app/)
+[![Isolation](https://img.shields.io/badge/Vercel-COOP_%2F_COEP_Isolated-000000?style=flat-square&logo=vercel&logoColor=white)](#-arsitektur-keamanan--engineering)
+
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=0A0A0C)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38BDF8?style=flat-square&logo=tailwindcss&logoColor=0A0A0C)](https://tailwindcss.com/)
 [![FFmpeg.wasm](https://img.shields.io/badge/Video-FFmpeg.wasm_MT-007808?style=flat-square)](https://ffmpegwasm.netlify.app/)
 [![ONNX Runtime](https://img.shields.io/badge/AI-ONNX_Runtime_Web-005CED?style=flat-square)](https://onnxruntime.ai/)
-[![PWA](https://img.shields.io/badge/PWA-Offline_Ready-34D399?style=flat-square)](#-dukungan-lintas-platform--reliabilitas-harian)
+[![PWA](https://img.shields.io/badge/PWA-Offline_Ready-34D399?style=flat-square)](#-dukungan-lintas-platform--ergonomi)
 
-**🌐 Live App (Vercel):** [https://juntools.vercel.app](https://juntools.vercel.app) *(rencana custom domain: `tools.junspace.dev`)*
+**[🚀 Buka Live App (juntools.vercel.app)](https://juntools.vercel.app/)** · *(rencana custom domain: `tools.junspace.dev`)* · **[📋 Changelog v2.5](#-riwayat-rilis-changelog)**
 
-**JunTools** dibangun dengan pendekatan *functional minimalism* (Dark & Light Mode berkelas, dwibahasa `ID` / `EN`, desktop & mobile-first ergonomics) dan kejujuran teknis penuh (*zero fake/mocked hardware, AI, or network claims*). Seluruh utilitas dokumen, pemindaian kamera, arsip, gambar, video, dan Super Resolution AI (**JunFiles**, **JunPicts / JunVids**, & **JunSR**) berjalan **100% lokal di browser** tanpa pernah mengunggah file ke server mana pun, sementara suite diagnostik jaringan (**JunNet**) hanya menghubungi endpoint pengujian publik secara langsung saat Anda menyetujuinya — tanpa telemetri dan tanpa backend JunTools.
+</div>
+
+---
+
+**JunTools** adalah ekosistem utilitas harian untuk dokumen PDF, pemindai kamera, arsip ZIP, konversi & kompresi media, *AI Super Resolution* 3-level, serta diagnostik jaringan yang dibangun dengan prinsip ***functional minimalism*** (Dark Mode solid `#0A0A0C` & Light Mode kertas hangat `#ECEAE3`, antarmuka dwibahasa **`ID` / `EN`**) dan **kejujuran teknis penuh** (*zero fake/mocked hardware, AI, or network metrics*).
+
+Seluruh pemrosesan dokumen, pemindaian kamera, arsip, gambar, video, dan AI Super Resolution (**JunFiles**, **JunPicts / JunVids**, & **JunSR**) berjalan **100% lokal di browser** tanpa pernah mengunggah file ke server mana pun. Suite diagnostik jaringan (**JunNet**) hanya menghubungi endpoint pengujian publik secara langsung setelah persetujuan eksplisit Anda — tanpa backend perantara dan tanpa telemetri.
+
+---
+
+## 💡 Kenapa JunTools?
+
+- **100% Lokal & Tanpa Unggah File**: PDF, foto dokumen, arsip ZIP, gambar HEIC, video MP4, hingga inferensi model ONNX berjalan di perangkat Anda via Web Workers, WebAssembly (`SharedArrayBuffer` multi-threaded), Canvas, dan WebGPU/WASM.
+- **Ubah Nama File Sebelum Unduh (`FilenameInput`)**: Seluruh 12 utilitas penghasil file/skrip dilengkapi input nama file *basename-only* yang mengunci ekstensi secara otomatis (`.pdf`, `.zip`, `.mp4`, `.png`, `.jpg`, `.webp`, `.ps1`, `.sh`, `.mobileconfig`), menampilkan pratinjau output *live*, serta penomoran batch otomatis (`-01`, `-halaman-01`).
+- **Foto Dokumen Proyeksi & Anti-Duplikat**: Deteksi tepi sub-pixel IRLS, pemulihan rasio aspek proyeksi Zhang & He (2007), jeda ganti kertas **3,8 detik** dengan *countdown* live, dan peringatan otomatis saat halaman yang sama terpindai **>2×** (tahan rotasi 180°).
+- **3 Level `JunSR` Nyata Tanpa *AI Slop***: L1 *Fast DSP* instan (`0 KB`), L2 *Balanced AI* (`espcn-x3.onnx`), hingga L3 *High-Detail AI + Deblur* (`realesr-general-x4v3.onnx`) dengan restorasi detail frekuensi terpisah teredam gradien (*zero halo, zero waxy skin*).
+- **Zero Fake Metrics (`JunNet`)**: Uji kecepatan & DoH nyata ke endpoint publik (Cloudflare Speed / RFC 8484 DoH) dengan statistik **Average / Max / Min** jujur serta generator skrip OS anti-command-injection.
+- **Mobile-First & PWA Ringan**: Tap target `≥ 44×44px`, *Sticky Mobile Action Bar*, input `16px` anti-zoom iOS, *Screen Wake Lock*, `Web Share API`, dan *Service Worker* tanpa menimbun file WASM/ONNX raksasa di precache awal.
 
 ---
 
@@ -26,114 +48,116 @@
 
 | # | Utilitas | Rute | Kemampuan Utama |
 | :---: | :--- | :--- | :--- |
-| **1** | **Image to PDF** | `/jpg-to-pdf` | *(Posisi #1 JunFiles)* Gabungkan **JPG, PNG, WebP, & HEIC/HEIF (iPhone)** menjadi 1 PDF. Drag-and-drop reorder (`@dnd-kit/react`), rotasi 90°, EXIF auto-fix, ukuran `A4`/`Letter`/`Fit`, orientasi `Auto`/`Portrait`/`Landscape`, margin `0`/`10`/`20mm`, preset `Original`/`Seimbang`/`Kecil (LMS-Ready)`, & paste `⌘V` / `Ctrl+V`. |
-| **2** | **Foto Dokumen** | `/doc-scanner` | Pemindai dokumen kamera real-time via `getUserMedia` (izin eksplisit, default kamera belakang, ganti kamera, + *fallback* upload file). Mode **Auto** (deteksi tepi kertas adaptif + *temporal anti-jitter* & *outlier rejection* + indikator *low-light* + *auto-capture* & *perspective warp/deskew* 4×4 Catmull-Rom) & **Manual** (bebas jepret + 4 titik sudut *draggable*). Multi-halaman tanpa batas (tambah, hapus, reorder, rotasi), normalisasi iluminasi / *shadow removal*, filter *Original / Magic Enhance / Grayscale / B&W Crisp (Sauvola + anti-speckle)*, tombol **Share** (`Web Share API`), & export ke **PDF** multi-halaman, **JPG**, **PNG**, **WebP**, serta **ZIP** (`fflate`). |
-| **3** | **Merge PDF** | `/merge-pdf` | Upload banyak file PDF dengan validasi `%PDF-` dan info jumlah halaman via Web Worker, susun urutan drag-and-drop atau *Sort A–Z / Z–A*, edit nama file output, dan gabungkan menjadi 1 PDF lokal. |
-| **4** | **Split & Extract PDF** | `/split-pdf` | Upload 1 PDF dengan 2 mode: **Extract Range** (`1-3, 5, 8-10` dengan validasi real-time + pintasan ganjil/genap) menjadi 1 PDF baru, atau **Split All Pages** memecah setiap halaman ke 1 arsip `.zip`. |
-| **5** | **PDF to Image** | `/pdf-to-image` | Render halaman PDF menjadi gambar **JPG** atau **PNG** menggunakan `pdfjs-dist` (`isEvalSupported: false`). Mendukung semua halaman atau rentang kustom, skala `1x Cepat`, `2x Tajam`, `3x Tinggi`, cleanup kanvas per halaman, & **Download All (.zip)**. |
-| **6** | **ZIP Compressor** | `/zip-compressor` | Kemas & kompres **segala jenis file maupun folder bersarang** menjadi satu `.zip` via streaming `fflate` di Web Worker. 3 preset DEFLATE (**Cepat L1**, **Seimbang / Smart**, **Maksimal L9**), filter otomatis file sistem (`.DS_Store`, `._*`, `Thumbs.db`, `__MACOSX`), proteksi anti-Zip-Slip, normalisasi Unicode macOS (NFD → NFC), & deduplikasi path otomatis. |
+| **1** | **Image to PDF** | `/jpg-to-pdf` | *(Posisi #1 JunFiles)* Gabungkan **JPG, PNG, WebP, & HEIC/HEIF (iPhone)** menjadi 1 PDF. Drag-and-drop reorder (`@dnd-kit/react`), rotasi 90°, EXIF auto-fix, ukuran `A4`/`Letter`/`Fit`, orientasi `Auto`/`Portrait`/`Landscape`, margin `0`/`10`/`20mm`, preset `Original`/`Seimbang`/`Kecil (LMS-Ready)`, paste `⌘V`/`Ctrl+V`, **ubah nama `.pdf` terkunci (`FilenameInput`)**, & Web Share. |
+| **2** | **Foto Dokumen** | `/doc-scanner` | Pemindai dokumen kamera real-time via `getUserMedia` (default kamera belakang, ganti kamera, + fallback upload JPG/PNG/WebP/HEIC). Mode **Auto** (deteksi tepi adaptif 11-titik sub-pixel Sobel + *Huber-IRLS line fitting* + `QuadStabilityTracker` *anti-jitter*, jeda *auto-capture* **3,8 detik** dengan bar *countdown* live `Ganti kertas… / Switch paper…`, & indikator *low-light*) dan **Manual** (4 titik sudut *draggable*). Dilengkapi **pemulihan rasio aspek proyeksi Zhang & He (2007)** + *perspective warp* 4×4 Catmull-Rom, **peringatan duplikat >2×** berbasis *perceptual 64-bit dHash* (mendeteksi orientasi normal & terbalik 180° dengan tombol *Hapus Duplikat* / *Tetap Simpan*), *shadow removal* morfologis, filter *Original / Magic Enhance / Grayscale / B&W Crisp (Sauvola + anti-speckle)*, multi-halaman tanpa batas, **Web Share API**, serta ekspor bernama kustom ke **PDF**, **JPG**, **PNG**, **WebP**, & **ZIP** (`${base}-page-01`). |
+| **3** | **Merge PDF** | `/merge-pdf` | Upload multi-PDF dengan validasi `%PDF-` dan info jumlah halaman via Web Worker, susun urutan drag-and-drop atau *Sort A–Z / Z–A*, **ubah nama `.pdf` terkunci (`FilenameInput`)** dengan sinkronisasi live ke Download & Web Share, lalu gabungkan 100% lokal. |
+| **4** | **Split & Extract PDF** | `/split-pdf` | 2 mode fleksibel: **Extract Range** (`1-3, 5, 8-10` dengan validasi real-time + pintasan ganjil/genap) → 1 PDF baru, atau **Split All Pages** memecah tiap halaman ke 1 arsip `.zip`. Keduanya mendukung **custom filename (`FilenameInput`)** dengan penomoran otomatis (`stem-halaman-01.pdf`) di mode Split All. |
+| **5** | **PDF to Image** | `/pdf-to-image` | Render halaman PDF menjadi **JPG** atau **PNG** via `pdfjs-dist` (`isEvalSupported: false`). Mendukung semua halaman atau rentang kustom, skala `1x Cepat`, `2x Tajam`, `3x Tinggi`, **custom basename output (`FilenameInput`)** yang tetap sinkron meski diubah setelah render, cleanup kanvas per halaman, Web Share per halaman, & **Download All (.zip)**. |
+| **6** | **ZIP Compressor** | `/zip-compressor` | Kemas & kompres **segala jenis file maupun folder bersarang** menjadi satu `.zip` via streaming `fflate` di Web Worker. 3 preset DEFLATE (**Cepat L1**, **Seimbang / Smart**, **Maksimal L9**), filter otomatis file sistem (`.DS_Store`, `._*`, `Thumbs.db`, `__MACOSX`), proteksi anti-Zip-Slip, normalisasi Unicode macOS (NFD → NFC), deduplikasi path, **custom `.zip` filename (`FilenameInput`)**, & `StickyMobileBar` download sync. |
 
 ### 2. `JunPicts / JunVids` — Gambar & Video (3 Tools · 100% Lokal)
 
 | Utilitas | Rute | Kemampuan Utama |
 | :--- | :--- | :--- |
-| **Image Converter** | `/image-converter` | Konversi **HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG, & PNG** ke **JPG**, **PNG**, atau **WebP**. Kontrol kualitas (`50%–100%`), *resize* (`Original`, `1920px`, `1280px`), pengisian latar `#FFFFFF` otomatis untuk JPG, paste `⌘V` / `Ctrl+V`, & **Download All (.zip)**. |
-| **Image Compressor** | `/image-compressor` | Kompresi batch **JPG, PNG, WebP, & HEIC** di Web Worker dengan 3 preset (`Balanced`, `LMS-Ready / Small`, `Custom Quality & Max Width`), metrik penghematan ukuran (`-68%`) per file maupun total, paste `⌘V` / `Ctrl+V`, & **Download All (.zip)**. |
-| **Video Compressor** | `/video-compressor` | Kompresi video **MP4, MOV, WebM, & MKV** ke MP4 (H.264) menggunakan **multi-threaded `@ffmpeg/core-mt`** (aktif saat `self.crossOriginIsolated === true` & `SharedArrayBuffer` tersedia di Vercel) dengan **runtime fallback otomatis ke single-threaded `@ffmpeg/core`**. Preset `Ringan (WA/LMS 720p)`, `Seimbang (1080p)`, `Ekstra Kecil (480p)`, opsi **Mute Audio**, progress real-time, batal proses, & cleanup virtual FS otomatis. |
+| **Image Converter** | `/image-converter` | Konversi **HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG, & PNG** ke **JPG**, **PNG**, atau **WebP**. Kontrol kualitas (`50%–100%`), *resize* (`Original`, `1920px`, `1280px`), pengisian latar `#FFFFFF` otomatis untuk JPG, paste `⌘V`/`Ctrl+V`, **ubah nama output kustom (`FilenameInput`)** untuk file tunggal maupun batch ZIP bernomor otomatis (`stem-01.<ext>`), Web Share sinkron, & **Download All (.zip)**. |
+| **Image Compressor** | `/image-compressor` | Kompresi batch **JPG, PNG, WebP, & HEIC** di Web Worker dengan 3 preset (`Balanced`, `LMS-Ready / Small`, `Custom Quality & Max Width`), strategi format `Auto / JPG / WebP`, metrik penghematan ukuran per file & total, paste `⌘V`/`Ctrl+V`, **custom filename single/batch ZIP (`FilenameInput`)**, Web Share sinkron, & **Download All (.zip)**. |
+| **Video Compressor** | `/video-compressor` | Kompresi video **MP4, MOV, WebM, & MKV** ke MP4 (H.264) via **multi-threaded `@ffmpeg/core-mt`** (aktif saat `self.crossOriginIsolated === true` & `SharedArrayBuffer` tersedia) dengan **runtime fallback otomatis ke single-threaded `@ffmpeg/core`**. Preset `Ringan (WA/LMS 720p)`, `Seimbang (1080p)`, `Ekstra Kecil (480p)`, **Mute Audio**, **custom `.mp4` filename (`FilenameInput`)** yang langsung memperbarui nama Download & Share bahkan setelah kompresi selesai, batal proses aman per-run, & cleanup virtual FS otomatis. |
 
 ### 3. `JunSR` — AI & DSP Super Resolution (2 Tools · 3 Level Nyata, 100% Lokal)
 
-| Utilitas | Rute | 3 Level Pemrosesan Nyata & Optimasi AI Client-Side |
+| Utilitas | Rute | 3 Level Pemrosesan Nyata, Detail Alami & Kontrol Output |
 | :--- | :--- | :--- |
-| **Image Upscaler** | `/sr-image` | Memperbesar & memperjelas gambar blur secara lokal lewat 3 level:<br>• **Level 1 — Fast DSP (`1.5×` / `2×`, 0 KB)**: Resampling **Separable Lanczos-3** + *Edge-Aware Micro-Detail & Contrast-Adaptive Sharpen (CAS)* anti-halo di Web Worker (tanpa unduh model AI).<br>• **Level 2 — Balanced AI (`2×`, ONNX)**: Model compact **`espcn-x3.onnx`** via `onnxruntime-web` (*WebGPU → WASM SIMD/MT fallback*) *lazy-loaded on-demand* + *overlapping seamless tiling* & *micro-detail* halus + cache lokal permanen.<br>• **Level 3 — High-Detail AI + Deblur (`3×` / `4×`, ONNX)**: Model **`realesr-general-x4v3.onnx`** dengan **seamless overlapping tiled inference + raised-cosine feathering** (bebas *seam* sambungan tile, hemat RAM mobile) + *edge-aware deblur* terkontrol anti-halo.<br>Dilengkapi Cache API persistence (`juntools-sr-models-v1`), progress bar, tombol **Cancel**, batas aman file/dimensi, & **Before/After Slider + Side-by-Side + Zoom 200%**. |
-| **Video Upscaler** | `/sr-video` | Memperbesar & memperjelas video blur (MP4, MOV, WebM, MKV → MP4 H.264) dalam 3 level nyata:<br>• **Level 1 — Fast DSP (`1.5×`, maks 1080p)**: FFmpeg `scale` Lanczos (`accurate_rnd+full_chroma_int`) + `cas` + `unsharp` (dengan *fallback* filter kompatibilitas) & bitrate H.264 adaptif.<br>• **Level 2 — Balanced AI (`2×`)**: Restorasi *frame-by-frame* ONNX **`espcn-x3.onnx`** (*WebGPU/WASM* dengan *seamless feathered tiling*) + *micro-detail* + encoding H.264 adaptif & remux audio asli via FFmpeg WASM.<br>• **Level 3 — High-Detail AI + Deblur (`3×`)**: Inferensi *seamless overlapping tiled* ONNX **`realesr-general-x4v3.onnx`** per frame + encoding H.264 (`-crf`/`-maxrate`/`-bufsize` adaptif).<br>Dilengkapi **guardrail ukuran, resolusi & durasi video AI**, selector target FPS AI (`10–24 fps`), cache lokal model, opsi **Mute Audio**, tombol **Cancel**, & **Before/After Video Sync Comparison**. |
+| **Image Upscaler** | `/sr-image` | Memperbesar & memperjelas gambar blur secara lokal lewat 3 level yang benar-benar terbedakan:<br>• **Level 1 — Fast DSP (`1.5×`/`2×`, `0 KB`)**: Resampling cepat 4-tap **Catmull-Rom Cubic** (`resampleFastBicubic`) + *3-row luminance CAS* ringan di Web Worker (tanpa unduh model AI).<br>• **Level 2 — Balanced AI (`2×`/`3×`, `~242 KB`)**: *Edge-preserving 3×3 bilateral pre-denoise* (`sigmaRange: 10`) → model **`espcn-x3.onnx`** via `onnxruntime-web` (*WebGPU → WASM SIMD/MT fallback*) dengan *seamless feathered tiling* (`overlap: 14`) → *anti-ringing Lanczos-3* → *edge-aware micro-detail* seimbang (`CAS 0.40`, `deblur 0.22`).<br>• **Level 3 — High-Detail AI + Deblur (`3×`/`4×`, `~4.6 MB`)**: Model **`realesr-general-x4v3.onnx`** dengan *wide raised-cosine feathered tiling* (`overlap: 20` desktop / `16` mobile) → *anti-ringing Lanczos-3* → **Frequency-Separated Natural Detail Restoration** (5-row rolling buffer dengan jangkar ~15% pita rendah ke referensi Lanczos-3, redaman gradien tepi Sobel `1 / (1 + 7·edgeGrad)`, dan *strict local min/max clamping* `±0.016` — **bebas halo & efek plastik**).<br>Dilengkapi **Cache API (`juntools-sr-models-v1`)**, **Cancel**, **Before/After Slider + Side-by-Side + Zoom 200%**, **custom filename terkunci (`FilenameInput`)**, & Web Share sinkron. |
+| **Video Upscaler** | `/sr-video` | Memperbesar & memperjelas video (MP4, MOV, WebM, MKV → MP4 H.264) dalam 3 level nyata:<br>• **Level 1 — Fast DSP (`1.5×`, maks 1080p, `0 KB`)**: Rantai FFmpeg WASM `scale` `bicubic+accurate_rnd` + `cas=strength=0.22` (`-preset ultrafast`, fallback `bilinear+unsharp`) dengan bitrate H.264 adaptif.<br>• **Level 2 — Balanced AI (`2×`, `~242 KB`)**: Restorasi *frame-by-frame* ONNX **`espcn-x3.onnx`** (*pre-denoise + feathered tiling + edge detail*) + mux H.264 adaptif (`CRF 19`, `veryfast` MT / `superfast` ST) + remux audio asli.<br>• **Level 3 — High-Detail AI + Deblur (`3×`, maks 1440p, `~4.6 MB`)**: Inferensi per-frame **`realesr-general-x4v3.onnx`** (*natural frequency-separated detail*) + mux H.264 (`CRF 17`) + *temporal shimmer smoothing* (`hqdn3d=0.5:0.4:2.0:1.5` dengan fallback otomatis).<br>Dilengkapi **guardrail ukuran, resolusi & durasi AI**, selector FPS AI (`10–24 fps`), **Mute Audio**, **Cancel**, **Before/After Video Sync Comparison**, **custom `.mp4` filename (`FilenameInput`)**, & Web Share sinkron. |
 
 ### 4. `JunNet` — Jaringan, DNS & Privasi (3 Tools · Zero Telemetry, 100% Real)
 
 | Utilitas | Rute | Kemampuan Utama |
 | :--- | :--- | :--- |
-| **Real Speedtest & DoH** | `/net-speedtest` | Uji nyata **Ping (median RTT, 20 sampel)**, **Jitter**, serta **Download** dan **Upload** dengan jendela sampling lebih panjang (`14 detik/fase`, irisan `250 ms` untuk streaming download, membuang sampel TCP slow-start awal saat `≥ 4` sampel) guna menampilkan **Average (hero utama)** bersama **Max** & **Min** di bawahnya, grafik SVG real-time + garis rata-rata, dan **DoH Latency Benchmark** (RFC 8484 CORS) untuk Cloudflare `1.1.1.1`/`1.1.1.2` & Google `8.8.8.8` (resolver terbatas COEP seperti AdGuard / Quad9 HTTP/3 ditandai badge **`CORS Terbatas`** + popover **`Info`** serta tetap tersedia di Network Optimizer). |
-| **Network Optimizer** | `/net-optimizer` | Catatan jujur batas *browser sandbox*, tombol 1-klik **Preset Optimal** (menggabungkan profil OS/perangkat lokal, profil lingkungan, regulasi kanal Wi-Fi region, serta hasil benchmark DoH/speedtest nyata), **Power User Manual Tuner**, dan **Generator Skrip OS Nyata** (`.ps1` Windows, `.sh` macOS/Linux, Private DNS Android, `.mobileconfig` iOS) dengan **validasi ketat anti-command-injection**. |
-| **CIDR & Privacy Inspector** | `/net-inspector` | Kalkulator subnet/CIDR IPv4 real-time (network, broadcast, rentang host, usable/total alamat, subnet/wildcard mask, `/31`, `/32`, bit biner 32-bit) + **Client Connection & Privacy Inspector** (HTTPS/Secure Context, Network Information API, Client Hints, opt-in kandidat lokal **WebRTC mDNS** 0 STUN, dan opt-in trace TLS/HTTP). |
+| **Real Speedtest & DoH** | `/net-speedtest` | Uji nyata **Ping (median RTT, 20 sampel)**, **Jitter**, **Download**, dan **Upload** (`14 detik/fase`, irisan `250 ms` untuk streaming download, membuang sampel TCP *slow-start* awal saat `≥ 4` sampel) menampilkan **Average (hero utama)** bersama **Max** & **Min**, grafik SVG real-time + garis rata-rata, dan **DoH Latency Benchmark** (RFC 8484 CORS; resolver terbatas COEP ditandai badge **`CORS Terbatas`** + popover **`Info`**). |
+| **Network Optimizer** | `/net-optimizer` | Catatan jujur batas *browser sandbox*, tombol 1-klik **Preset Optimal** (profil OS/perangkat, lingkungan, regulasi Wi-Fi region, serta hasil benchmark DoH/speedtest nyata), **Power User Manual Tuner**, dan **Generator Skrip OS Nyata** (`.ps1` Windows, `.sh` macOS/Linux, Private DNS Android, `.mobileconfig` iOS) dengan **validasi ketat anti-command-injection, XML 1.0 escaping, & `FilenameInput` mode `cliSafe` (`[A-Za-z0-9_-]`)** untuk nama skrip kustom. |
+| **CIDR & Privacy Inspector** | `/net-inspector` | Kalkulator subnet/CIDR IPv4 real-time (network, broadcast, rentang host, usable/total alamat, subnet/wildcard mask, `/31`, `/32`, layout bit biner 32-bit) + **Client Connection & Privacy Inspector** (HTTPS/Secure Context, Network Information API, Client Hints, opt-in kandidat lokal **WebRTC mDNS** 0 STUN, dan opt-in trace TLS/HTTP). |
 
 ---
 
-## 🌐 Migrasi Deployment: GitHub Pages → Vercel (`tools.junspace.dev`)
+## 🛡️ Arsitektur Keamanan & Engineering
 
-Pada **JunTools v2**, hosting produksi bermigrasi dari **GitHub Pages** ke **Vercel** (`vercel.json`) — saat ini aktif di **[https://juntools.vercel.app](https://juntools.vercel.app)** (`self.crossOriginIsolated === true` terverifikasi, bersiap untuk custom domain `tools.junspace.dev`) — untuk menyelesaikan keterbatasan infrastruktur statis GitHub Pages sekaligus meningkatkan performa & keamanan:
+JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama unduhan, worker WASM, dan konfigurasi eksekusi:
 
-1. **Custom HTTP Headers `COOP` & `COEP` untuk `SharedArrayBuffer`**:
-   - GitHub Pages tidak menyediakan kontrol atas HTTP response headers `Cross-Origin-Opener-Policy: same-origin` dan `Cross-Origin-Embedder-Policy: require-corp`. Tanpa kedua header tersebut, browser modern menonaktifkan `SharedArrayBuffer` dan `self.crossOriginIsolated` tetap `false`, memaksa FFmpeg dan ONNX Runtime WebAssembly berjalan di mode *single-thread*.
-   - Di Vercel (`vercel.json`), kedua header dipasang di seluruh rute sehingga `self.crossOriginIsolated === true` aktif secara native — membuka jalur **multi-threaded `@ffmpeg/core-mt`** serta **WASM threads/SIMD `onnxruntime-web`** sambil tetap menjaga **runtime fallback otomatis ke single-thread**.
-2. **HTTP-Level Security Headers, Kamera & Sinkronisasi COEP**:
-   - `Content-Security-Policy` dikirim di level HTTP header melalui `vercel.json` (mendukung `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `wasm-unsafe-eval` untuk runtime WASM, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin` pada aset `/models/*` dan `/ort/*`, serta `Permissions-Policy: camera=(self), microphone=(), usb=(), payment=(), geolocation=(self)` untuk fitur **Foto Dokumen**).
-   - Seluruh aset eksternal (`fonts.googleapis.com` dengan `crossorigin="anonymous"`) dan request `JunNet` (`mode: 'cors'`, melewati probe non-CORS saat `crossOriginIsolated`) diselaraskan agar kompatibel penuh dengan kebijakan `COEP: require-corp`.
-3. **Native SPA Rewrites Tanpa Trik `404.html`**:
-   - Vercel melayani fallback SPA (`/((?!assets/|icons/|models/|ort/|sw.js|...).*) → /index.html`) langsung di edge dengan status `200 OK`, menggantikan file `public/404.html` dan trik `sessionStorage` redirect warisan GitHub Pages.
-4. **Root `/` PWA & Lazy On-Demand AI/WASM Assets**:
-   - `vite.config.ts` diseragamkan ke `base: '/'` dan Workbox PWA disesuaikan untuk domain akar (`tools.junspace.dev`) tanpa *precache* file WASM/ONNX raksasa (`@ffmpeg/*`, `heic-to`, `pdf.worker`, `/models/*.onnx`, `/ort/*.wasm`). Model AI diunduh *on-demand* hanya saat Level 2/3 dipicu lalu disimpan di browser melalui Cache API (`juntools-sr-models-v1`).
+1. **Sanitasi Nama File & Anti-Path-Traversal (`src/core/filename.ts`, `zip.ts`, `download.ts`)**:
+   - Normalisasi Unicode `NFC`, pembersihan null byte (`\u0000`), karakter kontrol C0/DEL/C1, *Unicode Bidi overrides/isolates* (`U+202A–202E`, `U+2066–2069`, `U+200E/F`, `U+061C`), *zero-width chars*, dan *lone UTF-16 surrogates*.
+   - Pemblokiran *path traversal* (`../`, `\`, prefix drive Windows `C:`), metakarakter shell/OS (``<>:"/\|?*`$;&'``), penamaan tersembunyi/flag CLI di awal nama (`.` / `-`), serta nama device terlarang Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1–9`, `LPT1–9`, termasuk bypass `con.backup.pdf`) dengan prefix aman `juntools-`.
+   - Penguncian ekstensi otomatis (`normalizeFilenameExtension`), pemangkasan batas aman karakter (`80`/`100`) & byte UTF-8 (`≤ 200 B` tepat pada batas *codepoint*), mode **`cliSafe`** ketat (`[A-Za-z0-9_-]`) untuk skrip `JunNet`, *object map* bebas *prototype pollution* (`Object.create(null)`) di `createZipBlob`, serta sanitasi XML 1.0 (`escapeXml`) dan shell quoting di `script-generator.ts`.
+2. **Validasi Biner Magic-Byte & Anti-Polyglot (`src/core/file-validator.ts`)**:
+   - Memverifikasi struktur header biner nyata untuk JPG (`SOF/APP >= 0xC0`), PNG (`IHDR`), WebP (`RIFF`/`WEBP`/`VP8`), GIF (dimensi non-zero), BMP (`DIB` header & reserved bytes nol), HEIC vs AVIF (inspeksi lengkap kotak `ftyp`), PDF (`%PDF-1.x`/`2.x` dalam offset aman), serta video ISO BMFF/WebM/MKV (menolak audio-only `M4A` & gambar `HEIC/AVIF` yang menyamar).
+   - Menolak secara eksplisit payload markup/skrip berbahaya (`<svg>`, `<!doctype>`, `<html`, `<script>`, `<?xml`, `javascript:`) meski disamarkan dengan ekstensi atau MIME gambar/PDF/video.
+3. **Isolasi `COOP`/`COEP` & Kebijakan Keamanan HTTP (`vercel.json`)**:
+   - Header produksi di seluruh rute Vercel: `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy` ketat (`object-src 'none'`, `frame-src 'none'`, `frame-ancestors 'none'`, `'wasm-unsafe-eval'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, dan `Permissions-Policy: camera=(self), microphone=(), usb=(), payment=(), geolocation=(self)`.
+   - Mengaktifkan `self.crossOriginIsolated === true` untuk **`SharedArrayBuffer`**, **`@ffmpeg/core-mt` multi-threaded**, dan **WASM threads/SIMD `onnxruntime-web`** (dengan fallback otomatis *single-thread*).
+4. **Manajemen Memori, Worker Concurrency & Lazy Bundle (`vite.config.ts`)**:
+   - Zeroing dimensi `<canvas>` / `OffscreenCanvas` pada jalur `finally`/error, `ImageBitmap.close()`, pelepasan sesi ORT saat dibatalkan, `cancelledJobIds` Set & `activeRunIdRef` anti-stale-race di Web Workers / FFmpeg WASM, pembersihan virtual FS FFmpeg, `cameraRequestIdRef` guard untuk `getUserMedia`, serta jeda aman **30 detik** sebelum `URL.revokeObjectURL` agar unduhan iOS Safari tidak terputus.
+   - Seluruh 14 utilitas di-code-split via `React.lazy` di `src/core/registry.ts`; model AI (`/models/*.onnx`), runtime WASM (`/ort/*.wasm`, `@ffmpeg/*`, `heic-to`, `pdf.worker`), dan endpoint lintas-origin `JunNet` dikecualikan dari *precache* utama PWA (`vite-plugin-pwa`).
 
 ---
 
-## 💻 Dukungan Lintas Platform & Reliabilitas Harian
+## 💻 Dukungan Lintas Platform & Ergonomi
 
-- **macOS (Safari, Chrome, Arc, Finder, Retina Display)**: Pintasan adaptif **`⌘V`** vs **`Ctrl+V`**, font smoothing Retina & anti *overscroll* putih, normalisasi Unicode NFD → NFC, serta penyaringan otomatis `.DS_Store` dan `._*`.
-- **iOS Safari & Android Chrome (Mobile-First)**: Akses kamera belakang default + ganti kamera di **Foto Dokumen**, 3-layer Safari-safe image decoder (`heic-to/csp` + fallback native `<img>` → `safeCreateImageBitmap` → `<canvas>`), In-App Browser Guard, jeda aman `30 detik` sebelum `URL.revokeObjectURL`, Web Share API, **Screen Wake Lock**, touch target `≥ 44×44px`, & *Sticky Mobile Action Bar*.
+- **macOS (Safari, Chrome, Arc, Finder, Retina Display)**: Pintasan tempel adaptif **`⌘V`** vs **`Ctrl+V`**, font smoothing Retina & anti *overscroll* putih, normalisasi Unicode NFD → NFC, serta penyaringan otomatis file sistem `.DS_Store` dan `._*`.
+- **iOS Safari & Android Chrome (Mobile-First)**: Akses kamera belakang default + ganti kamera di **Foto Dokumen**, 3-layer Safari-safe image decoder (`heic-to/csp` + fallback native `<img>` → `safeCreateImageBitmap` → `<canvas>`), In-App Browser Guard, jeda aman `30 detik` sebelum `URL.revokeObjectURL`, `Web Share API`, **Screen Wake Lock**, input `16px` anti-zoom di layar `< 640px`, tap target `≥ 44×44px`, & *Sticky Mobile Action Bar*.
 - **PWA Offline-Ready**: `vite-plugin-pwa` (auto-update Service Worker pada akar `/`). Endpoint lintas-origin Speedtest & DoH tidak pernah di-cache oleh Service Worker; aset AI (`/models/*.onnx`, `/ort/*.wasm`) dimuat *on-demand* di luar precache utama agar instalasi awal tetap ultra-cepat.
 
 ---
 
-## 🧱 Arsitektur Modular & Lazy Code-Splitting
-
-Seluruh 14 utilitas terdaftar deklaratif di `src/core/registry.ts` menggunakan `React.lazy`, sehingga initial bundle landing page tetap ringan dan seluruh runtime berat (`onnxruntime-web`, `pdfjs-dist`, `@ffmpeg/ffmpeg`, `@ffmpeg/core-mt`, `heic-to/csp`, `pdf-lib`, `fflate`, JunSR DSP/AI engine, JunFiles Doc Scanner vision engine) maupun modul `JunNet` hanya dimuat saat rutenya/fiturnya dipakai.
+## 🧱 Struktur Proyek
 
 ```text
 JunTools/
-├── AGENTS.md                          # Aturan workflow dev → main → Vercel & standar proyek
+├── AGENTS.md                          # Aturan workflow dev → main → Vercel & guardrails proyek
 ├── .github/workflows/ci.yml           # CI verification (tsc, oxlint, vite build)
-├── vercel.json                        # Konfigurasi Vercel: COOP/COEP, HTTP CSP, Permissions-Policy, SPA rewrites
+├── vercel.json                        # Konfigurasi Vercel: COOP/COEP/CORP, HTTP CSP (frame-src 'none'), Permissions-Policy, SPA rewrites
 ├── public/
 │   ├── favicon.svg
 │   ├── icons/                         # Ikon PWA (192, 512, maskable, apple-touch-icon)
 │   └── models/                        # Model AI ONNX on-demand (espcn-x3.onnx, realesr-general-x4v3.onnx)
 ├── src/
 │   ├── components/
-│   │   ├── layout/                    # Navbar (tema Dark/Light, ID/EN), Footer komunitas, Layout, PreferencesProvider, ToolHeader, PrivacyBadge
-│   │   └── ui/                        # Dropzone, GlassCard, ProgressBar, ShareFileButton, StickyMobileBar, WakeLockNotice
+│   │   ├── layout/                    # Navbar (Dark/Light, ID/EN), Footer komunitas, Layout, PreferencesProvider, ToolHeader, PrivacyBadge
+│   │   └── ui/                        # FilenameInput, Dropzone, GlassCard, ProgressBar, ShareFileButton, StickyMobileBar, WakeLockNotice
 │   ├── core/
 │   │   ├── registry.ts                # Registry 4 Sub-Suite & 14 tool aktif (React.lazy)
 │   │   ├── preferences.ts             # State, konstanta & usePreferences/useT hooks (theme Dark/Light & locale ID/EN)
-│   │   ├── i18n.ts                    # Kamus & teks terstruktur ID/EN untuk shell & suite metadata
-│   │   ├── doc-scanner/               # Engine Foto Dokumen (vision.ts Otsu/Sobel/Homography + export.ts PDF/JPG/PNG/WebP/ZIP)
+│   │   ├── i18n.ts                    # Kamus ID/EN lengkap untuk seluruh suite & 14 utilitas
+│   │   ├── filename.ts                # Sanitasi nama file ketat (NFC, anti-Bidi/traversal/Windows-device/CLI-safe, UTF-8 byte cap, batch formatter)
+│   │   ├── doc-scanner/               # Engine Foto Dokumen (vision.ts IRLS/Zhang-He/dHash/Sauvola + export.ts PDF/JPG/PNG/WebP/ZIP)
 │   │   ├── ffmpeg-engine.ts           # Loader bersama @ffmpeg/core-mt + fallback runtime @ffmpeg/core
-│   │   ├── sr/                        # Engine JunSR (image-sr-dsp.ts + ai-sr-engine.ts ONNX WebGPU/WASM + Cache API)
-│   │   ├── net/                       # Modul inti JunNet (speedtest Avg/Max/Min, DoH, optimizer, CIDR, WebRTC)
+│   │   ├── sr/                        # Engine JunSR (image-sr-dsp.ts Catmull-Rom/Bilateral/Freq-Detail + ai-sr-engine.ts ONNX WebGPU/WASM + Cache API)
+│   │   ├── net/                       # Modul inti JunNet (speedtest Avg/Max/Min, DoH, optimizer, CIDR, WebRTC, XML/shell-safe script-generator)
 │   │   ├── platform.ts                # Deteksi macOS (⌘V / Ctrl+V) & filter file sistem
-│   │   ├── file-validator.ts          # Magic bytes gambar, PDF, & video
+│   │   ├── file-validator.ts          # Magic bytes gambar/PDF/video + blokir SVG/HTML polyglot & XSS
 │   │   ├── image-decoder.ts           # 3-layer Safari-safe image decoder
 │   │   ├── bitmap-utils.ts            # safeCreateImageBitmap & klasifikasi error dekode
 │   │   ├── limits.ts                  # Batas aman dimensi kanvas & PDF render
-│   │   ├── zip.ts                     # Anti-Zip-Slip, NFC Unicode, & helper ZIP
+│   │   ├── zip.ts                     # Anti-Zip-Slip, NFC Unicode, Object.create(null) & helper ZIP
 │   │   ├── useWakeLock.ts             # Screen Wake Lock API hook
 │   │   ├── memory.ts                  # ObjectUrlRegistry & downscaled thumbnail
-│   │   ├── download.ts                # Sanitasi nama file, iOS-safe 30s revoke, & Web Share API
+│   │   ├── download.ts                # Delegasi sanitasi nama file, iOS-safe 30s revoke, & Web Share API
 │   │   └── format.ts                  # Format byte, stempel tanggal, & komparasi ukuran ID/EN
 │   ├── pages/
-│   │   ├── LandingPage.tsx            # Katalog 4 sub-suite dengan tab switcher & instant search
+│   │   ├── LandingPage.tsx            # Katalog 4 sub-suite dengan tab switcher & instant search (/)
 │   │   └── NotFoundPage.tsx
 │   ├── tools/
 │   │   ├── jpg-to-pdf/                # JunFiles (#1) — Image to PDF
-│   │   ├── doc-scanner/               # JunFiles (#2) — Foto Dokumen (Kamera Auto/Manual + Crop + Filter)
+│   │   ├── doc-scanner/               # JunFiles (#2) — Foto Dokumen (Proyeksi + Cooldown 3.8s + Duplikat >2×)
 │   │   ├── merge-pdf/                 # JunFiles (#3) — Merge PDF
-│   │   ├── split-pdf/                 # JunFiles (#4) — Split & Extract PDF
-│   │   ├── pdf-to-image/              # JunFiles (#5) — PDF to Image
+│   │   ├── split-pdf/                 # JunFiles (#4) — Split & Extract PDF (Range + Split All ZIP)
+│   │   ├── pdf-to-image/              # JunFiles (#5) — PDF to Image (Batch + ZIP)
 │   │   ├── zip-compressor/            # JunFiles (#6) — Universal ZIP Compressor
 │   │   ├── image-converter/           # JunPicts / JunVids — Image Converter
 │   │   ├── image-compressor/          # JunPicts / JunVids — Image Compressor
 │   │   ├── video-compressor/          # JunPicts / JunVids — Video Compressor (MT + fallback)
 │   │   ├── junsr/                     # Shared JunSR UI (JunSrSubNav & BeforeAfterSlider)
 │   │   ├── sr-image/                  # JunSR — Image Upscaler (L1 DSP + L2/L3 ONNX AI)
-│   │   ├── sr-video/                  # JunSR — Video Upscaler (L1 FFmpeg + L2/L3 ONNX AI frame-by-frame)
+│   │   ├── sr-video/                  # JunSR — Video Upscaler (L1 FFmpeg + L2/L3 ONNX AI)
 │   │   ├── junnet/                    # Shared JunNet consent store & ConsentPanel UI
 │   │   ├── net-speedtest/             # JunNet — Real Speedtest (Avg/Max/Min) & DoH Benchmark
 │   │   ├── net-optimizer/             # JunNet — Network Optimizer & OS Script Generator
@@ -150,6 +174,21 @@ JunTools/
 
 ## 📋 Riwayat Rilis (Changelog)
 
+### `v2.5` — Rename File Sebelum Unduh di Seluruh Suite, Upgrade Foto Dokumen Proyeksi/Anti-Duplikat & JunSR 3-Level Alami
+- **Ubah Nama File Kustom Sebelum Unduh (`src/core/filename.ts` + `FilenameInput`)**:
+  - Hadir di seluruh **12 utilitas penghasil file/skrip** lintas `JunFiles` (`Image to PDF`, `Foto Dokumen`, `Merge PDF`, `Split & Extract PDF` baik mode Range maupun Split All ZIP, `PDF to Image` termasuk setelah render, `ZIP Compressor`), `JunPicts / JunVids` (`Image Converter`, `Image Compressor`, `Video Compressor`), `JunSR` (`Image Upscaler`, `Video Upscaler`), hingga `JunNet` (`Network Optimizer` mode `cliSafe` untuk `.ps1`, `.sh`, `.mobileconfig`).
+  - Mengedit *basename* dengan ekstensi terkunci otomatis, pratinjau output *live*, penomoran batch zero-padded (`-01`, `-halaman-01`), sinkronisasi penuh ke `Web Share API`, serta sanitasi ketat terhadap *path traversal*, Unicode Bidi/kontrol, nama device Windows, dan batas 200 byte UTF-8.
+- **Upgrade `JunFiles` #2 Foto Dokumen (`/doc-scanner`)**:
+  - **Koreksi Perspektif Lebih Lurus & Proporsional**: Penyempurnaan tepi 11-titik sub-pixel Sobel + *Huber-IRLS line fitting*, perlindungan rotasi 90° pada `orderQuadPoints`, serta **pemulihan rasio aspek proyeksi Zhang & He (2007)** agar dokumen miring tetap proporsional persegi panjang.
+  - **Jeda Auto-Capture ~3,8 Detik + Countdown Live**: Memberi waktu ganti kertas nyaman setelah capture otomatis dengan pill indikator & bar hitung mundur (`Ganti kertas… / Switch paper…`), serta mulai menghitung *setelah* pemrosesan frame selesai.
+  - **Peringatan Dokumen Duplikat (>2×)**: Deteksi kemiripan *perceptual 64-bit dHash* (tahan orientasi normal & terbalik 180°) yang memunculkan banner aksesibel saat halaman yang sama terekam **≥ 3 kali**, dengan aksi 1-klik **Hapus Duplikat** atau **Tetap Simpan**.
+- **Diferensiasi Nyata 3 Level `JunSR` (`/sr-image` & `/sr-video`) Tanpa Efek Plastik/Halo**:
+  - **Level 1 (`Fast DSP`)**: `resampleFastBicubic` 4-tap Catmull-Rom + CAS ringan (gambar) dan `bicubic+accurate_rnd,cas` `-preset ultrafast` (video) untuk kecepatan instan.
+  - **Level 2 (`Balanced AI`)**: *3×3 bilateral pre-denoise* (`sigmaRange: 10`) → **`espcn-x3.onnx`** feathered tiling → Lanczos-3 → *edge-aware micro-detail* terukur.
+  - **Level 3 (`High-Detail AI + Deblur`)**: **`realesr-general-x4v3.onnx`** (*raised-cosine overlap* 20/16px) → **Frequency-Separated Natural Detail Restoration** (jangkar 15% pita rendah ke Lanczos-3, redaman tepi Sobel `edgeDamp`, & *clamping* anti-halo `±0.016`) + *temporal shimmer smoothing* (`hqdn3d`) pada video.
+- **Hardening Keamanan, Konkurensi Worker & Memori**:
+  - Menambahkan `frame-src 'none'` pada HTTP CSP `vercel.json`, `escapeXml()` ketat pada `.mobileconfig` & proteksi *shell-quoting* di `JunNet`, deteksi polyglot/SVG/XSS dan validasi header biner ketat (`file-validator.ts`), proteksi *prototype pollution* ZIP (`Object.create(null)`), perbaikan *race condition* kamera `getUserMedia`, pembatalan sesi ORT/FFmpeg/Web Worker berbasis token run & `cancelledJobIds` Set, serta penyempurnaan `i18n` `ID`/`EN` dan tap target mobile `≥ 44px`.
+
 ### `v2.2` — Foto Dokumen AI & Shadow Removal, `JunSR` Seamless Tiled Detail & Kontras Tema Dark/Light
 - **Upgrade Kualitas Scan Foto Dokumen (`/doc-scanner`)**: Menambahkan *contour smoothing* & *temporal anti-jitter* (`QuadStabilityTracker` dengan *outlier rejection*, *deadband*, & penyempurnaan tepi Sobel), penanganan *low-light* / latar rendah kontras dengan indikator viewfinder, *morphological illumination normalization / shadow removal*, preset **Magic Enhance** & **B&W Crisp** (Sauvola + *anti-speckle*), *perspective warp* 4×4 Catmull-Rom, dan optimasi kompresi export PDF/JPG/PNG/WebP/ZIP tetap tajam tanpa membengkakkan ukuran file.
 - **Upgrade Detail `JunSR` (`/sr-image` & `/sr-video`)**: Menerapkan *seamless overlapping tiled inference* dengan *raised-cosine feathered blending* (bebas garis sambungan antar tile + hemat RAM mobile), *edge-aware micro-detail / Contrast-Adaptive Sharpen (CAS)* anti-halo, serta rantai filter video FFmpeg (`scale` Lanczos + `cas` + `unsharp` dengan *fallback* kompatibilitas) & bitrate H.264 adaptif — tetap 100% *lazy-loaded on-demand* di luar *main bundle* / *precache* PWA.
@@ -164,7 +203,7 @@ JunTools/
 - **Reorganisasi `JunFiles`**: Memindahkan **Image to PDF** (`/jpg-to-pdf`) ke urutan **#1** di `JunFiles` (diikuti Merge PDF, Split PDF, PDF to Image, dan ZIP Compressor).
 - **Sub-Suite Baru `JunSR` (Super Resolution 3-Level)**: Meluncurkan `/sr-image` dan `/sr-video` beserta pembanding interaktif Before/After Slider + Zoom 200%.
 - **Upgrade `JunNet` Speedtest (`/net-speedtest`)**: Memperpanjang sampling uji (20 sampel ping, 14 detik/fase download & upload, irisan 250 ms) dan menampilkan **Average** sebagai angka hero utama bersama **Max** & **Min** di bawahnya.
-- **Migrasi Vercel & Multi-Threaded FFmpeg**: Menambahkan `vercel.json` (`COOP: same-origin`, `COEP: require-corp`, HTTP-level CSP, SPA rewrites), mengaktifkan `@ffmpeg/core-mt` dengan fallback `@ffmpeg/core`, menyelaraskan Vite `base: '/'` & Workbox PWA, serta menghapus `public/404.html`.
+- **Migrasi Vercel & Multi-Threaded FFmpeg**: Bermigrasi dari hosting statis GitHub Pages ke Vercel dengan `vercel.json` (`COOP: same-origin`, `COEP: require-corp`, HTTP-level CSP, SPA rewrites), mengaktifkan `@ffmpeg/core-mt` dengan fallback `@ffmpeg/core`, menyelaraskan Vite `base: '/'` & Workbox PWA, serta menghapus `public/404.html`.
 
 ### `v1.5` — Restrukturisasi Sub-Suite & Peluncuran Suite `JunNet`
 - Mengelompokkan katalog ke **JunFiles**, **JunPicts / JunVids**, dan **JunNet** beserta generator skrip OS anti-command-injection dan CIDR/Privacy Inspector.
@@ -196,24 +235,24 @@ npm install
 npm run dev
 ```
 
-Perintah verifikasi:
+Perintah verifikasi sebelum commit:
 
 ```bash
 npx tsc --noEmit      # Type-check ketat TypeScript
 npx tsc -b --noEmit   # Project references type-check
-npm run lint          # Oxlint
+npm run lint          # Oxlint (0 warning / 0 error)
 npm run build         # Production build (base '/')
 npm run preview       # Pratinjau build produksi dengan header COOP/COEP
 ```
 
 ### Workflow Rilis (`dev` → `main` → Vercel)
 
-1. Kembangkan & uji perubahan di branch `dev` (`npx tsc --noEmit`, `npm run lint`, `npm run build`).
+1. Kembangkan & uji perubahan di branch `dev` (`npx tsc --noEmit`, `npx tsc -b --noEmit`, `npm run lint`, `npm run build`).
 2. Merge & push `dev` ke `main` untuk sinkronisasi repositori serta pengecekan GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
-3. Deploy & verifikasi live URL Vercel ([https://juntools.vercel.app](https://juntools.vercel.app)) dengan `self.crossOriginIsolated === true` (lihat [`AGENTS.md`](AGENTS.md)).
+3. Deploy & verifikasi live URL Vercel ([https://juntools.vercel.app/](https://juntools.vercel.app/)) dengan `self.crossOriginIsolated === true` dan seluruh header keamanan aktif (lihat [`AGENTS.md`](AGENTS.md)).
 
 ---
 
 ## 📄 Lisensi
 
-Proyek ini dirilis untuk keperluan portofolio dan utilitas terbuka di bawah ekosistem `junspace.dev`.
+Proyek ini dirilis untuk keperluan portofolio dan utilitas terbuka di bawah ekosistem **`junspace.dev`**.

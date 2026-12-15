@@ -40,11 +40,11 @@ export const VIDEO_SR_LEVELS: Record<VideoSrLevelId, VideoSrLevelSpec> = {
     engineKind: 'dsp',
     engineBadge: 'FFmpeg · 0 KB',
     scaleFactor: 1.5,
-    algorithm: 'Lanczos + CAS + Unsharp · Bitrate Adaptif',
+    algorithm: 'Bicubic + CAS · Ultrafast',
     description:
-      'Tanpa unduh model AI (0 KB). Resampling Lanczos + CAS/unsharp + bitrate adaptif di FFmpeg WASM untuk memperjelas klip 480p/720p.',
+      'Tanpa unduh model AI (0 KB). Resampling Bicubic cepat + CAS ringan + preset ultrafast di FFmpeg WASM untuk memperjelas klip 480p/720p.',
     descriptionEn:
-      'Zero model download (0 KB). Fast FFmpeg WASM Lanczos + CAS/unsharp + adaptive bitrate for crisp 480p/720p upgrades.',
+      'Zero model download (0 KB). Speed-first FFmpeg WASM Bicubic + light CAS + ultrafast preset for crisp 480p/720p upgrades.',
     maxWidthDesktop: 1920,
     maxHeightDesktop: 1080,
     maxWidthMobile: 1920,
@@ -61,11 +61,11 @@ export const VIDEO_SR_LEVELS: Record<VideoSrLevelId, VideoSrLevelSpec> = {
     modelId: 'espcn-x3',
     engineBadge: 'AI · ~242 KB',
     scaleFactor: 2,
-    algorithm: 'ESPCN ONNX Feathered · Bitrate Adaptif',
+    algorithm: 'Pre-Denoise + ESPCN 3× · CRF 19',
     description:
-      'Inferensi AI per-frame ESPCN (~242 KB, cache lokal) dengan tile feathering mulus & H.264 bitrate adaptif untuk klip ≤ 15 detik.',
+      'Inferensi AI per-frame ESPCN (~242 KB, cache lokal) dengan pre-denoise, tile feathering mulus & H.264 adaptif untuk klip ≤ 15 detik.',
     descriptionEn:
-      'Per-frame client-side ESPCN AI (~242 KB, locally cached) with seamless feathered tiling & adaptive H.264 mux for clips ≤ 15s.',
+      'Per-frame client-side ESPCN AI (~242 KB, locally cached) with pre-denoise, seamless tiling & adaptive H.264 mux for clips ≤ 15s.',
     maxWidthDesktop: 1920,
     maxHeightDesktop: 1080,
     maxWidthMobile: 1280,
@@ -88,11 +88,11 @@ export const VIDEO_SR_LEVELS: Record<VideoSrLevelId, VideoSrLevelSpec> = {
     modelId: 'realesr-general-x4v3',
     engineBadge: 'AI Deblur · ~4.6 MB',
     scaleFactor: 3,
-    algorithm: 'Real-ESRGAN v3 Feathered · Maks 1440p',
+    algorithm: 'Real-ESRGAN v3 + Temporal · Maks 1440p',
     description:
-      'Restorasi AI & deblur per-frame dengan Real-ESRGAN Compact (~4.6 MB, seamless tiled feathering) untuk klip blur ≤ 10 detik.',
+      'Restorasi AI Real-ESRGAN Compact (~4.6 MB) per-frame dengan detail frekuensi natural & stabilisasi shimmer temporal untuk klip ≤ 10 detik.',
     descriptionEn:
-      'Per-frame AI restoration & deblurring via Real-ESRGAN Compact (~4.6 MB, seamless feathered tiling) for blurry clips ≤ 10s.',
+      'Per-frame Real-ESRGAN Compact AI (~4.6 MB) with natural frequency-separated detail & temporal shimmer smoothing for clips ≤ 10s.',
     maxWidthDesktop: 2560,
     maxHeightDesktop: 1440,
     maxWidthMobile: 1920,
@@ -229,7 +229,7 @@ export function buildSrVideoFilterChain(
     : `trunc(min(${spec.maxHeightDesktop},ih*${s})/2)*2`
 
   if (levelId === 'l1-fast') {
-    return `scale=${wExpr}:${hExpr}:flags=lanczos+accurate_rnd+full_chroma_int,cas=strength=0.28,unsharp=3:3:0.25:3:3:0.0`
+    return `scale=${wExpr}:${hExpr}:flags=bicubic+accurate_rnd,cas=strength=0.22`
   }
 
   if (levelId === 'l2-balanced') {
@@ -258,7 +258,7 @@ export function buildSrVideoFallbackFilterChain(
     : `trunc(min(${spec.maxHeightDesktop},ih*${s})/2)*2`
 
   if (levelId === 'l1-fast') {
-    return `scale=${wExpr}:${hExpr}:flags=lanczos+accurate_rnd+full_chroma_int,unsharp=3:3:0.35:3:3:0.0`
+    return `scale=${wExpr}:${hExpr}:flags=bilinear,unsharp=3:3:0.20:3:3:0.0`
   }
 
   if (levelId === 'l2-balanced') {
@@ -272,7 +272,7 @@ export interface AdaptiveVideoEncodingParams {
   crf: number
   maxrate: string
   bufsize: string
-  preset: 'veryfast' | 'ultrafast'
+  preset: 'fast' | 'veryfast' | 'superfast' | 'ultrafast'
 }
 
 export function computeAdaptiveVideoEncodingParams(
@@ -295,11 +295,21 @@ export function computeAdaptiveVideoEncodingParams(
   const fpsScale = Math.max(0.65, Math.min(1.15, (fps && fps > 0 ? fps : 24) / 24))
   const maxKbps = Math.max(1200, Math.round((baseKbps * fpsScale) / 100) * 100)
   const crf = levelId === 'l1-fast' ? 21 : levelId === 'l2-balanced' ? 19 : 17
+  const preset: AdaptiveVideoEncodingParams['preset'] =
+    levelId === 'l1-fast'
+      ? 'ultrafast'
+      : levelId === 'l2-balanced'
+        ? threadingMode === 'multi-thread'
+          ? 'veryfast'
+          : 'superfast'
+        : threadingMode === 'multi-thread'
+          ? 'fast'
+          : 'veryfast'
 
   return {
     crf,
     maxrate: `${maxKbps}k`,
     bufsize: `${maxKbps * 2}k`,
-    preset: threadingMode === 'multi-thread' ? 'veryfast' : 'ultrafast',
+    preset,
   }
 }

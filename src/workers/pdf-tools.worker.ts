@@ -1,4 +1,5 @@
 import { sanitizeFileStem } from '../core/download'
+import { MAX_PAGE_RANGE_SELECTION } from '../core/limits'
 import type {
   MergePdfInputItem,
   PdfToolsWorkerRequest,
@@ -13,7 +14,11 @@ interface WorkerGlobal {
 
 const workerScope = self as unknown as WorkerGlobal
 
-let cancelledJobId: string | null = null
+const cancelledJobIds = new Set<string>()
+
+function isCancelled(jobId: string): boolean {
+  return cancelledJobIds.has(jobId)
+}
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
@@ -31,8 +36,20 @@ function formatPdfError(err: unknown, fallback: string): string {
 
 async function handleInspect(jobId: string, file: File): Promise<void> {
   const { PDFDocument } = await import('pdf-lib')
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
   const raw = await file.arrayBuffer()
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
   const doc = await PDFDocument.load(raw)
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
   const pageCount = doc.getPageCount()
   if (pageCount <= 0) {
     throw new Error('Dokumen PDF tidak memiliki halaman.')
@@ -64,6 +81,11 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
   })
 
   const { PDFDocument } = await import('pdf-lib')
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const merged = await PDFDocument.create()
   merged.setCreator('JunTools (tools.junspace.dev)')
   merged.setProducer('JunTools Client-Side PDF Engine')
@@ -72,7 +94,7 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
   let totalPages = 0
 
   for (let i = 0; i < total; i += 1) {
-    if (cancelledJobId === jobId) {
+    if (isCancelled(jobId)) {
       workerScope.postMessage({ type: 'cancelled', jobId })
       return
     }
@@ -87,16 +109,31 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
     })
 
     const raw = await item.file.arrayBuffer()
+    if (isCancelled(jobId)) {
+      workerScope.postMessage({ type: 'cancelled', jobId })
+      return
+    }
+
     const source = await PDFDocument.load(raw)
+    if (isCancelled(jobId)) {
+      workerScope.postMessage({ type: 'cancelled', jobId })
+      return
+    }
+
     const indices = source.getPageIndices()
     const copiedPages = await merged.copyPages(source, indices)
+    if (isCancelled(jobId)) {
+      workerScope.postMessage({ type: 'cancelled', jobId })
+      return
+    }
+
     for (const page of copiedPages) {
       merged.addPage(page)
       totalPages += 1
     }
   }
 
-  if (cancelledJobId === jobId) {
+  if (isCancelled(jobId)) {
     workerScope.postMessage({ type: 'cancelled', jobId })
     return
   }
@@ -110,6 +147,11 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
   })
 
   const saved = await merged.save({ useObjectStreams: true })
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const buffer = toArrayBuffer(saved)
 
   workerScope.postMessage(
@@ -132,6 +174,14 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
     })
     return
   }
+  if (pages.length > MAX_PAGE_RANGE_SELECTION) {
+    workerScope.postMessage({
+      type: 'error',
+      jobId,
+      message: `Maksimal ${MAX_PAGE_RANGE_SELECTION.toLocaleString('id-ID')} halaman per operasi.`,
+    })
+    return
+  }
 
   workerScope.postMessage({
     type: 'progress',
@@ -142,13 +192,28 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
   })
 
   const { PDFDocument } = await import('pdf-lib')
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const raw = await file.arrayBuffer()
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const source = await PDFDocument.load(raw)
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const sourceCount = source.getPageCount()
 
   const zeroBasedIndices: number[] = []
   for (const pageNum of pages) {
-    if (pageNum < 1 || pageNum > sourceCount) {
+    if (!Number.isInteger(pageNum) || pageNum < 1 || pageNum > sourceCount) {
       throw new Error(`Halaman ${pageNum} di luar batas dokumen (1–${sourceCount}).`)
     }
     zeroBasedIndices.push(pageNum - 1)
@@ -161,7 +226,7 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
 
   const copied = await output.copyPages(source, zeroBasedIndices)
   for (let i = 0; i < copied.length; i += 1) {
-    if (cancelledJobId === jobId) {
+    if (isCancelled(jobId)) {
       workerScope.postMessage({ type: 'cancelled', jobId })
       return
     }
@@ -175,7 +240,17 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
     })
   }
 
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const saved = await output.save({ useObjectStreams: true })
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const buffer = toArrayBuffer(saved)
 
   workerScope.postMessage(
@@ -199,8 +274,23 @@ async function handleSplitAll(jobId: string, file: File, baseName: string): Prom
   })
 
   const { PDFDocument } = await import('pdf-lib')
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const raw = await file.arrayBuffer()
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const source = await PDFDocument.load(raw)
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
+  }
+
   const totalPages = source.getPageCount()
   if (totalPages <= 0) {
     throw new Error('Dokumen PDF tidak memiliki halaman untuk dipisahkan.')
@@ -212,7 +302,7 @@ async function handleSplitAll(jobId: string, file: File, baseName: string): Prom
   const transfers: Transferable[] = []
 
   for (let idx = 0; idx < totalPages; idx += 1) {
-    if (cancelledJobId === jobId) {
+    if (isCancelled(jobId)) {
       workerScope.postMessage({ type: 'cancelled', jobId })
       return
     }
@@ -232,9 +322,17 @@ async function handleSplitAll(jobId: string, file: File, baseName: string): Prom
     singleDoc.setCreationDate(new Date())
 
     const [copiedPage] = await singleDoc.copyPages(source, [idx])
+    if (isCancelled(jobId)) {
+      workerScope.postMessage({ type: 'cancelled', jobId })
+      return
+    }
     singleDoc.addPage(copiedPage)
 
     const saved = await singleDoc.save({ useObjectStreams: true })
+    if (isCancelled(jobId)) {
+      workerScope.postMessage({ type: 'cancelled', jobId })
+      return
+    }
     const buffer = toArrayBuffer(saved)
     transfers.push(buffer)
 
@@ -244,6 +342,11 @@ async function handleSplitAll(jobId: string, file: File, baseName: string): Prom
       pageNumber: pageNum,
       bytes: buffer,
     })
+  }
+
+  if (isCancelled(jobId)) {
+    workerScope.postMessage({ type: 'cancelled', jobId })
+    return
   }
 
   workerScope.postMessage(
@@ -260,11 +363,11 @@ workerScope.onmessage = (event: MessageEvent<PdfToolsWorkerRequest>) => {
   const msg = event.data
 
   if (msg.type === 'cancel') {
-    cancelledJobId = msg.jobId
+    cancelledJobIds.add(msg.jobId)
     return
   }
 
-  cancelledJobId = null
+  cancelledJobIds.delete(msg.jobId)
 
   const run = async () => {
     if (msg.type === 'inspect') {
@@ -278,11 +381,19 @@ workerScope.onmessage = (event: MessageEvent<PdfToolsWorkerRequest>) => {
     }
   }
 
-  run().catch((err: unknown) => {
-    workerScope.postMessage({
-      type: 'error',
-      jobId: msg.jobId,
-      message: formatPdfError(err, 'Gagal memproses file PDF.'),
+  run()
+    .catch((err: unknown) => {
+      if (isCancelled(msg.jobId)) {
+        workerScope.postMessage({ type: 'cancelled', jobId: msg.jobId })
+        return
+      }
+      workerScope.postMessage({
+        type: 'error',
+        jobId: msg.jobId,
+        message: formatPdfError(err, 'Gagal memproses file PDF.'),
+      })
     })
-  })
+    .finally(() => {
+      cancelledJobIds.delete(msg.jobId)
+    })
 }

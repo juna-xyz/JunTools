@@ -1,15 +1,17 @@
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { downloadGenericBlob } from '../../../core/download'
 import {
-  downloadGenericBlob,
-  sanitizeFileNameWithExt,
-} from '../../../core/download'
+  extractBaseName,
+  formatBatchFilename,
+  sanitizeFilename,
+} from '../../../core/filename'
 import { validatePdfFile } from '../../../core/file-validator'
 import { clampPdfRenderScale, MAX_IMAGE_PIXELS } from '../../../core/limits'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { parsePageRangeExpression } from '../../../core/page-range'
-import { createZipBlob } from '../../../core/zip'
+import { createZipBlob, type ZipEntryInput } from '../../../core/zip'
 import {
   DEFAULT_PDF_TO_IMAGE_SETTINGS,
   type LoadedPdfInfo,
@@ -43,6 +45,7 @@ function canvasToBlob(
 export function usePdfToImage() {
   const [pdfInfo, setPdfInfo] = useState<LoadedPdfInfo | null>(null)
   const [settings, setSettings] = useState<PdfToImageSettings>(DEFAULT_PDF_TO_IMAGE_SETTINGS)
+  const [outputBaseName, setOutputBaseName] = useState('')
   const [renderedPages, setRenderedPages] = useState<RenderedPageItem[]>([])
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [isLoadingPdf, setIsLoadingPdf] = useState(false)
@@ -59,6 +62,7 @@ export function usePdfToImage() {
   const loadingTaskRef = useRef<pdfjsLib.PDFDocumentLoadingTask | null>(null)
   const activeRenderTaskRef = useRef<pdfjsLib.RenderTask | null>(null)
   const cancelledRef = useRef(false)
+  const loadSeqRef = useRef(0)
   const urlRegistryRef = useRef<ObjectUrlRegistry>(new ObjectUrlRegistry())
   const isMountedRef = useRef(true)
 
@@ -86,6 +90,7 @@ export function usePdfToImage() {
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
+      loadSeqRef.current += 1
       cancelledRef.current = true
       destroyPdfDoc()
       registry.revokeAll()
@@ -95,27 +100,31 @@ export function usePdfToImage() {
   const loadFile = useCallback(
     async (files: File[]) => {
       const file = files[0]
-      if (!file) return
+      if (!file || isRendering) return
 
-      cancelledRef.current = true
-      destroyPdfDoc()
-      urlRegistryRef.current.revokeAll()
-
+      const loadSeq = ++loadSeqRef.current
       setIsLoadingPdf(true)
       setError(null)
-      setRenderedPages([])
-      setSettingsDirty(false)
 
       const validation = await validatePdfFile(file)
-      if (!isMountedRef.current) return
+      if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
       if (!validation.valid) {
         setError(validation.reason)
         setIsLoadingPdf(false)
         return
       }
 
+      // Clear previous PDF & rendered URLs only after validation passes
+      cancelledRef.current = true
+      destroyPdfDoc()
+      urlRegistryRef.current.revokeAll()
+      setRenderedPages([])
+      setSettingsDirty(false)
+
       try {
         const buffer = await file.arrayBuffer()
+        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
+
         // pdfjs-dist v6+ has completely removed eval()/new Function() glyph compilation;
         // enforce embedded image pixel cap & disable XFA forms as defense-in-depth.
         const loadingTask = pdfjsLib.getDocument({
@@ -126,7 +135,7 @@ export function usePdfToImage() {
         loadingTaskRef.current = loadingTask
         const doc = await loadingTask.promise
 
-        if (!isMountedRef.current) {
+        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) {
           void loadingTask.destroy().catch(() => {})
           return
         }
@@ -135,37 +144,44 @@ export function usePdfToImage() {
         if (pageCount <= 0) {
           void loadingTask.destroy().catch(() => {})
           loadingTaskRef.current = null
+          setPdfInfo(null)
+          setOutputBaseName('')
           setError('Dokumen PDF tidak memiliki halaman untuk dirender.')
           return
         }
 
         pdfDocRef.current = doc
+        const resolvedName = file.name || 'document.pdf'
+        const initialBase = extractBaseName(resolvedName, 'pdf') || 'document'
         setPdfInfo({
           file,
-          name: file.name || 'document.pdf',
+          name: resolvedName,
           size: file.size,
           pageCount,
         })
+        setOutputBaseName(initialBase)
         setSettings((prev) => ({
           ...prev,
           rangeExpression: pageCount > 1 ? `1-${Math.min(3, pageCount)}` : '1',
         }))
       } catch (err) {
-        if (!isMountedRef.current) return
+        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
         const isPasswordError =
           err instanceof Error &&
           (err.name === 'PasswordException' || /password|encrypt/i.test(err.message))
         const message = isPasswordError
           ? 'Dokumen PDF dilindungi kata sandi (terenkripsi) dan tidak dapat dirender secara lokal.'
           : 'Gagal memuat dokumen PDF. Pastikan file tidak korup.'
+        setPdfInfo(null)
+        setOutputBaseName('')
         setError(message)
       } finally {
-        if (isMountedRef.current) {
+        if (isMountedRef.current && loadSeqRef.current === loadSeq) {
           setIsLoadingPdf(false)
         }
       }
     },
-    [destroyPdfDoc],
+    [destroyPdfDoc, isRendering],
   )
 
   const parsedRange = useMemo(() => {
@@ -180,6 +196,11 @@ export function usePdfToImage() {
     }
     return parsedRange?.valid ? parsedRange.pages : []
   }, [parsedRange, pdfInfo, settings.selectionMode])
+
+  const fallbackBase = useMemo(
+    () => (pdfInfo ? extractBaseName(pdfInfo.name, 'pdf') || 'document' : 'document'),
+    [pdfInfo],
+  )
 
   const updateSettings = useCallback(
     (partial: Partial<PdfToImageSettings>) => {
@@ -205,10 +226,12 @@ export function usePdfToImage() {
   }, [isRendering])
 
   const reset = useCallback(() => {
+    loadSeqRef.current += 1
     cancelledRef.current = true
     destroyPdfDoc()
     urlRegistryRef.current.revokeAll()
     setPdfInfo(null)
+    setOutputBaseName('')
     setRenderedPages([])
     setSettingsDirty(false)
     setError(null)
@@ -235,8 +258,9 @@ export function usePdfToImage() {
 
     const total = targetPageNumbers.length
     const ext = settings.format === 'image/png' ? 'png' : 'jpg'
-    const stem = pdfInfo.name.replace(/\.pdf$/i, '').trim() || 'document'
-    const padWidth = Math.max(2, String(pdfInfo.pageCount).length)
+    const stem = fallbackBase
+    const maxTargetPage = targetPageNumbers.reduce((max, n) => Math.max(max, n), 1)
+    const totalCount = Math.max(total, maxTargetPage)
 
     try {
       for (let idx = 0; idx < total; idx += 1) {
@@ -289,8 +313,13 @@ export function usePdfToImage() {
             break
           }
 
-          const padded = String(pageNumber).padStart(padWidth, '0')
-          const fileName = sanitizeFileNameWithExt(`${stem}-halaman-${padded}`, ext)
+          const fileName = formatBatchFilename(
+            outputBaseName || stem,
+            pageNumber,
+            totalCount,
+            ext,
+            { fallbackBase: stem, suffixLabel: 'halaman' },
+          )
 
           const renderedItem: RenderedPageItem = {
             pageNumber,
@@ -326,35 +355,63 @@ export function usePdfToImage() {
         setProgress(null)
       }
     }
-  }, [isRendering, pdfInfo, settings.format, settings.scale, targetPageNumbers])
+  }, [fallbackBase, isRendering, outputBaseName, pdfInfo, settings.format, settings.scale, targetPageNumbers])
 
-  const downloadSingle = useCallback((item: RenderedPageItem) => {
-    downloadGenericBlob(item.blob, item.fileName)
-  }, [])
+  const getPageOutputFileName = useCallback(
+    (item: RenderedPageItem): string => {
+      const stem = fallbackBase
+      const itemExt = item.format === 'image/png' ? 'png' : 'jpg'
+      const maxRenderedPage = renderedPages.reduce((max, p) => Math.max(max, p.pageNumber), 1)
+      const totalCount = Math.max(renderedPages.length, maxRenderedPage, item.pageNumber)
+      return formatBatchFilename(
+        outputBaseName || stem,
+        item.pageNumber,
+        totalCount,
+        itemExt,
+        { fallbackBase: stem, suffixLabel: 'halaman' },
+      )
+    },
+    [fallbackBase, outputBaseName, renderedPages],
+  )
+
+  const downloadSingle = useCallback(
+    (item: RenderedPageItem) => {
+      downloadGenericBlob(item.blob, getPageOutputFileName(item))
+    },
+    [getPageOutputFileName],
+  )
 
   const downloadAllZip = useCallback(async () => {
     if (!pdfInfo || renderedPages.length === 0 || isZipping) return
     setIsZipping(true)
     try {
-      const entries = await Promise.all(
-        renderedPages.map(async (item) => ({
-          name: item.fileName,
-          data: new Uint8Array(await item.blob.arrayBuffer()),
-        })),
-      )
+      const entries: ZipEntryInput[] = []
+      for (let i = 0; i < renderedPages.length; i += 1) {
+        const item = renderedPages[i]
+        const buffer = await item.blob.arrayBuffer()
+        entries.push({
+          name: getPageOutputFileName(item),
+          data: new Uint8Array(buffer),
+        })
+      }
       const zipBlob = await createZipBlob(entries, 0)
-      const stem = pdfInfo.name.replace(/\.pdf$/i, '').trim() || 'pdf-images'
-      downloadGenericBlob(zipBlob, sanitizeFileNameWithExt(`${stem}-images`, 'zip'))
+      if (!isMountedRef.current) return
+      const zipFileName = sanitizeFilename(outputBaseName || fallbackBase, 'zip', {
+        fallbackBase,
+      })
+      downloadGenericBlob(zipBlob, zipFileName)
     } catch (err) {
-      setError(
-        err instanceof Error && err.message ? err.message : 'Gagal membuat arsip ZIP.',
-      )
+      if (isMountedRef.current) {
+        setError(
+          err instanceof Error && err.message ? err.message : 'Gagal membuat arsip ZIP.',
+        )
+      }
     } finally {
       if (isMountedRef.current) {
         setIsZipping(false)
       }
     }
-  }, [isZipping, pdfInfo, renderedPages])
+  }, [fallbackBase, getPageOutputFileName, isZipping, outputBaseName, pdfInfo, renderedPages])
 
   const totalRenderedBytes = useMemo(
     () => renderedPages.reduce((sum, item) => sum + item.size, 0),
@@ -364,6 +421,9 @@ export function usePdfToImage() {
   return {
     pdfInfo,
     settings,
+    outputBaseName,
+    fallbackBase,
+    setOutputBaseName,
     parsedRange,
     targetPageNumbers,
     renderedPages,
@@ -379,6 +439,7 @@ export function usePdfToImage() {
     renderPages,
     cancelRender,
     reset,
+    getPageOutputFileName,
     downloadSingle,
     downloadAllZip,
   }

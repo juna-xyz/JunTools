@@ -24,6 +24,7 @@ import {
 } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
@@ -72,6 +73,7 @@ export default function ZipCompressorPage() {
     preset,
     ignoreSystemFiles,
     outputFileName,
+    defaultBaseName,
     safeOutputFileName,
     isCompressing,
     progress,
@@ -676,26 +678,17 @@ export default function ZipCompressorPage() {
             {/* Right ~30%: Settings Inspector Panel */}
             <aside className="space-y-4 rounded-lg border border-white/[0.08] bg-[#111216] p-4 lg:sticky lg:top-20">
               {/* Output Archive Filename */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="zip-filename-input"
-                  className="block text-xs font-medium text-[#F4F4F5]"
-                >
-                  {pick('Nama File Arsip', 'Archive Filename')}
-                </label>
-                <input
-                  id="zip-filename-input"
-                  type="text"
-                  value={outputFileName}
-                  disabled={isCompressing}
-                  onChange={(event) => setOutputFileName(event.target.value)}
-                  placeholder="juntools-archive.zip"
-                  className="min-h-[44px] w-full rounded-md border border-white/[0.10] bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] placeholder-[#71717A] transition-colors focus:border-[#38BDF8] focus:outline-none disabled:opacity-50 sm:min-h-[36px]"
-                />
-                <p className="truncate font-mono text-[11px] text-[#71717A]">
-                  Output: <span className="text-[#A1A1AA]">{safeOutputFileName}</span>
-                </p>
-              </div>
+              <FilenameInput
+                id="zip-filename-input"
+                testId="zip-filename-input"
+                value={outputFileName}
+                onChange={setOutputFileName}
+                extension="zip"
+                fallbackBase={defaultBaseName}
+                label={pick('Nama File Arsip', 'Archive Filename')}
+                placeholder={defaultBaseName}
+                disabled={isCompressing}
+              />
 
               {/* Compression Presets */}
               <div className="space-y-2 border-t border-white/[0.06] pt-3.5">
@@ -829,13 +822,21 @@ export default function ZipCompressorPage() {
       {hasAnyItems && (
         <StickyMobileBar
           summary={`${activeItems.length} file · ${formatBytes(totalActiveBytes)}`}
-          subsummary={safeOutputFileName}
-          actionLabel={pick('Kompres ke ZIP', 'Compress to ZIP')}
-          onAction={startCompression}
-          disabled={!hasActiveItems}
+          subsummary={
+            result && !isCompressing
+              ? `${safeOutputFileName} (${formatBytes(result.zipBytes)})`
+              : safeOutputFileName
+          }
+          actionLabel={
+            result && !isCompressing
+              ? pick('Unduh ZIP', 'Download ZIP')
+              : pick('Kompres ke ZIP', 'Compress to ZIP')
+          }
+          onAction={result && !isCompressing ? downloadResult : startCompression}
+          disabled={!result && !hasActiveItems}
           isLoading={isCompressing}
           loadingLabel={progress ? `${progress.percent}%…` : pick('Mengompresi…', 'Compressing…')}
-          onCancel={cancelCompression}
+          onCancel={isCompressing ? cancelCompression : undefined}
           testId="zip-sticky-mobile-bar"
         />
       )}

@@ -31,6 +31,8 @@ export default function JpgToPdfPage() {
     rejectedFiles,
     settings,
     outputFileName,
+    defaultBaseName,
+    safeOutputFileName,
     setOutputFileName,
     isImporting,
     isConverting,
@@ -238,6 +240,7 @@ export default function JpgToPdfPage() {
             <PdfResultBanner
               result={result}
               outputFileName={outputFileName}
+              defaultBaseName={defaultBaseName}
               onChangeFileName={setOutputFileName}
               onDownload={downloadResult}
               onClearAll={clearAll}
@@ -324,6 +327,7 @@ export default function JpgToPdfPage() {
               <PdfSettingsPanel
                 settings={settings}
                 outputFileName={outputFileName}
+                defaultBaseName={defaultBaseName}
                 fileCount={items.length}
                 isConverting={isConverting}
                 disabled={isImporting}
@@ -342,7 +346,7 @@ export default function JpgToPdfPage() {
             summary={`${items.length} ${pick('gambar', 'images')} · ${formatBytes(totalInputBytes)}`}
             subsummary={
               result
-                ? `${pick('PDF siap', 'PDF ready')} (${formatBytes(result.outputSize)})`
+                ? `${safeOutputFileName} (${formatBytes(result.outputSize)})`
                 : `${settings.pageSize.toUpperCase()} · ${settings.compression}`
             }
             actionLabel={

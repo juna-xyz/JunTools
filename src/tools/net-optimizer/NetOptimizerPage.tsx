@@ -13,7 +13,9 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ToolHeader } from '../../components/layout/ToolHeader'
-import { downloadGenericBlob, sanitizeFileNameWithExt } from '../../core/download'
+import { FilenameInput } from '../../components/ui/FilenameInput'
+import { downloadGenericBlob } from '../../core/download'
+import { sanitizeFilename } from '../../core/filename'
 import { collectDeviceProfile, type DetectedOs } from '../../core/net/device-profile'
 import {
   computeOptimalPreset,
@@ -42,6 +44,15 @@ import {
 } from '../junnet/ConsentPanel'
 import { useJunNetConsent, useJunNetMetrics } from '../junnet/consent-store'
 import { useT } from '../../core/preferences'
+
+type DownloadableOsTab = 'windows' | 'macos' | 'linux' | 'ios'
+
+const DEFAULT_OS_FILENAMES: Record<DownloadableOsTab, { fallbackBase: string; ext: string }> = {
+  windows: { fallbackBase: 'junnet-optimize-windows', ext: 'ps1' },
+  macos: { fallbackBase: 'junnet-optimize-macos', ext: 'sh' },
+  linux: { fallbackBase: 'junnet-optimize-linux', ext: 'sh' },
+  ios: { fallbackBase: 'junnet-dns-ios', ext: 'mobileconfig' },
+}
 
 function defaultTabForOs(os: DetectedOs): ScriptTargetOs {
   if (os === 'windows' || os === 'macos' || os === 'linux' || os === 'android' || os === 'ios') {
@@ -74,6 +85,12 @@ export default function NetOptimizerPage() {
   const [linkType, setLinkType] = useState<ConnectionLinkType>('wifi')
   const [activeOsTab, setActiveOsTab] = useState<ScriptTargetOs>(() => defaultTabForOs(device.os))
   const [mtuInput, setMtuInput] = useState<string>('1500')
+  const [osFileNames, setOsFileNames] = useState<Record<DownloadableOsTab, string>>({
+    windows: DEFAULT_OS_FILENAMES.windows.fallbackBase,
+    macos: DEFAULT_OS_FILENAMES.macos.fallbackBase,
+    linux: DEFAULT_OS_FILENAMES.linux.fallbackBase,
+    ios: DEFAULT_OS_FILENAMES.ios.fallbackBase,
+  })
 
   const initialPreset = useMemo(
     () =>
@@ -216,9 +233,16 @@ export default function NetOptimizerPage() {
     }
   }
 
-  const downloadTextFile = (content: string, filename: string, mimeType: string) => {
-    const ext = filename.split('.').pop() || 'txt'
-    const safeName = sanitizeFileNameWithExt(filename, ext, 'junnet-script')
+  const downloadTextFile = (
+    content: string,
+    filename: string,
+    mimeType: string,
+    fallbackBase: string = 'junnet-script',
+  ) => {
+    const dotIdx = filename.lastIndexOf('.')
+    const rawBase = dotIdx > 0 ? filename.slice(0, dotIdx) : filename
+    const ext = dotIdx > 0 ? filename.slice(dotIdx + 1) : 'txt'
+    const safeName = sanitizeFilename(rawBase, ext, { cliSafe: true, fallbackBase })
     const blob = new Blob([content], { type: mimeType })
     downloadGenericBlob(blob, safeName)
   }
@@ -924,13 +948,31 @@ export default function NetOptimizerPage() {
             ) : activeOsTab === 'windows' || activeOsTab === 'macos' || activeOsTab === 'linux' ? (
               (() => {
                 const activeScript = scriptOutcome.scripts[activeOsTab]
+                const scriptMeta = DEFAULT_OS_FILENAMES[activeOsTab]
+                const customBase = osFileNames[activeOsTab]
+                const resolvedFilename = sanitizeFilename(customBase, scriptMeta.ext, {
+                  cliSafe: true,
+                  fallbackBase: scriptMeta.fallbackBase,
+                })
                 return (
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs text-[#A1A1AA]">
-                        {activeScript.filename}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="w-full sm:max-w-sm">
+                        <FilenameInput
+                          id="net-script-filename-input"
+                          testId="net-script-filename-input"
+                          compact
+                          cliSafe
+                          value={customBase}
+                          onChange={(val) =>
+                            setOsFileNames((prev) => ({ ...prev, [activeOsTab]: val }))
+                          }
+                          extension={scriptMeta.ext}
+                          fallbackBase={scriptMeta.fallbackBase}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 sm:pt-4">
                         <button
                           type="button"
                           data-testid="script-copy-btn"
@@ -956,14 +998,17 @@ export default function NetOptimizerPage() {
                           onClick={() =>
                             downloadTextFile(
                               activeScript.content,
-                              activeScript.filename,
+                              resolvedFilename,
                               'text/plain;charset=utf-8',
+                              scriptMeta.fallbackBase,
                             )
                           }
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[34px]"
+                          className="inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-md bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[34px]"
                         >
-                          <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>{pick('Unduh', 'Download')} {activeScript.filename}</span>
+                          <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                          <span className="truncate">
+                            {pick('Unduh', 'Download')} {resolvedFilename}
+                          </span>
                         </button>
                       </div>
                     </div>
@@ -1021,70 +1066,99 @@ export default function NetOptimizerPage() {
                 </ol>
               </div>
             ) : (
-              <div data-testid="ios-guide-panel" className="space-y-4">
-                <div className="flex flex-col gap-3 rounded-lg border border-white/[0.08] bg-[#0A0A0C] p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-1">
-                    <p className="font-mono text-[11px] uppercase tracking-wide text-[#71717A]">
-                      DNS Server / Hostname DoT
-                    </p>
-                    <p className="font-mono text-sm font-semibold text-[#F4F4F5]">
-                      {scriptOutcome.scripts.ios.dnsList.join(', ')}
-                    </p>
-                    {scriptOutcome.scripts.ios.dotHostname && (
-                      <p className="font-mono text-xs text-[#38BDF8]">
-                        DoT: {scriptOutcome.scripts.ios.dotHostname}
-                      </p>
-                    )}
-                  </div>
+              (() => {
+                const iosMeta = DEFAULT_OS_FILENAMES.ios
+                const resolvedIosFilename = sanitizeFilename(osFileNames.ios, iosMeta.ext, {
+                  cliSafe: true,
+                  fallbackBase: iosMeta.fallbackBase,
+                })
+                return (
+                  <div data-testid="ios-guide-panel" className="space-y-4">
+                    <div className="space-y-3 rounded-lg border border-white/[0.08] bg-[#0A0A0C] p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="space-y-1">
+                          <p className="font-mono text-[11px] uppercase tracking-wide text-[#71717A]">
+                            DNS Server / Hostname DoT
+                          </p>
+                          <p className="font-mono text-sm font-semibold text-[#F4F4F5]">
+                            {scriptOutcome.scripts.ios.dnsList.join(', ')}
+                          </p>
+                          {scriptOutcome.scripts.ios.dotHostname && (
+                            <p className="font-mono text-xs text-[#38BDF8]">
+                              DoT: {scriptOutcome.scripts.ios.dotHostname}
+                            </p>
+                          )}
+                        </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      data-testid="ios-dns-copy-btn"
-                      onClick={() =>
-                        copyText('ios-dns', scriptOutcome.scripts.ios.dnsList.join(', '))
-                      }
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#17191F] px-3.5 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.24] sm:min-h-[34px]"
-                    >
-                      {copiedTarget === 'ios-dns' ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.75} aria-hidden="true" />
-                          <span>{pick('Tersalin', 'Copied')}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                          <span>{pick('Salin IP DNS', 'Copy DNS IPs')}</span>
-                        </>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            data-testid="ios-dns-copy-btn"
+                            onClick={() =>
+                              copyText('ios-dns', scriptOutcome.scripts.ios.dnsList.join(', '))
+                            }
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#17191F] px-3.5 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.24] sm:min-h-[34px]"
+                          >
+                            {copiedTarget === 'ios-dns' ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.75} aria-hidden="true" />
+                                <span>{pick('Tersalin', 'Copied')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                                <span>{pick('Salin IP DNS', 'Copy DNS IPs')}</span>
+                              </>
+                            )}
+                          </button>
+
+                          {scriptOutcome.scripts.ios.mobileconfigXml && (
+                            <button
+                              type="button"
+                              data-testid="ios-mobileconfig-download-btn"
+                              onClick={() =>
+                                downloadTextFile(
+                                  scriptOutcome.scripts.ios.mobileconfigXml!,
+                                  resolvedIosFilename,
+                                  'application/x-apple-aspen-config',
+                                  iosMeta.fallbackBase,
+                                )
+                              }
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#0A0A0C] hover:bg-white sm:min-h-[34px]"
+                            >
+                              <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                              <span>{pick('Unduh .mobileconfig', 'Download .mobileconfig')}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {scriptOutcome.scripts.ios.mobileconfigXml && (
+                        <div className="border-t border-white/[0.06] pt-3 sm:max-w-sm">
+                          <FilenameInput
+                            id="net-ios-filename-input"
+                            testId="net-ios-filename-input"
+                            compact
+                            cliSafe
+                            value={osFileNames.ios}
+                            onChange={(val) =>
+                              setOsFileNames((prev) => ({ ...prev, ios: val }))
+                            }
+                            extension={iosMeta.ext}
+                            fallbackBase={iosMeta.fallbackBase}
+                          />
+                        </div>
                       )}
-                    </button>
+                    </div>
 
-                    {scriptOutcome.scripts.ios.mobileconfigXml && (
-                      <button
-                        type="button"
-                        data-testid="ios-mobileconfig-download-btn"
-                        onClick={() =>
-                          downloadTextFile(
-                            scriptOutcome.scripts.ios.mobileconfigXml!,
-                            scriptOutcome.scripts.ios.mobileconfigFilename,
-                            'application/x-apple-aspen-config',
-                          )
-                        }
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#0A0A0C] hover:bg-white sm:min-h-[34px]"
-                      >
-                        <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>{pick('Unduh .mobileconfig', 'Download .mobileconfig')}</span>
-                      </button>
-                    )}
+                    <ol className="list-decimal space-y-2 pl-5 text-xs leading-relaxed text-[#A1A1AA]">
+                      {scriptOutcome.scripts.ios.steps.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ol>
                   </div>
-                </div>
-
-                <ol className="list-decimal space-y-2 pl-5 text-xs leading-relaxed text-[#A1A1AA]">
-                  {scriptOutcome.scripts.ios.steps.map((step) => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ol>
-              </div>
+                )
+              })()
             )}
           </section>
         </div>

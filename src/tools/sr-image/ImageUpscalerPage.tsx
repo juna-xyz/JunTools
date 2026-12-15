@@ -18,11 +18,16 @@ import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
+import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
-import { sanitizeFileNameWithExt } from '../../core/download'
+import {
+  extractBaseName,
+  sanitizeFilename,
+  sanitizeFilenameBase,
+} from '../../core/filename'
 import { formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
@@ -94,9 +99,21 @@ export default function ImageUpscalerPage() {
   const isLosslessPng = settings.outputMime === 'image/png'
   const canDownloadMobile = Boolean(result && !isProcessing && !hasStaleResult)
   const hasAnyCachedModel = Boolean(cacheStatus['espcn-x3'] || cacheStatus['realesr-general-x4v3'])
-  const sanitizedPreview = sanitizeFileNameWithExt(
-    outputFileName || 'upscaled',
-    mimeExt(settings.outputMime),
+  const targetExt = mimeExt(settings.outputMime)
+  const resultExt = result ? mimeExt(result.mime) : targetExt
+  const levelTag =
+    settings.level === 'l1-fast' ? 'L1' : settings.level === 'l2-balanced' ? 'L2-AI' : 'L3-AI'
+  const fallbackBase = image
+    ? sanitizeFilenameBase(
+        `${extractBaseName(image.name) || 'image'}-sr-${levelTag}-${settings.scale}x`,
+        { fallbackBase: 'upscaled' },
+      )
+    : 'upscaled'
+  const normalizedOutputBase = outputFileName.replace(new RegExp(`\\.${targetExt}$`, 'i'), '')
+  const liveShareFileName = sanitizeFilename(
+    normalizedOutputBase || (result ? extractBaseName(result.fileName, resultExt) : ''),
+    resultExt,
+    { fallbackBase },
   )
 
   const handleClearCache = async () => {
@@ -356,7 +373,7 @@ export default function ImageUpscalerPage() {
                         <ShareFileButton
                           id="sr-image-share-btn"
                           blob={result.blob}
-                          fileName={sanitizedPreview}
+                          fileName={liveShareFileName}
                         />
                       </div>
                     </div>
@@ -684,25 +701,15 @@ export default function ImageUpscalerPage() {
                   )}
 
                   {/* Output Filename */}
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="sr-image-filename-input"
-                      className="block text-[11px] font-medium text-[#A1A1AA]"
-                    >
-                      {pick('Nama File Output', 'Output Filename')}
-                    </label>
-                    <input
-                      id="sr-image-filename-input"
-                      type="text"
-                      value={outputFileName}
-                      disabled={isProcessing}
-                      onChange={(e) => setOutputFileName(e.target.value)}
-                      className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none disabled:opacity-50 sm:min-h-[34px]"
-                    />
-                    <p className="truncate font-mono text-[10px] text-[#71717A]">
-                      Output: <span className="text-[#A1A1AA]">{sanitizedPreview}</span>
-                    </p>
-                  </div>
+                  <FilenameInput
+                    id="sr-image-filename-input"
+                    testId="sr-image-filename-input"
+                    value={normalizedOutputBase}
+                    onChange={setOutputFileName}
+                    extension={targetExt}
+                    fallbackBase={fallbackBase}
+                    disabled={isProcessing}
+                  />
                 </div>
 
                 {/* Desktop CTA */}

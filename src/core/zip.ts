@@ -1,4 +1,9 @@
-import { sanitizeFileStem } from './download'
+import {
+  normalizeFilenameExtension,
+  sanitizeFilename,
+  sanitizeFilenameBase,
+  splitSafePathSegments,
+} from './filename'
 
 export interface ZipEntryInput {
   name: string
@@ -10,19 +15,26 @@ export interface ZipEntryInput {
  * normalizing macOS Finder Unicode (NFD → NFC).
  */
 export function sanitizeZipEntryName(rawName: string): string {
-  const baseOnly = rawName.normalize('NFC').trim().split(/[/\\]+/).pop() ?? ''
-  const dotIdx = baseOnly.lastIndexOf('.')
-  if (dotIdx > 0 && dotIdx < baseOnly.length - 1) {
-    const rawStem = baseOnly.slice(0, dotIdx)
-    const rawExt = baseOnly
+  const segments = splitSafePathSegments(rawName)
+  const last = segments.length > 0 ? segments[segments.length - 1] : ''
+  if (!last) {
+    return sanitizeFilenameBase('', { fallbackBase: 'file' })
+  }
+
+  const dotIdx = last.lastIndexOf('.')
+  if (dotIdx > 0 && dotIdx < last.length - 1) {
+    const cleanedExt = last
       .slice(dotIdx + 1)
       .replace(/[^a-z0-9]/gi, '')
       .toLowerCase()
       .slice(0, 12)
-    const safeStem = sanitizeFileStem(rawStem, 'file')
-    return rawExt ? `${safeStem}.${rawExt}` : safeStem
+    if (cleanedExt) {
+      const cleanExt = normalizeFilenameExtension(cleanedExt)
+      return sanitizeFilename(last.slice(0, dotIdx), cleanExt, { fallbackBase: 'file' })
+    }
   }
-  return sanitizeFileStem(baseOnly, 'file')
+
+  return sanitizeFilenameBase(last, { fallbackBase: 'file' })
 }
 
 /**
@@ -32,36 +44,23 @@ export function sanitizeZipEntryName(rawName: string): string {
  * illegal filesystem characters & Windows reserved device names on every path segment.
  */
 export function sanitizeZipRelativePath(rawPath: string): string {
-  const nfc = rawPath.normalize('NFC').replace(/\\/g, '/').trim()
-  // Strip Windows drive letter prefix (e.g., "C:/...") and leading slashes
-  const withoutDrive = nfc.replace(/^[a-zA-Z]:/, '').replace(/^\/+/, '')
-  const rawSegments = withoutDrive.split('/').filter(Boolean)
-
-  const safeDirs: string[] = []
-  let fileSegment = ''
-
-  for (let i = 0; i < rawSegments.length; i += 1) {
-    const seg = rawSegments[i].trim()
-    if (!seg || seg === '.' || seg === '..') continue
-
-    const isLast = i === rawSegments.length - 1
-    if (isLast) {
-      fileSegment = sanitizeZipEntryName(seg)
-    } else {
-      const safeDir = sanitizeFileStem(seg, 'folder')
-      if (safeDir) {
-        safeDirs.push(safeDir)
-      }
-    }
-  }
-
-  if (!fileSegment) {
-    fileSegment = 'file'
+  const segments = splitSafePathSegments(rawPath)
+  if (segments.length === 0) {
+    return 'file'
   }
 
   // Cap directory depth reasonably to prevent absurdly deep synthetic paths
-  const boundedDirs = safeDirs.slice(0, 16)
-  return boundedDirs.length > 0 ? `${boundedDirs.join('/')}/${fileSegment}` : fileSegment
+  const dirSegments = segments.slice(0, -1).slice(0, 16)
+  const safeDirs: string[] = []
+  for (const dir of dirSegments) {
+    const safeDir = sanitizeFilenameBase(dir, { fallbackBase: 'folder' })
+    if (safeDir) {
+      safeDirs.push(safeDir)
+    }
+  }
+
+  const fileSegment = sanitizeZipEntryName(segments[segments.length - 1])
+  return safeDirs.length > 0 ? `${safeDirs.join('/')}/${fileSegment}` : fileSegment
 }
 
 /**
@@ -117,7 +116,7 @@ export async function createZipBlob(
   const { zip } = await import('fflate')
 
   const usedNames = new Set<string>()
-  const zippable: Record<string, Uint8Array> = {}
+  const zippable: Record<string, Uint8Array> = Object.create(null)
   for (const entry of entries) {
     const uniqueName = deduplicateEntryName(entry.name, usedNames)
     zippable[uniqueName] = entry.data

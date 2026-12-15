@@ -1,6 +1,11 @@
 import { fetchFile } from '@ffmpeg/util'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { downloadGenericBlob, sanitizeFileNameWithExt } from '../../../core/download'
+import { downloadGenericBlob } from '../../../core/download'
+import {
+  extractBaseName,
+  sanitizeFilename,
+  sanitizeFilenameBase,
+} from '../../../core/filename'
 import { validateVideoFile } from '../../../core/file-validator'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import {
@@ -28,6 +33,11 @@ function detectMobileViewport(): boolean {
   return window.matchMedia('(max-width: 767px)').matches
 }
 
+function defaultCompressedBase(fileName: string): string {
+  const base = extractBaseName(fileName) || 'video'
+  return sanitizeFilenameBase(`${base}-compressed`, { fallbackBase: 'video-compressed' })
+}
+
 export function useVideoCompressor() {
   const [engineState, setEngineState] = useState<EngineLoadState>(() =>
     isFfmpegLoaded() ? 'ready' : 'loading',
@@ -50,6 +60,8 @@ export function useVideoCompressor() {
   const resultPreviewUrlRef = useRef<string | null>(null)
   const isCompressingRef = useRef(false)
   const cancelledRef = useRef(false)
+  const loadSeqRef = useRef(0)
+  const activeRunIdRef = useRef(0)
   const isMountedRef = useRef(true)
 
   const ensureEngineReady = useCallback(async () => {
@@ -64,7 +76,7 @@ export function useVideoCompressor() {
     setEngineError(null)
     try {
       const instance = await getFfmpegInstance()
-      if (isMountedRef.current) {
+      if (isMountedRef.current && !cancelledRef.current) {
         setRuntimeInfo(getFfmpegRuntimeInfo())
         setEngineState('ready')
       }
@@ -74,6 +86,9 @@ export function useVideoCompressor() {
         err instanceof Error && err.message
           ? err.message
           : 'Gagal memuat engine FFmpeg WebAssembly di browser.'
+      if (cancelledRef.current || message === 'Pemuatan FFmpeg dibatalkan.') {
+        throw new Error('Pemuatan FFmpeg dibatalkan.')
+      }
       if (isMountedRef.current) {
         setEngineState('error')
         setEngineError(message)
@@ -100,13 +115,13 @@ export function useVideoCompressor() {
           }
         })
         .catch((err: unknown) => {
-          if (isMountedRef.current) {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Gagal memuat engine FFmpeg WebAssembly di browser.'
+          if (isMountedRef.current && message !== 'Pemuatan FFmpeg dibatalkan.') {
             setEngineState('error')
-            setEngineError(
-              err instanceof Error && err.message
-                ? err.message
-                : 'Gagal memuat engine FFmpeg WebAssembly di browser.',
-            )
+            setEngineError(message)
           }
         })
     }
@@ -114,6 +129,8 @@ export function useVideoCompressor() {
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
+      loadSeqRef.current += 1
+      activeRunIdRef.current += 1
       mediaQuery.removeEventListener('change', handleMediaChange)
       // Abort active FFmpeg encode on unmount so background CPU/RAM is freed immediately
       if (isCompressingRef.current) {
@@ -131,15 +148,17 @@ export function useVideoCompressor() {
     const file = files[0]
     if (!file) return
 
+    const loadSeq = loadSeqRef.current + 1
+    loadSeqRef.current = loadSeq
+
     setError(null)
 
     const validation = await validateVideoFile(file)
+    if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
     if (!validation.valid) {
       setError(validation.reason)
       return
     }
-
-    if (!isMountedRef.current) return
 
     // Perform ObjectURL create/revoke strictly outside React state updaters (StrictMode-safe)
     if (resultPreviewUrlRef.current) {
@@ -155,9 +174,10 @@ export function useVideoCompressor() {
     const nextPreviewUrl = urlRegistryRef.current.create(file)
     videoPreviewUrlRef.current = nextPreviewUrl
 
+    const loadedName = file.name || `video.${validation.extension}`
     setVideo({
       file,
-      name: file.name || `video.${validation.extension}`,
+      name: loadedName,
       size: file.size,
       formatLabel: validation.formatLabel,
       extension: validation.extension,
@@ -167,8 +187,7 @@ export function useVideoCompressor() {
       height: null,
     })
 
-    const stem = file.name.replace(/\.[^.]+$/, '').trim() || 'video'
-    setOutputFileName(sanitizeFileNameWithExt(`${stem}-compressed`, 'mp4'))
+    setOutputFileName(defaultCompressedBase(loadedName))
   }, [])
 
   const updateVideoMetadata = useCallback((duration: number, width: number, height: number) => {
@@ -193,6 +212,7 @@ export function useVideoCompressor() {
 
   const cancelCompression = useCallback(() => {
     if (!isCompressingRef.current) return
+    activeRunIdRef.current += 1
     cancelledRef.current = true
     isCompressingRef.current = false
     terminateFfmpegInstance()
@@ -203,6 +223,8 @@ export function useVideoCompressor() {
   }, [])
 
   const reset = useCallback(() => {
+    loadSeqRef.current += 1
+    activeRunIdRef.current += 1
     if (isCompressingRef.current) {
       cancelledRef.current = true
       isCompressingRef.current = false
@@ -225,6 +247,8 @@ export function useVideoCompressor() {
   const compressVideo = useCallback(async () => {
     if (!video || isCompressingRef.current) return
 
+    const runId = activeRunIdRef.current + 1
+    activeRunIdRef.current = runId
     cancelledRef.current = false
     isCompressingRef.current = true
     setError(null)
@@ -247,7 +271,9 @@ export function useVideoCompressor() {
 
     let ffmpeg: Awaited<ReturnType<typeof getFfmpegInstance>> | null = null
     const handleProgress = ({ progress }: { progress: number; time: number }) => {
-      if (cancelledRef.current || !isMountedRef.current) return
+      if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
+        return
+      }
       if (!Number.isFinite(progress)) return
       const pct = Math.min(99, Math.max(1, Math.round(progress * 100)))
       setProgressPercent(pct)
@@ -256,13 +282,17 @@ export function useVideoCompressor() {
 
     try {
       ffmpeg = await ensureEngineReady()
-      if (cancelledRef.current || !isMountedRef.current) return
+      if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
+        return
+      }
 
       ffmpeg.on('progress', handleProgress)
 
       setStatusLabel('Menyalin video ke memori lokal FFmpeg…')
       const inputBytes = await fetchFile(video.file)
-      if (cancelledRef.current || !isMountedRef.current) return
+      if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
+        return
+      }
 
       await ffmpeg.writeFile(inputPath, inputBytes)
 
@@ -297,7 +327,9 @@ export function useVideoCompressor() {
       setStatusLabel(`Mengompresi (${spec.label})…`)
       const exitCode = await ffmpeg.exec(args)
 
-      if (cancelledRef.current || !isMountedRef.current) return
+      if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
+        return
+      }
 
       if (exitCode !== 0) {
         throw new Error(
@@ -313,7 +345,9 @@ export function useVideoCompressor() {
         throw new Error('Format output FFmpeg tidak valid.')
       }
 
-      if (!isMountedRef.current || cancelledRef.current) return
+      if (!isMountedRef.current || cancelledRef.current || activeRunIdRef.current !== runId) {
+        return
+      }
 
       const buffer = rawOutput.buffer.slice(
         rawOutput.byteOffset,
@@ -323,10 +357,8 @@ export function useVideoCompressor() {
       const nextResultUrl = urlRegistryRef.current.create(mp4Blob)
       resultPreviewUrlRef.current = nextResultUrl
 
-      const safeName = sanitizeFileNameWithExt(
-        outputFileName || `${video.name.replace(/\.[^.]+$/, '')}-compressed`,
-        'mp4',
-      )
+      const fallbackBase = defaultCompressedBase(video.name)
+      const safeName = sanitizeFilename(outputFileName, 'mp4', { fallbackBase })
 
       setResult({
         blob: mp4Blob,
@@ -337,7 +369,14 @@ export function useVideoCompressor() {
         elapsedMs: Math.round(performance.now() - startTime),
       })
     } catch (err) {
-      if (!cancelledRef.current && isMountedRef.current) {
+      if (
+        cancelledRef.current ||
+        activeRunIdRef.current !== runId ||
+        (err instanceof Error && err.message === 'Pemuatan FFmpeg dibatalkan.')
+      ) {
+        return
+      }
+      if (isMountedRef.current) {
         setError(
           err instanceof Error && err.message
             ? err.message
@@ -345,14 +384,19 @@ export function useVideoCompressor() {
         )
       }
     } finally {
-      isCompressingRef.current = false
-      if (ffmpeg && !cancelledRef.current) {
-        ffmpeg.off('progress', handleProgress)
-        // Always purge input & output files from FFmpeg virtual FS to release browser RAM immediately
-        await ffmpeg.deleteFile(inputPath).catch(() => {})
-        await ffmpeg.deleteFile(outputPath).catch(() => {})
+      const isCurrentRun = activeRunIdRef.current === runId
+      if (isCurrentRun) {
+        isCompressingRef.current = false
       }
-      if (isMountedRef.current) {
+      if (ffmpeg) {
+        ffmpeg.off('progress', handleProgress)
+        if (ffmpeg.loaded) {
+          // Always purge input & output files from FFmpeg virtual FS to release browser RAM immediately
+          await ffmpeg.deleteFile(inputPath).catch(() => {})
+          await ffmpeg.deleteFile(outputPath).catch(() => {})
+        }
+      }
+      if (isMountedRef.current && isCurrentRun) {
         setIsCompressing(false)
         setStatusLabel('')
       }
@@ -361,9 +405,12 @@ export function useVideoCompressor() {
 
   const downloadResult = useCallback(() => {
     if (!result) return
-    const safeName = sanitizeFileNameWithExt(outputFileName || result.fileName, 'mp4')
+    const fallbackBase = video
+      ? defaultCompressedBase(video.name)
+      : extractBaseName(result.fileName, 'mp4') || 'video-compressed'
+    const safeName = sanitizeFilename(outputFileName, 'mp4', { fallbackBase })
     downloadGenericBlob(result.blob, safeName)
-  }, [outputFileName, result])
+  }, [outputFileName, result, video])
 
   const softWarningLimit = isMobileViewport
     ? VIDEO_SOFT_WARNING_MOBILE_BYTES

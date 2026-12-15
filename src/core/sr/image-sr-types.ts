@@ -30,11 +30,11 @@ export const IMAGE_SR_LEVELS: Record<ImageSrLevelId, ImageSrLevelSpec> = {
     nameEn: 'Fast DSP',
     engineKind: 'dsp',
     engineBadge: 'DSP · 0 KB',
-    algorithm: 'Lanczos-3 + Edge-Aware CAS',
+    algorithm: 'Catmull-Rom Cubic + Fast CAS',
     description:
-      'Tanpa unduh model AI (0 KB). Resampling Lanczos-3 + penajaman adaptif anti-halo langsung di Web Worker untuk foto & dokumen.',
+      'Tanpa unduh model AI (0 KB). Resampling Catmull-Rom Bicubic super cepat + penajaman CAS ringan di Web Worker untuk hasil instan.',
     descriptionEn:
-      'Zero model download (0 KB). Fast Lanczos-3 resampling + anti-halo adaptive detail inside a Web Worker for crisp daily photos & docs.',
+      'Zero model download (0 KB). Ultra-fast Catmull-Rom cubic resampling + lightweight luminance CAS in a Web Worker for instant crispness.',
     allowedScales: [1.5, 2],
     defaultScaleDesktop: 2,
     defaultScaleMobile: 2,
@@ -47,11 +47,11 @@ export const IMAGE_SR_LEVELS: Record<ImageSrLevelId, ImageSrLevelSpec> = {
     engineKind: 'ai',
     modelId: 'espcn-x3',
     engineBadge: 'AI · ~242 KB',
-    algorithm: 'ESPCN 3× + Seamless Feathering',
+    algorithm: 'Pre-Denoise + ESPCN 3× + Edge Detail',
     description:
-      'Model neural ringan client-side (~242 KB, cache lokal) dengan tile overlap mulus bebas garis sambungan & edge-aware micro-detail.',
+      'Model neural ringan (~242 KB, cache lokal) dengan pre-denoise tepi-terjaga, tile overlap mulus & detail adaptif yang lebih bersih dari Level 1.',
     descriptionEn:
-      'Lightweight client-side neural SR (~242 KB, locally cached) with seamless feathered tile blending & subtle edge-aware micro-detail.',
+      'Lightweight neural SR (~242 KB, locally cached) with edge-preserving pre-denoise, seamless feathered tiling & balanced detail cleaner than Level 1.',
     allowedScales: [2, 3],
     defaultScaleDesktop: 3,
     defaultScaleMobile: 2,
@@ -64,11 +64,11 @@ export const IMAGE_SR_LEVELS: Record<ImageSrLevelId, ImageSrLevelSpec> = {
     engineKind: 'ai',
     modelId: 'realesr-general-x4v3',
     engineBadge: 'AI Deblur · ~4.6 MB',
-    algorithm: 'Real-ESRGAN v3 + Feathered Tiling',
+    algorithm: 'Real-ESRGAN v3 + Natural Detail',
     description:
-      'Restorasi AI & deblurring tekstur halus (~4.6 MB, cache lokal) dengan tile feathering mulus bebas seam + perlindungan anti-halo.',
+      'Restorasi AI resolusi tinggi (~4.6 MB, cache lokal) dengan tile overlap lebar + restorasi detail frekuensi natural tanpa efek plastik/halo.',
     descriptionEn:
-      'Client-side AI restoration & fine-texture deblurring (~4.6 MB, locally cached) with seamless feathered tiling and anti-halo detail recovery.',
+      'High-detail AI restoration (~4.6 MB, locally cached) with wide raised-cosine tiling & natural frequency-separated detail with zero plastic/halo.',
     allowedScales: [3, 4],
     defaultScaleDesktop: 4,
     defaultScaleMobile: 3,

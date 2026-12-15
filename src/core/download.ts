@@ -1,6 +1,5 @@
+import { extractBaseName, sanitizeFilename, sanitizeFilenameBase } from './filename'
 import { formatDateStamp } from './format'
-
-const WINDOWS_RESERVED_BASENAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
 
 export function getDefaultPdfFileName(date: Date = new Date()): string {
   return `juntools-${formatDateStamp(date)}.pdf`
@@ -11,48 +10,18 @@ export function getDefaultStampedFileName(
   extension: string,
   date: Date = new Date(),
 ): string {
-  const cleanExt = extension.replace(/^\.+/, '').toLowerCase()
-  return `${prefix}-${formatDateStamp(date)}.${cleanExt}`
-}
-
-function stripControlChars(input: string): string {
-  let result = ''
-  for (let i = 0; i < input.length; i += 1) {
-    const code = input.charCodeAt(i)
-    result += code < 32 || code === 127 ? '-' : input[i]
-  }
-  return result
+  return sanitizeFilename(`${prefix}-${formatDateStamp(date)}`, extension, {
+    fallbackBase: `juntools-${formatDateStamp(date)}`,
+  })
 }
 
 /**
  * Sanitizes a filename stem to normalize macOS Finder Unicode (NFD → NFC) and remove
- * path traversal (`..`), directory separators, control characters, illegal OS filename
- * characters, and Windows reserved device names.
+ * path traversal (`..`), directory separators, control/invisible characters, illegal OS
+ * & shell characters, and Windows reserved device names.
  */
 export function sanitizeFileStem(rawStem: string, fallbackStem: string = 'juntools-file'): string {
-  // Normalize macOS Finder decomposed Unicode (NFD) to standard NFC first
-  const nfc = rawStem.normalize('NFC')
-  // Take only the final path segment if directory separators were provided
-  const baseSegment = nfc.trim().split(/[/\\]+/).pop() ?? ''
-
-  let cleaned = stripControlChars(baseSegment)
-    // Neutralize path traversal sequences and illegal filesystem characters
-    .replace(/\.{2,}/g, '-')
-    .replace(/[<>:"/\\|?*]+/g, '-')
-    .replace(/\s+/g, ' ')
-    .replace(/-{2,}/g, '-')
-    .replace(/^[.\s-]+|[.\s-]+$/g, '')
-    .slice(0, 120)
-
-  if (!cleaned) {
-    cleaned = fallbackStem
-  }
-
-  if (WINDOWS_RESERVED_BASENAMES.test(cleaned)) {
-    cleaned = `juntools-${cleaned}`
-  }
-
-  return cleaned
+  return sanitizeFilenameBase(rawStem, { fallbackBase: fallbackStem })
 }
 
 /**
@@ -63,13 +32,7 @@ export function sanitizeFileNameWithExt(
   extension: string,
   fallbackBase: string = `juntools-${formatDateStamp()}`,
 ): string {
-  const cleanExt = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin'
-  const extPattern = new RegExp(`\\.${cleanExt}$`, 'i')
-  const withoutExtension = rawName.normalize('NFC').trim().replace(extPattern, '')
-  const fallbackStem = fallbackBase.normalize('NFC').replace(extPattern, '') || `juntools-${formatDateStamp()}`
-
-  const safeStem = sanitizeFileStem(withoutExtension, fallbackStem)
-  return `${safeStem}.${cleanExt}`
+  return sanitizeFilename(rawName, extension, { fallbackBase })
 }
 
 /**
@@ -80,17 +43,15 @@ export function sanitizePdfFileName(
   rawName: string,
   fallback: string = getDefaultPdfFileName(),
 ): string {
-  return sanitizeFileNameWithExt(rawName, 'pdf', fallback)
+  return sanitizeFilename(rawName, 'pdf', { fallbackBase: fallback })
 }
 
 /**
  * Replaces the file extension on an existing filename cleanly (e.g. `photo.heic` -> `photo.jpg`).
  */
 export function swapFileExtension(originalName: string, newExtension: string): string {
-  const cleanExt = newExtension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin'
-  const baseOnly = originalName.normalize('NFC').trim().split(/[/\\]+/).pop() ?? ''
-  const stripped = baseOnly.replace(/\.[^.]+$/, '')
-  return sanitizeFileNameWithExt(stripped || 'juntools-output', cleanExt)
+  const base = extractBaseName(originalName)
+  return sanitizeFilename(base, newExtension, { fallbackBase: 'juntools-output' })
 }
 
 /** Minimum safe delay before revoking Blob download URLs so iOS Safari never aborts downloads mid-transfer. */

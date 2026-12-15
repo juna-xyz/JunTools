@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   downloadGenericBlob,
   getDefaultStampedFileName,
-  sanitizeFileNameWithExt,
 } from '../../../core/download'
+import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { isSystemJunkFile } from '../../../core/platform'
 import { sanitizeZipRelativePath } from '../../../core/zip'
 import type {
@@ -32,13 +32,19 @@ function detectMobileViewport(): boolean {
   return window.matchMedia('(max-width: 767px)').matches
 }
 
+function getDefaultZipBaseName(): string {
+  return (
+    extractBaseName(getDefaultStampedFileName('juntools-archive', 'zip'), 'zip') ||
+    'juntools-archive'
+  )
+}
+
 export function useZipCompressor() {
+  const defaultBaseName = useMemo(() => getDefaultZipBaseName(), [])
   const [rawItems, setRawItems] = useState<ZipQueueItem[]>([])
   const [preset, setPreset] = useState<ZipCompressionPreset>('smart')
   const [ignoreSystemFiles, setIgnoreSystemFiles] = useState<boolean>(true)
-  const [outputFileName, setOutputFileName] = useState<string>(() =>
-    getDefaultStampedFileName('juntools-archive', 'zip'),
-  )
+  const [outputFileName, setOutputFileName] = useState<string>(() => defaultBaseName)
   const [isCompressing, setIsCompressing] = useState(false)
   const [progress, setProgress] = useState<ZipProgressState | null>(null)
   const [result, setResult] = useState<ZipArchiveResult | null>(null)
@@ -97,13 +103,8 @@ export function useZipCompressor() {
   const showSoftWarning = totalActiveBytes > softWarningThreshold
 
   const safeOutputFileName = useMemo(
-    () =>
-      sanitizeFileNameWithExt(
-        outputFileName,
-        'zip',
-        getDefaultStampedFileName('juntools-archive', 'zip'),
-      ),
-    [outputFileName],
+    () => sanitizeFilename(outputFileName, 'zip', { fallbackBase: defaultBaseName }),
+    [defaultBaseName, outputFileName],
   )
 
   const addEntries = useCallback((entries: readonly DroppedFileEntry[]) => {
@@ -139,7 +140,7 @@ export function useZipCompressor() {
     setProgress(null)
     setWorkerError(null)
     setIsCompressing(false)
-    setOutputFileName(getDefaultStampedFileName('juntools-archive', 'zip'))
+    setOutputFileName(getDefaultZipBaseName())
   }, [terminateWorker])
 
   const updatePreset = useCallback((nextPreset: ZipCompressionPreset) => {
@@ -271,6 +272,7 @@ export function useZipCompressor() {
     preset,
     ignoreSystemFiles,
     outputFileName,
+    defaultBaseName,
     safeOutputFileName,
     isCompressing,
     progress,

@@ -8,15 +8,18 @@ import {
 } from '../../../core/doc-scanner/export'
 import {
   applyDocumentFilter,
+  computeDocumentPerceptualHashes,
   defaultDocQuad,
   detectDocumentQuad,
   fullFrameQuad,
+  hammingDistanceHex64,
   orderQuadPoints,
   QuadStabilityTracker,
   warpPerspectiveDocument,
   type DocFilterId,
   type DocQuad,
 } from '../../../core/doc-scanner/vision'
+import { safeCreateImageBitmap } from '../../../core/bitmap-utils'
 import {
   canShareBlobFile,
   downloadGenericBlob,
@@ -32,9 +35,34 @@ import type {
   CameraStatus,
   DocCaptureMode,
   DocExportImageFormat,
+  DuplicatePageAlert,
   PendingCropDraft,
   ScannedDocPage,
 } from '../types'
+
+const DUPLICATE_HAMMING_THRESHOLD = 10
+
+function isPerceptualDuplicate(
+  a: Pick<ScannedDocPage, 'perceptualHash' | 'perceptualHashRotated'>,
+  b: Pick<ScannedDocPage, 'perceptualHash' | 'perceptualHashRotated'>,
+): boolean {
+  if (hammingDistanceHex64(a.perceptualHash, b.perceptualHash) <= DUPLICATE_HAMMING_THRESHOLD) {
+    return true
+  }
+  if (
+    a.perceptualHashRotated &&
+    hammingDistanceHex64(a.perceptualHashRotated, b.perceptualHash) <= DUPLICATE_HAMMING_THRESHOLD
+  ) {
+    return true
+  }
+  if (
+    b.perceptualHashRotated &&
+    hammingDistanceHex64(a.perceptualHash, b.perceptualHashRotated) <= DUPLICATE_HAMMING_THRESHOLD
+  ) {
+    return true
+  }
+  return false
+}
 
 function createPageId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -49,21 +77,26 @@ async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
 
   if (typeof createImageBitmap === 'function') {
     try {
-      const bitmap = await createImageBitmap(blob)
+      const bitmap = await safeCreateImageBitmap(blob)
+      let canvas: HTMLCanvasElement | null = null
       try {
         const clamped = clampCanvasDimensions(bitmap.width, bitmap.height, isMobile)
-        const canvas = document.createElement('canvas')
+        canvas = document.createElement('canvas')
         canvas.width = clamped.width
         canvas.height = clamped.height
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
         if (!ctx) {
-          canvas.width = 0
-          canvas.height = 0
           throw new Error('Konteks 2D Canvas tidak tersedia.')
         }
         ctx.drawImage(bitmap, 0, 0, clamped.width, clamped.height)
-        return canvas
+        const ready = canvas
+        canvas = null
+        return ready
       } finally {
+        if (canvas) {
+          canvas.width = 0
+          canvas.height = 0
+        }
         bitmap.close()
       }
     } catch {
@@ -72,20 +105,25 @@ async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
   }
 
   const decoded = await decodeImageSource(blob)
+  let canvas: HTMLCanvasElement | null = null
   try {
     const clamped = clampCanvasDimensions(decoded.width, decoded.height, isMobile)
-    const canvas = document.createElement('canvas')
+    canvas = document.createElement('canvas')
     canvas.width = clamped.width
     canvas.height = clamped.height
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (!ctx) {
-      canvas.width = 0
-      canvas.height = 0
       throw new Error('Konteks 2D Canvas tidak tersedia.')
     }
     ctx.drawImage(decoded.source, 0, 0, clamped.width, clamped.height)
-    return canvas
+    const ready = canvas
+    canvas = null
+    return ready
   } finally {
+    if (canvas) {
+      canvas.width = 0
+      canvas.height = 0
+    }
     decoded.dispose()
   }
 }
@@ -95,7 +133,13 @@ async function renderProcessedPageBlob(
   quad: DocQuad,
   rotation: 0 | 90 | 180 | 270,
   filter: DocFilterId,
-): Promise<{ renderedBlob: Blob; width: number; height: number }> {
+): Promise<{
+  renderedBlob: Blob
+  width: number
+  height: number
+  perceptualHash: string
+  perceptualHashRotated: string
+}> {
   const srcCanvas = await decodeBlobToCanvas(originalBlob)
   let warpedCanvas: HTMLCanvasElement | null = null
   let filteredCanvas: HTMLCanvasElement | null = null
@@ -103,6 +147,7 @@ async function renderProcessedPageBlob(
     const isMobile =
       typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
     warpedCanvas = warpPerspectiveDocument(srcCanvas, quad, rotation, isMobile ? 1900 : 2400)
+    const hashes = computeDocumentPerceptualHashes(warpedCanvas)
     filteredCanvas = applyDocumentFilter(warpedCanvas, filter)
     const mime = filter === 'bw' ? 'image/png' : 'image/jpeg'
     const quality = filter === 'original' ? 0.88 : 0.86
@@ -111,6 +156,8 @@ async function renderProcessedPageBlob(
       renderedBlob,
       width: filteredCanvas.width,
       height: filteredCanvas.height,
+      perceptualHash: hashes.hash,
+      perceptualHashRotated: hashes.hashRotated180,
     }
   } finally {
     srcCanvas.width = 0
@@ -177,18 +224,20 @@ async function detectQuadOnBlob(
 }
 
 export function useDocScanner() {
-  const [captureMode, setCaptureMode] = useState<DocCaptureMode>('auto')
+  const [captureMode, setCaptureModeState] = useState<DocCaptureMode>('auto')
   const [defaultFilter, setDefaultFilter] = useState<DocFilterId>('magic')
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle')
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment')
   const [liveQuad, setLiveQuad] = useState<DocQuad | null>(null)
   const [autoStabilityProgress, setAutoStabilityProgress] = useState(0)
+  const [autoCooldownRemainingMs, setAutoCooldownRemainingMs] = useState(0)
   const [autoCaptureFlash, setAutoCaptureFlash] = useState(false)
   const [isLowLight, setIsLowLight] = useState(false)
 
   const [pages, setPages] = useState<ScannedDocPage[]>([])
   const [selectedPageId, setSelectedPageId] = useState<string | null>(null)
   const [pendingCrop, setPendingCrop] = useState<PendingCropDraft | null>(null)
+  const [duplicateAlert, setDuplicateAlert] = useState<DuplicatePageAlert | null>(null)
 
   const [outputBaseName, setOutputBaseName] = useState<string>(() =>
     getDefaultStampedFileName('scan-dokumen', 'pdf').replace(/\.pdf$/i, ''),
@@ -205,8 +254,20 @@ export function useDocScanner() {
   const draftUrlRef = useRef<string | null>(null)
   const analysisCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const stabilityTrackerRef = useRef(new QuadStabilityTracker())
+  const pagesRef = useRef<ScannedDocPage[]>([])
+  const flashTimerRef = useRef<number | null>(null)
+  const cameraRequestIdRef = useRef(0)
   const captureLockRef = useRef(false)
   const isMountedRef = useRef(true)
+
+  const setCaptureMode = useCallback((nextMode: DocCaptureMode) => {
+    setCaptureModeState(nextMode)
+    if (nextMode !== 'auto') {
+      stabilityTrackerRef.current.reset()
+      setAutoStabilityProgress(0)
+      setAutoCooldownRemainingMs(0)
+    }
+  }, [])
 
   const releaseStream = useCallback(() => {
     if (streamRef.current) {
@@ -221,11 +282,13 @@ export function useDocScanner() {
   }, [])
 
   const stopCamera = useCallback(() => {
+    cameraRequestIdRef.current += 1
     releaseStream()
     stabilityTrackerRef.current.reset()
     setCameraStatus('idle')
     setLiveQuad(null)
     setAutoStabilityProgress(0)
+    setAutoCooldownRemainingMs(0)
     setIsLowLight(false)
   }, [releaseStream])
 
@@ -246,16 +309,45 @@ export function useDocScanner() {
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
+      cameraRequestIdRef.current += 1
       releaseStream()
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current)
+        flashTimerRef.current = null
+      }
       if (analysisCanvasRef.current) {
         analysisCanvasRef.current.width = 0
         analysisCanvasRef.current.height = 0
         analysisCanvasRef.current = null
       }
       draftUrlRef.current = null
+      pagesRef.current = []
       registry.revokeAll()
     }
   }, [releaseStream])
+
+  const commitNewPageWithDuplicateCheck = useCallback((page: ScannedDocPage) => {
+    const existing = pagesRef.current
+    const matchedIndices: number[] = []
+    for (let i = 0; i < existing.length; i += 1) {
+      if (isPerceptualDuplicate(page, existing[i])) {
+        matchedIndices.push(i)
+      }
+    }
+
+    const nextPages = [...existing, page]
+    pagesRef.current = nextPages
+    setPages(nextPages)
+    setSelectedPageId(page.id)
+
+    if (matchedIndices.length >= 2) {
+      setDuplicateAlert({
+        newPageId: page.id,
+        occurrenceCount: matchedIndices.length + 1,
+        matchedPageNumbers: matchedIndices.map((idx) => idx + 1),
+      })
+    }
+  }, [])
 
   const appendProcessedPage = useCallback(
     async (
@@ -281,11 +373,12 @@ export function useDocScanner() {
         height: rendered.height,
         sourceLabel,
         createdAtMs: Date.now(),
+        perceptualHash: rendered.perceptualHash,
+        perceptualHashRotated: rendered.perceptualHashRotated,
       }
-      setPages((prev) => [...prev, page])
-      setSelectedPageId(id)
+      commitNewPageWithDuplicateCheck(page)
     },
-    [],
+    [commitNewPageWithDuplicateCheck],
   )
 
   const captureCurrentVideoFrameBlob = useCallback(async (): Promise<Blob> => {
@@ -293,9 +386,12 @@ export function useDocScanner() {
     if (!videoEl || videoEl.videoWidth < 16 || videoEl.videoHeight < 16) {
       throw new Error('Kamera belum siap menghasilkan frame gambar.')
     }
+    const isMobile =
+      typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+    const clamped = clampCanvasDimensions(videoEl.videoWidth, videoEl.videoHeight, isMobile)
     const canvas = document.createElement('canvas')
-    canvas.width = videoEl.videoWidth
-    canvas.height = videoEl.videoHeight
+    canvas.width = clamped.width
+    canvas.height = clamped.height
     try {
       const ctx = canvas.getContext('2d')
       if (!ctx) throw new Error('Konteks 2D Canvas tidak tersedia saat mengambil foto.')
@@ -322,9 +418,19 @@ export function useDocScanner() {
           defaultFilter,
           `Auto Scan ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`,
         )
+        const cooldownStart = performance.now()
+        stabilityTrackerRef.current.startCooldown(cooldownStart)
         if (isMountedRef.current) {
+          setAutoCooldownRemainingMs(
+            stabilityTrackerRef.current.getCooldownRemainingMs(cooldownStart),
+          )
+          setAutoStabilityProgress(0)
           setAutoCaptureFlash(true)
-          window.setTimeout(() => {
+          if (flashTimerRef.current !== null) {
+            window.clearTimeout(flashTimerRef.current)
+          }
+          flashTimerRef.current = window.setTimeout(() => {
+            flashTimerRef.current = null
             if (isMountedRef.current) setAutoCaptureFlash(false)
           }, 550)
         }
@@ -394,7 +500,10 @@ export function useDocScanner() {
           setAutoStabilityProgress(captureMode === 'auto' ? tracked.stableProgress : 0)
 
           if (captureMode === 'auto' && tracked.shouldAutoCapture && tracked.smoothedQuad) {
+            setAutoCooldownRemainingMs(0)
             void triggerAutoCaptureFromQuad(tracked.smoothedQuad)
+          } else {
+            setAutoCooldownRemainingMs(captureMode === 'auto' ? tracked.cooldownRemainingMs : 0)
           }
         }
       }
@@ -430,6 +539,7 @@ export function useDocScanner() {
         return
       }
 
+      const requestId = ++cameraRequestIdRef.current
       releaseStream()
       setError(null)
       setCameraStatus('requesting')
@@ -454,7 +564,7 @@ export function useDocScanner() {
           }
         }
 
-        if (!isMountedRef.current) {
+        if (!isMountedRef.current || cameraRequestIdRef.current !== requestId) {
           for (const track of stream.getTracks()) track.stop()
           return
         }
@@ -467,9 +577,13 @@ export function useDocScanner() {
           videoElRef.current.srcObject = stream
           await videoElRef.current.play().catch(() => {})
         }
+        if (!isMountedRef.current || cameraRequestIdRef.current !== requestId) {
+          releaseStream()
+          return
+        }
         setCameraStatus('active')
       } catch (err) {
-        if (!isMountedRef.current) return
+        if (!isMountedRef.current || cameraRequestIdRef.current !== requestId) return
         const name = (err as { name?: string })?.name ?? ''
         if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
           setCameraStatus('denied')
@@ -500,12 +614,14 @@ export function useDocScanner() {
 
   const switchCamera = useCallback(async () => {
     const nextFacing = facingMode === 'environment' ? 'user' : 'environment'
+    const switchRequestId = ++cameraRequestIdRef.current
     releaseStream()
     stabilityTrackerRef.current.reset()
     setLiveQuad(null)
     setAutoStabilityProgress(0)
+    setAutoCooldownRemainingMs(0)
     await new Promise((resolve) => window.setTimeout(resolve, 100))
-    if (!isMountedRef.current) return
+    if (!isMountedRef.current || cameraRequestIdRef.current !== switchRequestId) return
     await startCamera(nextFacing)
   }, [facingMode, releaseStream, startCamera])
 
@@ -513,6 +629,7 @@ export function useDocScanner() {
     stabilityTrackerRef.current.reset()
     setLiveQuad(null)
     setAutoStabilityProgress(0)
+    setAutoCooldownRemainingMs(0)
     setIsLowLight(false)
     if (draftUrlRef.current) {
       urlRegistryRef.current.revoke(draftUrlRef.current)
@@ -543,7 +660,7 @@ export function useDocScanner() {
           detected.confidence >= 0.45 ? detected.quad : fullFrameQuad(),
           0,
           defaultFilter,
-          `Scan ${pages.length + 1}`,
+          `Scan ${pagesRef.current.length + 1}`,
         )
       } else {
         openCropDraft({
@@ -576,7 +693,6 @@ export function useDocScanner() {
     defaultFilter,
     isBusy,
     openCropDraft,
-    pages.length,
   ])
 
   const uploadFiles = useCallback(
@@ -619,19 +735,23 @@ export function useDocScanner() {
         }
 
         for (const file of files) {
-          const validation = await validateUniversalImageFile(file)
-          if (!validation.valid) {
+          try {
+            const validation = await validateUniversalImageFile(file)
+            if (!validation.valid) {
+              failedNames.push(file.name)
+              continue
+            }
+            let workingBlob: Blob = file
+            if (validation.mimeType === 'image/heic') {
+              workingBlob = await decodeHeicSafariSafe(file, 'image/jpeg', 0.94)
+            }
+            const detected = await detectQuadOnBlob(workingBlob)
+            if (!isMountedRef.current) return
+            const chosenQuad = detected.confidence >= 0.45 ? detected.quad : fullFrameQuad()
+            await appendProcessedPage(workingBlob, chosenQuad, 0, defaultFilter, file.name)
+          } catch {
             failedNames.push(file.name)
-            continue
           }
-          let workingBlob: Blob = file
-          if (validation.mimeType === 'image/heic') {
-            workingBlob = await decodeHeicSafariSafe(file, 'image/jpeg', 0.94)
-          }
-          const detected = await detectQuadOnBlob(workingBlob)
-          if (!isMountedRef.current) return
-          const chosenQuad = detected.confidence >= 0.45 ? detected.quad : fullFrameQuad()
-          await appendProcessedPage(workingBlob, chosenQuad, 0, defaultFilter, file.name)
         }
 
         if (failedNames.length > 0 && isMountedRef.current) {
@@ -686,21 +806,23 @@ export function useDocScanner() {
 
         if (pendingCrop.targetPageId) {
           const targetId = pendingCrop.targetPageId
-          setPages((prev) =>
-            prev.map((p) => {
-              if (p.id !== targetId) return p
-              urlRegistryRef.current.revoke(p.previewUrl)
-              return {
-                ...p,
-                renderedBlob: rendered.renderedBlob,
-                previewUrl: newPreviewUrl,
-                quad,
-                rotation,
-                width: rendered.width,
-                height: rendered.height,
-              }
-            }),
-          )
+          const nextPages = pagesRef.current.map((p) => {
+            if (p.id !== targetId) return p
+            urlRegistryRef.current.revoke(p.previewUrl)
+            return {
+              ...p,
+              renderedBlob: rendered.renderedBlob,
+              previewUrl: newPreviewUrl,
+              quad,
+              rotation,
+              width: rendered.width,
+              height: rendered.height,
+              perceptualHash: rendered.perceptualHash,
+              perceptualHashRotated: rendered.perceptualHashRotated,
+            }
+          })
+          pagesRef.current = nextPages
+          setPages(nextPages)
           setSelectedPageId(targetId)
         } else {
           const id = createPageId()
@@ -716,9 +838,10 @@ export function useDocScanner() {
             height: rendered.height,
             sourceLabel: pendingCrop.sourceLabel,
             createdAtMs: Date.now(),
+            perceptualHash: rendered.perceptualHash,
+            perceptualHashRotated: rendered.perceptualHashRotated,
           }
-          setPages((prev) => [...prev, page])
-          setSelectedPageId(id)
+          commitNewPageWithDuplicateCheck(page)
         }
 
         if (draftUrlRef.current) {
@@ -736,12 +859,12 @@ export function useDocScanner() {
         }
       }
     },
-    [isBusy, pendingCrop],
+    [commitNewPageWithDuplicateCheck, isBusy, pendingCrop],
   )
 
   const openEditCorners = useCallback(
     (pageId: string) => {
-      const found = pages.find((p) => p.id === pageId)
+      const found = pagesRef.current.find((p) => p.id === pageId)
       if (!found) return
       openCropDraft({
         targetPageId: found.id,
@@ -755,12 +878,15 @@ export function useDocScanner() {
         sourceLabel: found.sourceLabel,
       })
     },
-    [openCropDraft, pages],
+    [openCropDraft],
   )
 
   const updatePageTransform = useCallback(
-    async (pageId: string, updater: (p: ScannedDocPage) => { rotation: 0 | 90 | 180 | 270; filter: DocFilterId }) => {
-      const target = pages.find((p) => p.id === pageId)
+    async (
+      pageId: string,
+      updater: (p: ScannedDocPage) => { rotation: 0 | 90 | 180 | 270; filter: DocFilterId },
+    ) => {
+      const target = pagesRef.current.find((p) => p.id === pageId)
       if (!target || isBusy) return
       const next = updater(target)
       setIsBusy(true)
@@ -774,21 +900,23 @@ export function useDocScanner() {
         )
         if (!isMountedRef.current) return
         const nextUrl = urlRegistryRef.current.create(rendered.renderedBlob)
-        setPages((prev) =>
-          prev.map((item) => {
-            if (item.id !== pageId) return item
-            urlRegistryRef.current.revoke(item.previewUrl)
-            return {
-              ...item,
-              renderedBlob: rendered.renderedBlob,
-              previewUrl: nextUrl,
-              rotation: next.rotation,
-              filter: next.filter,
-              width: rendered.width,
-              height: rendered.height,
-            }
-          }),
-        )
+        const nextPages = pagesRef.current.map((item) => {
+          if (item.id !== pageId) return item
+          urlRegistryRef.current.revoke(item.previewUrl)
+          return {
+            ...item,
+            renderedBlob: rendered.renderedBlob,
+            previewUrl: nextUrl,
+            rotation: next.rotation,
+            filter: next.filter,
+            width: rendered.width,
+            height: rendered.height,
+            perceptualHash: rendered.perceptualHash,
+            perceptualHashRotated: rendered.perceptualHashRotated,
+          }
+        })
+        pagesRef.current = nextPages
+        setPages(nextPages)
       } catch (err) {
         if (isMountedRef.current) {
           setError(err instanceof Error ? err.message : 'Gagal memperbarui halaman dokumen.')
@@ -797,7 +925,7 @@ export function useDocScanner() {
         if (isMountedRef.current) setIsBusy(false)
       }
     },
-    [isBusy, pages],
+    [isBusy],
   )
 
   const rotatePage = useCallback(
@@ -823,21 +951,28 @@ export function useDocScanner() {
   const applyFilterToAll = useCallback(
     async (filter: DocFilterId) => {
       setDefaultFilter(filter)
-      if (pages.length === 0 || isBusy) return
+      const currentPages = pagesRef.current
+      if (currentPages.length === 0 || isBusy) return
       setIsBusy(true)
       setError(null)
+      const createdUrls: string[] = []
+      const oldUrls: string[] = []
       try {
         const updated: ScannedDocPage[] = []
-        for (const p of pages) {
+        for (const p of currentPages) {
           const rendered = await renderProcessedPageBlob(
             p.originalBlob,
             p.quad,
             p.rotation,
             filter,
           )
-          if (!isMountedRef.current) return
+          if (!isMountedRef.current) {
+            for (const u of createdUrls) urlRegistryRef.current.revoke(u)
+            return
+          }
           const nextUrl = urlRegistryRef.current.create(rendered.renderedBlob)
-          urlRegistryRef.current.revoke(p.previewUrl)
+          createdUrls.push(nextUrl)
+          oldUrls.push(p.previewUrl)
           updated.push({
             ...p,
             renderedBlob: rendered.renderedBlob,
@@ -845,10 +980,19 @@ export function useDocScanner() {
             filter,
             width: rendered.width,
             height: rendered.height,
+            perceptualHash: rendered.perceptualHash,
+            perceptualHashRotated: rendered.perceptualHashRotated,
           })
         }
+        for (const oldUrl of oldUrls) {
+          urlRegistryRef.current.revoke(oldUrl)
+        }
+        pagesRef.current = updated
         setPages(updated)
       } catch (err) {
+        for (const u of createdUrls) {
+          urlRegistryRef.current.revoke(u)
+        }
         if (isMountedRef.current) {
           setError(err instanceof Error ? err.message : 'Gagal menerapkan filter ke semua halaman.')
         }
@@ -856,45 +1000,56 @@ export function useDocScanner() {
         if (isMountedRef.current) setIsBusy(false)
       }
     },
-    [isBusy, pages],
+    [isBusy],
   )
 
   const movePage = useCallback((pageId: string, delta: -1 | 1) => {
-    setPages((prev) => {
-      const idx = prev.findIndex((p) => p.id === pageId)
-      const nextIdx = idx + delta
-      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.length) return prev
-      const copy = prev.slice()
-      const [item] = copy.splice(idx, 1)
-      copy.splice(nextIdx, 0, item)
-      return copy
-    })
+    const current = pagesRef.current
+    const idx = current.findIndex((p) => p.id === pageId)
+    const nextIdx = idx + delta
+    if (idx < 0 || nextIdx < 0 || nextIdx >= current.length) return
+    const copy = current.slice()
+    const [item] = copy.splice(idx, 1)
+    copy.splice(nextIdx, 0, item)
+    pagesRef.current = copy
+    setPages(copy)
   }, [])
 
   const deletePage = useCallback((pageId: string) => {
-    setPages((prev) => {
-      const target = prev.find((p) => p.id === pageId)
-      if (target) {
-        urlRegistryRef.current.revoke(target.previewUrl)
-      }
-      const next = prev.filter((p) => p.id !== pageId)
-      setSelectedPageId((curr) => {
-        if (curr !== pageId) return curr
-        return next[next.length - 1]?.id ?? null
-      })
-      return next
+    const current = pagesRef.current
+    const target = current.find((p) => p.id === pageId)
+    if (target) {
+      urlRegistryRef.current.revoke(target.previewUrl)
+    }
+    const next = current.filter((p) => p.id !== pageId)
+    pagesRef.current = next
+    setPages(next)
+    setSelectedPageId((curr) => {
+      if (curr !== pageId) return curr
+      return next[next.length - 1]?.id ?? null
     })
+    setDuplicateAlert((curr) => (curr && curr.newPageId === pageId ? null : curr))
   }, [])
 
   const clearAllPages = useCallback(() => {
-    setPages((prev) => {
-      for (const p of prev) {
-        urlRegistryRef.current.revoke(p.previewUrl)
-      }
-      return []
-    })
+    for (const p of pagesRef.current) {
+      urlRegistryRef.current.revoke(p.previewUrl)
+    }
+    pagesRef.current = []
+    setPages([])
     setSelectedPageId(null)
+    setDuplicateAlert(null)
   }, [])
+
+  const keepDuplicatePage = useCallback(() => {
+    setDuplicateAlert(null)
+  }, [])
+
+  const deleteDuplicatePage = useCallback(() => {
+    if (!duplicateAlert) return
+    deletePage(duplicateAlert.newPageId)
+    setDuplicateAlert(null)
+  }, [deletePage, duplicateAlert])
 
   const activePage = useMemo(
     () => pages.find((p) => p.id === selectedPageId) ?? pages[pages.length - 1] ?? null,
@@ -999,6 +1154,8 @@ export function useDocScanner() {
     facingMode,
     liveQuad: overlayActive ? liveQuad : null,
     autoStabilityProgress: overlayActive ? autoStabilityProgress : 0,
+    autoCooldownRemainingMs:
+      overlayActive && captureMode === 'auto' ? autoCooldownRemainingMs : 0,
     autoCaptureFlash,
     isLowLight: overlayActive ? isLowLight : false,
     pages,
@@ -1006,6 +1163,9 @@ export function useDocScanner() {
     selectedPageId: activePage?.id ?? null,
     setSelectedPageId,
     pendingCrop,
+    duplicateAlert,
+    keepDuplicatePage,
+    deleteDuplicatePage,
     outputBaseName,
     setOutputBaseName,
     zipImageFormat,

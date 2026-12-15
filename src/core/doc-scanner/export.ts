@@ -1,4 +1,4 @@
-import { sanitizeFileNameWithExt, sanitizePdfFileName } from '../download'
+import { sanitizeFileNameWithExt, sanitizeFileStem, sanitizePdfFileName } from '../download'
 import { createZipBlob, type ZipEntryInput } from '../zip'
 import type { ScannedDocPage } from '../../tools/doc-scanner/types'
 
@@ -38,24 +38,30 @@ export async function canvasToImageBlob(
 async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
   if (typeof createImageBitmap === 'function') {
     const bitmap = await createImageBitmap(blob)
+    let canvas: HTMLCanvasElement | null = null
     try {
-      const canvas = document.createElement('canvas')
+      canvas = document.createElement('canvas')
       canvas.width = bitmap.width
       canvas.height = bitmap.height
       const ctx = canvas.getContext('2d')
       if (!ctx) {
-        canvas.width = 0
-        canvas.height = 0
         throw new Error('Konteks 2D Canvas tidak tersedia.')
       }
       ctx.drawImage(bitmap, 0, 0)
-      return canvas
+      const ready = canvas
+      canvas = null
+      return ready
     } finally {
+      if (canvas) {
+        canvas.width = 0
+        canvas.height = 0
+      }
       bitmap.close()
     }
   }
 
   const url = URL.createObjectURL(blob)
+  let canvas: HTMLCanvasElement | null = null
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image()
@@ -63,18 +69,22 @@ async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
       el.onerror = () => reject(new Error('Gagal membaca halaman gambar scan.'))
       el.src = url
     })
-    const canvas = document.createElement('canvas')
+    canvas = document.createElement('canvas')
     canvas.width = img.naturalWidth
     canvas.height = img.naturalHeight
     const ctx = canvas.getContext('2d')
     if (!ctx) {
+      throw new Error('Konteks 2D Canvas tidak tersedia.')
+    }
+    ctx.drawImage(img, 0, 0)
+    const ready = canvas
+    canvas = null
+    return ready
+  } finally {
+    if (canvas) {
       canvas.width = 0
       canvas.height = 0
-      throw new Error('Konteks 2D Canvas tidak tersedia.')
-      }
-    ctx.drawImage(img, 0, 0)
-    return canvas
-  } finally {
+    }
     URL.revokeObjectURL(url)
   }
 }
@@ -172,12 +182,14 @@ export async function exportDocPagesAsZip(
     throw new Error('Belum ada halaman dokumen untuk diekspor ke ZIP.')
   }
 
+  const safeBase = sanitizeFileStem(baseName || 'scan-dokumen', 'scan-dokumen')
+  const padWidth = Math.max(2, String(pages.length).length)
   const entries: ZipEntryInput[] = []
   for (let i = 0; i < pages.length; i += 1) {
     const imgBlob = await encodePageBlobAsFormat(pages[i], format)
     const raw = new Uint8Array(await imgBlob.arrayBuffer())
     entries.push({
-      name: `page-${String(i + 1).padStart(2, '0')}.${format}`,
+      name: `${safeBase}-page-${String(i + 1).padStart(padWidth, '0')}.${format}`,
       data: raw,
     })
   }

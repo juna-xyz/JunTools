@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react'
 import { formatBytes } from '../../../core/format'
+import { useT } from '../../../core/preferences'
 import type { CompressionPreset } from '../../../workers/image-pdf.types'
 
 interface SoftWarningBannerProps {
@@ -19,12 +20,16 @@ export function SoftWarningBanner({
   currentCompression,
   onSelectCompression,
 }: SoftWarningBannerProps) {
+  const { pick } = useT()
+
   const reasons: string[] = []
   if (exceedsSizeThreshold) {
     reasons.push(`total ${formatBytes(totalBytes)} (> 100 MB)`)
   }
   if (exceedsMobileFileCount) {
-    reasons.push(`${fileCount} file di mobile (> 50)`)
+    reasons.push(
+      pick(`${fileCount} file di mobile (> 50)`, `${fileCount} files on mobile (> 50)`),
+    )
   }
 
   return (
@@ -41,12 +46,17 @@ export function SoftWarningBanner({
         />
         <div className="space-y-0.5">
           <p className="font-medium text-[#F4F4F5]">
-            Antrean besar ({reasons.join(' · ')})
+            {pick('Antrean besar', 'Large queue')} ({reasons.join(' · ')})
           </p>
           <p className="text-[#A1A1AA]">
-            Proses tetap berjalan tanpa batas. Disarankan memakai preset{' '}
-            <span className="text-[#F4F4F5]">Seimbang</span> atau{' '}
-            <span className="text-[#F4F4F5]">Kecil / LMS</span> agar memori lebih ringan.
+            {pick(
+              'Proses tetap berjalan tanpa batas. Disarankan memakai preset ',
+              'Processing continues with no hard limit. Consider using ',
+            )}
+            <span className="text-[#F4F4F5]">{pick('Seimbang', 'Balanced')}</span>
+            {pick(' atau ', ' or ')}
+            <span className="text-[#F4F4F5]">{pick('Kecil / LMS', 'Small / LMS')}</span>
+            {pick(' agar memori lebih ringan.', ' for lighter memory usage.')}
           </p>
         </div>
       </div>
@@ -58,14 +68,14 @@ export function SoftWarningBanner({
             onClick={() => onSelectCompression('balanced')}
             className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.12] bg-[#17191F] px-3 py-1 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] sm:min-h-[30px] sm:px-2.5"
           >
-            Seimbang
+            {pick('Seimbang', 'Balanced')}
           </button>
           <button
             type="button"
             onClick={() => onSelectCompression('small')}
             className="inline-flex min-h-[44px] items-center rounded-md bg-[#F4F4F5] px-3 py-1 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[30px] sm:px-2.5"
           >
-            Kecil / LMS
+            {pick('Kecil / LMS', 'Small / LMS')}
           </button>
         </div>
       )}

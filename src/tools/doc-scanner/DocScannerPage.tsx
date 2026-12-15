@@ -23,9 +23,10 @@ import {
 import { useEffect, useRef, type ChangeEvent } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { FilenameInput } from '../../components/ui/FilenameInput'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
-import type { DocFilterId } from '../../core/doc-scanner/vision'
-import { sanitizeFileNameWithExt, sanitizePdfFileName } from '../../core/download'
+import { AUTO_CAPTURE_COOLDOWN_MS, type DocFilterId } from '../../core/doc-scanner/vision'
+import { sanitizeFilename } from '../../core/filename'
 import { formatBytes } from '../../core/format'
 import { useT } from '../../core/preferences'
 import { CornerCropEditor } from './components/CornerCropEditor'
@@ -80,6 +81,7 @@ export default function DocScannerPage() {
     facingMode,
     liveQuad,
     autoStabilityProgress,
+    autoCooldownRemainingMs,
     autoCaptureFlash,
     isLowLight,
     pages,
@@ -87,6 +89,9 @@ export default function DocScannerPage() {
     selectedPageId,
     setSelectedPageId,
     pendingCrop,
+    duplicateAlert,
+    keepDuplicatePage,
+    deleteDuplicatePage,
     outputBaseName,
     setOutputBaseName,
     zipImageFormat,
@@ -136,8 +141,8 @@ export default function DocScannerPage() {
   }
 
   const activeIndex = activePage ? pages.findIndex((p) => p.id === activePage.id) : -1
-  const pdfNamePreview = sanitizePdfFileName(outputBaseName || 'scan-dokumen')
-  const zipNamePreview = sanitizeFileNameWithExt(outputBaseName || 'scan-dokumen', 'zip')
+  const pdfNamePreview = sanitizeFilename(outputBaseName, 'pdf', { fallbackBase: 'scan-dokumen' })
+  const zipNamePreview = sanitizeFilename(outputBaseName, 'zip', { fallbackBase: 'scan-dokumen' })
   const livePolygonPts = liveQuad
     ? liveQuad.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(' ')
     : ''
@@ -211,6 +216,61 @@ export default function DocScannerPage() {
           <span className="font-mono">
             {pick('Siap / Diekspor:', 'Ready / Exported:')} {statusMessage}
           </span>
+        </div>
+      )}
+
+      {duplicateAlert && (
+        <div
+          role="alert"
+          data-testid="doc-duplicate-warning"
+          className="flex flex-col gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-[#F4F4F5] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <div className="space-y-0.5">
+              <p className="font-semibold text-amber-200">
+                {pick(
+                  `Dokumen duplikat terdeteksi (${duplicateAlert.occurrenceCount}×)`,
+                  `Duplicate document detected (${duplicateAlert.occurrenceCount}×)`,
+                )}
+              </p>
+              <p className="text-[11px] leading-relaxed text-[#F4F4F5]">
+                {pick(
+                  `Halaman terbaru ini mirip dengan halaman ${duplicateAlert.matchedPageNumbers.map((n) => `#${n}`).join(', ')} — sudah muncul ${duplicateAlert.occurrenceCount} kali di daftar scan.`,
+                  `This newly added scan matches page ${duplicateAlert.matchedPageNumbers.map((n) => `#${n}`).join(', ')} — it now appears ${duplicateAlert.occurrenceCount} times in your deck.`,
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="doc-duplicate-delete-btn"
+              data-testid="doc-duplicate-delete-btn"
+              disabled={isBusy}
+              onClick={deleteDuplicatePage}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-red-500/35 bg-red-500/10 px-3.5 text-xs font-semibold text-red-200 transition-colors hover:border-red-500/50 disabled:opacity-40"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
+              <span>{pick('Hapus Duplikat', 'Delete Duplicate')}</span>
+            </button>
+            <button
+              type="button"
+              id="doc-duplicate-keep-btn"
+              data-testid="doc-duplicate-keep-btn"
+              disabled={isBusy}
+              onClick={keepDuplicatePage}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.14] bg-[#17191F] px-3.5 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-[#38BDF8]/40 disabled:opacity-40"
+            >
+              <Check className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.8} aria-hidden="true" />
+              <span>{pick('Tetap Simpan', 'Keep Page')}</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -302,65 +362,101 @@ export default function DocScannerPage() {
               data-theme-preserve="dark"
               className="relative flex min-h-[260px] flex-col items-center justify-center bg-[#0A0A0C] sm:min-h-[320px]"
             >
-              <video
-                ref={setVideoRef}
-                data-testid="doc-camera-video"
-                autoPlay
-                playsInline
-                muted
+              <div
                 className={
                   cameraStatus === 'active'
-                    ? 'max-h-[440px] w-full bg-black object-contain'
+                    ? 'relative inline-flex max-h-[440px] max-w-full items-center justify-center'
                     : 'hidden'
                 }
-              />
+              >
+                <video
+                  ref={setVideoRef}
+                  data-testid="doc-camera-video"
+                  autoPlay
+                  playsInline
+                  muted
+                  className="block max-h-[440px] w-auto max-w-full bg-black object-contain"
+                />
 
-              {cameraStatus === 'active' && liveQuad && (
-                <svg
-                  viewBox="0 0 100 100"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full"
-                >
-                  <polygon
-                    points={livePolygonPts}
-                    fill={
-                      autoStabilityProgress >= 0.75
-                        ? 'rgba(16, 185, 129, 0.14)'
-                        : 'rgba(56, 189, 248, 0.10)'
-                    }
-                    stroke={autoStabilityProgress >= 0.75 ? '#34D399' : '#38BDF8'}
-                    strokeWidth="0.7"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                </svg>
-              )}
+                {cameraStatus === 'active' && liveQuad && (
+                  <svg
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full"
+                  >
+                    <polygon
+                      points={livePolygonPts}
+                      fill={
+                        autoStabilityProgress >= 0.75
+                          ? 'rgba(16, 185, 129, 0.14)'
+                          : 'rgba(56, 189, 248, 0.10)'
+                      }
+                      stroke={autoStabilityProgress >= 0.75 ? '#34D399' : '#38BDF8'}
+                      strokeWidth="0.7"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                )}
+              </div>
 
-              {cameraStatus === 'active' && captureMode === 'auto' && (
-                <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#0A0A0C]/85 px-3 py-1 font-mono text-[11px] text-[#F4F4F5]">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      autoStabilityProgress > 0.25 ? 'bg-emerald-400' : 'bg-[#38BDF8]'
-                    }`}
-                  />
-                  <span>
-                    {autoStabilityProgress > 0.1
-                      ? pick(
-                          `Mengunci tepi kertas (${Math.round(autoStabilityProgress * 100)}%)…`,
-                          `Locking edges (${Math.round(autoStabilityProgress * 100)}%)…`,
-                        )
-                      : pick('Arahkan ke dokumen agar tepi terdeteksi', 'Point at document edges')}
-                  </span>
-                </div>
-              )}
+              {cameraStatus === 'active' && (captureMode === 'auto' || isLowLight) && (
+                <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
+                  {captureMode === 'auto' &&
+                    (autoCooldownRemainingMs > 0 ? (
+                      <div
+                        data-testid="doc-cooldown-pill"
+                        aria-live="polite"
+                        className="flex min-w-[180px] flex-col gap-1.5 rounded-xl border border-amber-400/35 bg-[#0A0A0C]/90 px-3 py-2 font-mono text-[11px] text-[#F4F4F5]"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2 w-2 rounded-full bg-amber-400"
+                            aria-hidden="true"
+                          />
+                          <span className="tabular-nums">
+                            {pick(
+                              `Ganti kertas… (${(autoCooldownRemainingMs / 1000).toFixed(1)} dtk)`,
+                              `Switch paper… (${(autoCooldownRemainingMs / 1000).toFixed(1)}s)`,
+                            )}
+                          </span>
+                        </div>
+                        <div className="h-1 w-full overflow-hidden rounded-full bg-white/15">
+                          <div
+                            className="h-full rounded-full bg-amber-400 transition-[width] duration-100 ease-linear"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, (autoCooldownRemainingMs / AUTO_CAPTURE_COOLDOWN_MS) * 100)).toFixed(1)}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#0A0A0C]/85 px-3 py-1 font-mono text-[11px] text-[#F4F4F5]">
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            autoStabilityProgress > 0.25 ? 'bg-emerald-400' : 'bg-[#38BDF8]'
+                          }`}
+                        />
+                        <span>
+                          {autoStabilityProgress > 0.1
+                            ? pick(
+                                `Mengunci tepi kertas (${Math.round(autoStabilityProgress * 100)}%)…`,
+                                `Locking edges (${Math.round(autoStabilityProgress * 100)}%)…`,
+                              )
+                            : pick('Arahkan ke dokumen agar tepi terdeteksi', 'Point at document edges')}
+                        </span>
+                      </div>
+                    ))}
 
-              {cameraStatus === 'active' && isLowLight && (
-                <div
-                  data-testid="doc-lowlight-pill"
-                  className="pointer-events-none absolute top-3 right-3 flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-[#0A0A0C]/85 px-2.5 py-1 font-mono text-[10px] text-amber-300"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
-                  <span>{pick('Cahaya redup — tahan stabil', 'Low light — hold steady')}</span>
+                  {isLowLight && (
+                    <div
+                      data-testid="doc-lowlight-pill"
+                      className="ml-auto flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-[#0A0A0C]/85 px-2.5 py-1 font-mono text-[10px] text-amber-300"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
+                      <span>{pick('Cahaya redup — tahan stabil', 'Low light — hold steady')}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -714,25 +810,23 @@ export default function DocScannerPage() {
             </div>
 
             <div className="space-y-4 p-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="doc-output-filename-input"
-                  className="block text-[11px] font-medium text-[#A1A1AA]"
-                >
-                  {pick('Nama File Dokumen', 'Document Filename')}
-                </label>
-                <input
-                  id="doc-output-filename-input"
-                  type="text"
-                  value={outputBaseName}
-                  disabled={isExporting}
-                  onChange={(e) => setOutputBaseName(e.target.value)}
-                  className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 font-mono text-xs text-[#F4F4F5] focus:border-[#38BDF8] focus:outline-none disabled:opacity-50 sm:min-h-[34px]"
-                />
-                <p className="truncate font-mono text-[10px] text-[#71717A]">
-                  {pdfNamePreview} · {zipNamePreview}
-                </p>
-              </div>
+              <FilenameInput
+                id="doc-output-filename-input"
+                testId="doc-output-filename-input"
+                value={outputBaseName}
+                onChange={setOutputBaseName}
+                extension="pdf"
+                fallbackBase="scan-dokumen"
+                label={pick('Nama File Dokumen', 'Document Filename')}
+                disabled={isExporting}
+                batchCount={pages.length > 1 ? pages.length : undefined}
+                batchItemExt={pages.length > 1 ? zipImageFormat : undefined}
+                batchPrefixLabel="page"
+                extraHint={pick(
+                  `ZIP: ${zipNamePreview} · Web Share: ${pdfNamePreview}`,
+                  `ZIP: ${zipNamePreview} · Web Share: ${pdfNamePreview}`,
+                )}
+              />
 
               {/* Primary PDF & Web Share */}
               <div className="space-y-2">

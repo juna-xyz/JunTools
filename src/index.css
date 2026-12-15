@@ -109,9 +109,32 @@ html.dark [class~="rounded-lg"][class~="bg-[#111216]"][class~="border-white/[0.0
   input[type='search'],
   input[type='number'],
   select,
-  textarea {
+  textarea,
+  .filename-input-group input {
     font-size: 16px;
   }
+}
+
+/* Joined basename input + locked extension badge */
+.filename-input-group {
+  background-color: #0A0A0C;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: border-color 150ms ease;
+}
+
+.filename-input-group:focus-within {
+  border-color: #38BDF8;
+}
+
+.filename-input-group[data-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.filename-ext-badge {
+  background-color: #17191F;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  color: #A1A1AA;
 }
 
 /* Single-directional top-right cool atmospheric light (quiet, eye-friendly, strictly one source) */
@@ -679,4 +702,25 @@ html.light [class~="text-emerald-200"] {
   color: #047857;
 }
 
+html.light .filename-input-group {
+  background-color: #ECEAE3;
+  border-color: rgba(24, 24, 27, 0.16);
+}
 
+html.light .filename-input-group:focus-within {
+  border-color: #0284C7;
+}
+
+html.light .filename-input-group input {
+  color: #18181B;
+}
+
+html.light .filename-input-group input::placeholder {
+  color: #71717A;
+}
+
+html.light .filename-ext-badge {
+  background-color: #E2DFD6;
+  border-left-color: rgba(24, 24, 27, 0.14);
+  color: #27272A;
+}
