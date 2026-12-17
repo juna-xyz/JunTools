@@ -14,11 +14,13 @@ Mulai **JunTools v2** (Vercel), setiap perubahan kode, fitur baru, perbaikan bug
      npm run build
      ```
    - Jika perubahan menyentuh UI, worker WASM, header keamanan, atau `JunNet`, verifikasi secara fungsional (Desktop & Mobile `390×844`).
-2. **Merge & Push ke branch `main`**:
-   - Setelah `dev` bersih dan terverifikasi, push `dev` ke `origin/dev`, lalu merge ke `main` dan push ke `origin/main` untuk sinkronisasi repositori dan verifikasi GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
-   - Kembalikan checkout lokal ke branch `dev` setelah push selesai.
+   - Perbarui `README.md` bersamaan dengan setiap penambahan atau perubahan kode, supaya `README.md` di `main` ikut terbarui lewat PR.
+2. **Audit Singkat & PR `dev` → `main`**:
+   - Setelah `dev` bersih dan terverifikasi, push ke `origin/dev`, lalu buka Pull Request `dev` → `main`. Jangan push langsung ke `main`.
+   - Merge PR setelah GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) lolos dan temuan Claude Code Review ([`.github/workflows/claude-code-review.yml`](.github/workflows/claude-code-review.yml)) ditangani.
+   - Branch permanen hanya `main` dan `dev`. Jangan hapus `dev` setelah PR di-merge; checkout lokal tetap di `dev`.
 3. **Deploy Ulang & Verifikasi Live di Vercel**:
-   - Setelah `main` ter-push, pastikan deployment produksi terbaru di Vercel (`https://juntools.vercel.app/`, rencana custom domain `tools.junspace.dev`) berstatus `READY` (otomatis via Vercel Git Integration atau dipicu ulang lewat integration Vercel).
+   - Setelah PR ter-merge ke `main`, pastikan deployment produksi terbaru di Vercel (`https://juntools.vercel.app/`, rencana custom domain `tools.junspace.dev`) berstatus `READY` (otomatis via Vercel Git Integration atau dipicu ulang lewat integration Vercel).
    - Verifikasi pada URL live bahwa `self.crossOriginIsolated === true`, header `COOP`/`COEP`/`CSP`/`Permissions-Policy` aktif sesuai `vercel.json`, dan tidak ada console/network errors.
 
 ## Core Technical & Design Guardrails

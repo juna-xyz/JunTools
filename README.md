@@ -114,7 +114,10 @@ JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama und
 ```text
 JunTools/
 ├── AGENTS.md                          # Aturan workflow dev → main → Vercel & guardrails proyek
-├── .github/workflows/ci.yml           # CI verification (tsc, oxlint, vite build)
+├── .github/workflows/
+│   ├── ci.yml                         # CI verification (tsc, oxlint, vite build)
+│   ├── claude-code-review.yml         # Review otomatis Claude di setiap PR
+│   └── claude.yml                     # Claude merespons mention @claude di issue & PR
 ├── vercel.json                        # Konfigurasi Vercel: COOP/COEP/CORP, HTTP CSP (frame-src 'none'), Permissions-Policy, SPA rewrites
 ├── public/
 │   ├── favicon.svg
@@ -269,8 +272,8 @@ npm run preview       # Pratinjau build produksi dengan header COOP/COEP
 
 ### Workflow Rilis (`dev` → `main` → Vercel)
 
-1. Kembangkan & uji perubahan di branch `dev` (`npx tsc --noEmit`, `npx tsc -b --noEmit`, `npm run lint`, `npm run build`).
-2. Merge & push `dev` ke `main` untuk sinkronisasi repositori serta pengecekan GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+1. Kembangkan & uji perubahan di branch `dev` (`npx tsc --noEmit`, `npx tsc -b --noEmit`, `npm run lint`, `npm run build`), sekaligus perbarui `README.md`.
+2. Buka Pull Request `dev` → `main`, lalu merge setelah GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) lolos dan temuan Claude Code Review ([`.github/workflows/claude-code-review.yml`](.github/workflows/claude-code-review.yml)) ditangani.
 3. Deploy & verifikasi live URL Vercel ([https://juntools.vercel.app/](https://juntools.vercel.app/)) dengan `self.crossOriginIsolated === true` dan seluruh header keamanan aktif (lihat [`AGENTS.md`](AGENTS.md)).
 
 ---
