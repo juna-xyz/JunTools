@@ -4,6 +4,7 @@ import {
   bilateralDenoise3x3,
   resizeRgbaLanczos3,
 } from './image-sr-dsp'
+import { matchesSha256 } from '../integrity'
 
 export type AiSrModelId = 'espcn-x3' | 'realesr-general-x4v3'
 export type AiExecutionBackend = 'webgpu' | 'wasm-mt' | 'wasm-st'
@@ -20,6 +21,8 @@ export interface AiSrModelSpec {
   url: string
   nativeScale: 3 | 4
   sizeBytes: number
+  /** Pinned SHA-256 of the served `.onnx`; update together with the model file. */
+  sha256: string
   label: string
   inputName: string
   outputName: string
@@ -36,6 +39,7 @@ export const AI_SR_MODELS: Record<AiSrModelId, AiSrModelSpec> = {
     url: '/models/espcn-x3.onnx',
     nativeScale: 3,
     sizeBytes: 248_159,
+    sha256: '89f290988cf0fc0cba8153f3fa8b4ef153d42e4855f8338573ee5bc074d96dec',
     label: 'ESPCN 3× (Neural SR)',
     inputName: 'image',
     outputName: 'upscaled',
@@ -50,6 +54,7 @@ export const AI_SR_MODELS: Record<AiSrModelId, AiSrModelSpec> = {
     url: '/models/realesr-general-x4v3.onnx',
     nativeScale: 4,
     sizeBytes: 4_866_417,
+    sha256: '1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112',
     label: 'Real-ESRGAN Compact v3 (AI + Deblur)',
     inputName: 'input',
     outputName: 'output',
@@ -227,7 +232,8 @@ async function loadModelBytesWithProgress(
       if (cached) {
         const buf = await cached.arrayBuffer()
         assertNotAborted(signal)
-        if (buf.byteLength > 1024) {
+        // Stale/corrupt cache entries fall through to a fresh download (overwritten below)
+        if (buf.byteLength > 1024 && (await matchesSha256(new Uint8Array(buf), spec.sha256))) {
           onProgress?.({
             phase: 'download',
             percent: 100,
@@ -305,6 +311,10 @@ async function loadModelBytesWithProgress(
     bytes = new Uint8Array(buf)
   }
 
+  if (!(await matchesSha256(bytes, spec.sha256))) {
+    throw new Error(`Model AI ${spec.label} korup atau tidak cocok checksum. Muat ulang halaman lalu coba lagi.`)
+  }
+
   onProgress?.({
     phase: 'download',
     percent: 100,
@@ -313,7 +323,7 @@ async function loadModelBytesWithProgress(
     fromCache: false,
   })
 
-  if (typeof caches !== 'undefined' && bytes.byteLength > 1024) {
+  if (typeof caches !== 'undefined') {
     try {
       const cache = await caches.open(MODEL_CACHE_NAME)
       const cacheCopy = new Uint8Array(bytes.byteLength)

@@ -20,6 +20,11 @@ let activeJobId: string | null = null
 /** Chunk size (2 MiB) for streaming large files into fflate without exhausting mobile RAM. */
 const STREAM_CHUNK_BYTES = 2 * 1024 * 1024
 
+// fflate writes classic ZIP (no Zip64): 32-bit offsets/sizes and a 16-bit entry count.
+// Past these limits the archive is silently corrupt, so refuse up front (64 MiB header headroom).
+const ZIP_MAX_TOTAL_BYTES = 4 * 1024 ** 3 - 64 * 1024 ** 2
+const ZIP_MAX_ENTRIES = 65_535
+
 /**
  * Formats that are already heavily compressed at the codec/container level.
  * In `smart` mode, storing them at level 0 avoids wasted CPU cycles and prevents ZIP bloat.
@@ -108,6 +113,16 @@ async function handleCompress(
     return
   }
 
+  const requestedBytes = items.reduce((sum, item) => sum + Math.max(0, item.file.size), 0)
+  if (totalFiles > ZIP_MAX_ENTRIES || requestedBytes > ZIP_MAX_TOTAL_BYTES) {
+    workerScope.postMessage({
+      type: 'error',
+      jobId,
+      message: `Batas format ZIP terlampaui (maks. ${ZIP_MAX_ENTRIES.toLocaleString('id-ID')} file & ±4 GB total). Bagi file ke beberapa arsip ZIP terpisah.`,
+    })
+    return
+  }
+
   // Dynamically import fflate streaming classes inside our dedicated Worker so UI stays 60fps
   // and fflate never spawns nested blob Workers (100% Safari/WebKit & strict CSP compatible).
   const { Zip, ZipDeflate, ZipPassThrough } = await import('fflate')
@@ -117,7 +132,7 @@ async function handleCompress(
     return
   }
 
-  const totalInputBytes = items.reduce((sum, item) => sum + Math.max(0, item.file.size), 0)
+  const totalInputBytes = requestedBytes
   const outputChunks: Uint8Array[] = []
   let outputTotalBytes = 0
   let zipStreamError: Error | null = null

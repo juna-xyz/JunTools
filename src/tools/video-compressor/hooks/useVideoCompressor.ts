@@ -1,6 +1,7 @@
 import { fetchFile } from '@ffmpeg/util'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { downloadGenericBlob } from '../../../core/download'
+import { formatBytes } from '../../../core/format'
 import {
   extractBaseName,
   sanitizeFilename,
@@ -19,6 +20,8 @@ import {
 import {
   DEFAULT_VIDEO_SETTINGS,
   VIDEO_PRESETS,
+  VIDEO_HARD_MAX_DESKTOP_BYTES,
+  VIDEO_HARD_MAX_MOBILE_BYTES,
   VIDEO_SOFT_WARNING_DESKTOP_BYTES,
   VIDEO_SOFT_WARNING_MOBILE_BYTES,
   type EngineLoadState,
@@ -159,6 +162,15 @@ export function useVideoCompressor() {
     if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
     if (!validation.valid) {
       setError(validation.reason)
+      return
+    }
+    const hardMax = window.matchMedia('(max-width: 767px)').matches
+      ? VIDEO_HARD_MAX_MOBILE_BYTES
+      : VIDEO_HARD_MAX_DESKTOP_BYTES
+    if (file.size > hardMax) {
+      setError(
+        `Video terlalu besar untuk diproses di browser (${formatBytes(file.size)}, maks. ${formatBytes(hardMax)} di perangkat ini). Potong video menjadi beberapa bagian terlebih dahulu.`,
+      )
       return
     }
 

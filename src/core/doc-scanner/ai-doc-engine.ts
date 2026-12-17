@@ -7,10 +7,13 @@ import {
   type DocQuad,
   type Point2D,
 } from './vision'
+import { matchesSha256 } from '../integrity'
 
 export const DOC_AI_MODEL_URL = '/models/docaligner-lcnet100.onnx'
 export const DOC_AI_CACHE_NAME = 'juntools-doc-models-v1'
 export const DOC_AI_MODEL_SIZE_BYTES = 4_767_987
+/** Pinned SHA-256 of the served model; update together with the `.onnx` file. */
+const DOC_AI_MODEL_SHA256 = 'f4117b786e3a18470f3865c93f3c2bd69d9b998edd60f385574a5c665e79594e'
 
 export type DocAiBackend = 'webgpu' | 'wasm' | 'none'
 
@@ -136,7 +139,8 @@ async function fetchModelBytes(
       const cached = await cache.match(DOC_AI_MODEL_URL)
       if (cached && cached.ok) {
         const buf = await cached.arrayBuffer()
-        if (buf.byteLength > 100_000) {
+        // Stale/corrupt cache entries fall through to a fresh download (overwritten below)
+        if (buf.byteLength > 100_000 && (await matchesSha256(new Uint8Array(buf), DOC_AI_MODEL_SHA256))) {
           onProgress?.(1)
           return new Uint8Array(buf)
         }
@@ -192,7 +196,7 @@ async function fetchModelBytes(
     modelBytes = new Uint8Array(buf)
   }
 
-  if (modelBytes.byteLength < 100_000) {
+  if (modelBytes.byteLength < 100_000 || !(await matchesSha256(modelBytes, DOC_AI_MODEL_SHA256))) {
     throw new Error('Berkas model AI dokumen korup atau tidak lengkap.')
   }
 

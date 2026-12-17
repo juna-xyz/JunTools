@@ -10,6 +10,7 @@ import type {
 } from '../workers/image-pdf.types'
 import type { OutputImageMime } from '../workers/image-process.types'
 import {
+  assertDecodableImageHeader,
   classifyImageDecodeError,
   ImageDecodeError,
   safeCreateImageBitmap,
@@ -85,6 +86,7 @@ export async function decodeViaHtmlImage(blob: Blob): Promise<DecodedImageHandle
       'Lingkungan browser tidak mendukung dekode HTMLImageElement.',
     )
   }
+  await assertDecodableImageHeader(blob)
 
   const objectUrl = URL.createObjectURL(blob)
   const img = new Image()

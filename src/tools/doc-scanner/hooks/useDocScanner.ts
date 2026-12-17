@@ -789,6 +789,21 @@ export function useDocScanner() {
         }
 
         streamRef.current = stream
+        // OS/browser can end the track (permission revoked, camera taken by another app/unplugged);
+        // our own track.stop() never fires `ended`, so this only reacts to external loss.
+        stream.getVideoTracks()[0]?.addEventListener(
+          'ended',
+          () => {
+            if (streamRef.current !== stream || !isMountedRef.current) return
+            stopCamera()
+            setError(
+              isEn
+                ? 'Camera disconnected by the system. Start the camera again or upload photos below.'
+                : 'Kamera terputus oleh sistem. Nyalakan ulang kamera atau unggah foto di bawah.',
+            )
+          },
+          { once: true },
+        )
         setFacingMode(targetFacing)
         if (videoElRef.current) {
           videoElRef.current.setAttribute('playsinline', '')
@@ -831,7 +846,7 @@ export function useDocScanner() {
         }
       }
     },
-    [facingMode, loadAiEngine, releaseStream],
+    [facingMode, loadAiEngine, releaseStream, stopCamera],
   )
 
   const switchCamera = useCallback(async () => {

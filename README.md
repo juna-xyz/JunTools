@@ -1,11 +1,11 @@
 <div align="center">
 
-# JunTools `v2.6`
+# JunTools `v2.7`
 
 **Ekosistem utilitas web *privacy-first* (*zero-bloat*, 60fps, PWA offline-ready, *zero fake metrics*)**<br/>
 Bagian dari **`junspace.dev`** (`tools.junspace.dev`) · **4 Sub-Suite · 14 Utilitas Aktif · 100% Client-Side**
 
-[![Release](https://img.shields.io/badge/Release-v2.6-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
+[![Release](https://img.shields.io/badge/Release-v2.7-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
 [![Suites](https://img.shields.io/badge/Suites-4_Sub--Suites_(14_Tools)-38BDF8?style=flat-square)](#-4-sub-suite--14-utilitas-aktif)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25_Client--Side-34D399?style=flat-square)](#-kenapa-juntools)
 [![Live App](https://img.shields.io/badge/Live-juntools.vercel.app-000000?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app/)
@@ -19,7 +19,7 @@ Bagian dari **`junspace.dev`** (`tools.junspace.dev`) · **4 Sub-Suite · 14 Uti
 [![ONNX Runtime](https://img.shields.io/badge/AI-ONNX_Runtime_Web-005CED?style=flat-square)](https://onnxruntime.ai/)
 [![PWA](https://img.shields.io/badge/PWA-Offline_Ready-34D399?style=flat-square)](#-dukungan-lintas-platform--ergonomi)
 
-**[🚀 Buka Live App (juntools.vercel.app)](https://juntools.vercel.app/)** · *(rencana custom domain: `tools.junspace.dev`)* · **[📋 Changelog v2.6](#-riwayat-rilis-changelog)**
+**[🚀 Buka Live App (juntools.vercel.app)](https://juntools.vercel.app/)** · *(rencana custom domain: `tools.junspace.dev`)* · **[📋 Changelog v2.7](#-riwayat-rilis-changelog)**
 
 </div>
 
@@ -90,9 +90,10 @@ JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama und
    - Penguncian ekstensi otomatis (`normalizeFilenameExtension`), pemangkasan batas aman karakter (`80`/`100`) & byte UTF-8 (`≤ 200 B` tepat pada batas *codepoint*), mode **`cliSafe`** ketat (`[A-Za-z0-9_-]`) untuk skrip `JunNet`, *object map* bebas *prototype pollution* (`Object.create(null)`) di `createZipBlob`, serta sanitasi XML 1.0 (`escapeXml`) dan shell quoting di `script-generator.ts`.
 2. **Validasi Biner Magic-Byte & Anti-Polyglot (`src/core/file-validator.ts`)**:
    - Memverifikasi struktur header biner nyata untuk JPG (`SOF/APP >= 0xC0`), PNG (`IHDR`), WebP (`RIFF`/`WEBP`/`VP8`), GIF (dimensi non-zero), BMP (`DIB` header & reserved bytes nol), HEIC vs AVIF (inspeksi lengkap kotak `ftyp`), PDF (`%PDF-1.x`/`2.x` dalam offset aman), serta video ISO BMFF/WebM/MKV (menolak audio-only `M4A` & gambar `HEIC/AVIF` yang menyamar).
+   - **Anti Decompression-Bomb pra-dekode (`bitmap-utils.ts`)**: dimensi PNG/JPEG/WebP/GIF/BMP dibaca langsung dari header **sebelum** browser mengalokasikan buffer RGBA, sehingga file kecil yang mengaku `30.000×30.000 px` ditolak tanpa membuat tab/worker crash (batas `32.768 px` per sisi & `220 MP`, cukup untuk foto HP 200 MP).
    - Menolak secara eksplisit payload markup/skrip berbahaya (`<svg>`, `<!doctype>`, `<html`, `<script>`, `<?xml`, `javascript:`) meski disamarkan dengan ekstensi atau MIME gambar/PDF/video.
 3. **Isolasi `COOP`/`COEP` & Kebijakan Keamanan HTTP (`vercel.json`)**:
-   - Header produksi di seluruh rute Vercel: `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy` ketat (`object-src 'none'`, `frame-src 'none'`, `frame-ancestors 'none'`, `'wasm-unsafe-eval'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, dan `Permissions-Policy: camera=(self), microphone=(), usb=(), payment=(), geolocation=(self)`.
+   - Header produksi di seluruh rute Vercel: `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy` ketat (`object-src 'none'`, `frame-src 'none'`, `frame-ancestors 'none'`, `'wasm-unsafe-eval'`), `Strict-Transport-Security` (HSTS 2 tahun), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, dan `Permissions-Policy: camera=(self), microphone=(), usb=(), payment=(), geolocation=(self)`.
    - Mengaktifkan `self.crossOriginIsolated === true` untuk **`SharedArrayBuffer`**, **`@ffmpeg/core-mt` multi-threaded**, dan **WASM threads/SIMD `onnxruntime-web`** (dengan fallback otomatis *single-thread*).
 4. **Manajemen Memori, Worker Concurrency & Lazy Bundle (`vite.config.ts`)**:
    - Zeroing dimensi `<canvas>` / `OffscreenCanvas` pada jalur `finally`/error, `ImageBitmap.close()`, pelepasan sesi ORT saat dibatalkan, `cancelledJobIds` Set & `activeRunIdRef` anti-stale-race di Web Workers / FFmpeg WASM, pembersihan virtual FS FFmpeg, `cameraRequestIdRef` guard untuk `getUserMedia`, serta jeda aman **30 detik** sebelum `URL.revokeObjectURL` agar unduhan iOS Safari tidak terputus.
@@ -173,6 +174,16 @@ JunTools/
 ---
 
 ## 📋 Riwayat Rilis (Changelog)
+
+### `v2.7` — Hardening Keamanan & Perbaikan Bug untuk Pemakaian Harian
+Audit menyeluruh branch `dev` dengan pendekatan *smallest complete change* (perbaikan di *shared code*, tanpa dependensi baru):
+- **Anti Decompression-Bomb sebelum dekode (`src/core/bitmap-utils.ts`, `image-decoder.ts`)**: sebelumnya batas resolusi baru dicek *setelah* gambar didekode penuh, sehingga PNG beberapa KB berdimensi palsu `30.000×30.000` (≈3,6 GB RGBA) bisa membuat tab crash. Kini dimensi dibaca dari header PNG/JPEG (termasuk EXIF/ICC besar)/WebP (`VP8`/`VP8L`/`VP8X`)/GIF/BMP dan ditolak sebelum `createImageBitmap` maupun fallback `HTMLImageElement` — melindungi Image Converter/Compressor, Image to PDF, JunSR Image, dan Foto Dokumen sekaligus.
+- **Verifikasi Integritas Model AI SHA-256 (`src/core/integrity.ts`)**: model `ESPCN 3×`, `Real-ESRGAN v3`, dan `DocAligner` kini dicocokkan dengan hash SHA-256 yang di-*pin* baik saat diunduh maupun saat dibaca dari Cache API. Cache yang korup/usang (mis. model diperbarui di URL yang sama) otomatis diunduh ulang, bukan membuat sesi ONNX gagal permanen.
+- **Batas Format ZIP Aman (`zip-archive.worker.ts`)**: `fflate` menulis ZIP klasik tanpa Zip64, sehingga arsip > 4 GB atau > 65.535 file sebelumnya **korup diam-diam**. Kini ditolak di awal dengan pesan jelas untuk membagi arsip.
+- **Batas Keras Ukuran Video Compressor**: input di atas `~2 GB` (desktop) / `512 MB` (mobile) kini ditolak dengan pesan jelas, bukan membuat FFmpeg.wasm kehabisan memori dan tab crash tanpa penjelasan.
+- **Kamera Foto Dokumen Terputus Sistem**: jika izin kamera dicabut, kamera direbut aplikasi lain, atau perangkat dicabut, status kamera kini kembali *idle* dengan pesan jelas — sebelumnya UI tetap "aktif" dengan video beku dan loop deteksi terus memproses frame hitam.
+- **Header HSTS (`vercel.json`)**: `Strict-Transport-Security: max-age=63072000; includeSubDomains` ditambahkan eksplisit ke seluruh rute.
+- **Pembaruan Patch Dependensi**: `vite 8.4.4`, `react-router 8.5.5`, `fflate 0.8.4`, `@dnd-kit 0.5.4` (`npm audit --omit=dev`: 0 kerentanan runtime).
 
 ### `v2.6` — Foto Dokumen Hybrid AI ONNX + Ukuran Kertas Presisi & Auto-Timestamp di Seluruh Suite
 - **Foto Dokumen Hybrid AI ONNX + CV Presisi (`/doc-scanner`)**:
