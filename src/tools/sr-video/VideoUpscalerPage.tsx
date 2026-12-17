@@ -21,6 +21,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
@@ -33,7 +34,7 @@ import {
   sanitizeFilenameBase,
 } from '../../core/filename'
 import { formatBytes } from '../../core/format'
-import { useT } from '../../core/preferences'
+import { useAutoTimestamp, useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { JunSrSubNav } from '../junsr/JunSrSubNav'
 import { useVideoUpscaler } from './hooks/useVideoUpscaler'
@@ -51,6 +52,7 @@ function formatDuration(seconds: number | null): string {
 
 export default function VideoUpscalerPage() {
   const { locale, pick } = useT()
+  const { autoTimestamp } = useAutoTimestamp()
   const {
     engineState,
     runtimeInfo,
@@ -110,7 +112,11 @@ export default function VideoUpscalerPage() {
   const liveShareFileName = sanitizeFilename(
     normalizedOutputBase || (result ? extractBaseName(result.fileName, 'mp4') : ''),
     'mp4',
-    { fallbackBase },
+    {
+      fallbackBase,
+      includeTimestamp: autoTimestamp,
+      timestampDate: result ? new Date(result.completedAt) : undefined,
+    },
   )
   const isMultiThread = runtimeInfo.mode === 'multi-thread'
   const canDownloadMobile = Boolean(result && !isProcessing && !hasStaleResult)
@@ -444,6 +450,7 @@ export default function VideoUpscalerPage() {
                               {result.processedFrames ? ` · ${result.processedFrames} frames` : ''}
                             </span>
                           )}
+                          <CompletedTimestampBadge timestamp={result.completedAt} />
                         </div>
                         <p className="pl-7 font-mono text-xs tabular-nums text-[#A1A1AA]">
                           {result.inputWidth && result.inputHeight
@@ -921,6 +928,7 @@ export default function VideoUpscalerPage() {
                     onChange={setOutputFileName}
                     extension="mp4"
                     fallbackBase={fallbackBase}
+                    timestampDate={result ? new Date(result.completedAt) : undefined}
                     disabled={isProcessing}
                   />
                 </div>

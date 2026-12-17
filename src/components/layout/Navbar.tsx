@@ -49,7 +49,7 @@ export function Navbar() {
             </svg>
             <span>JunTools</span>
             <span className="rounded border border-white/[0.10] bg-[#111216] px-1.5 py-px font-mono text-[10px] font-medium text-[#A1A1AA]">
-              v2.5
+              v2.6
             </span>
           </Link>
 

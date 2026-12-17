@@ -1,11 +1,11 @@
-import { Lock } from 'lucide-react'
+import { Clock, Lock } from 'lucide-react'
 import {
   formatBatchFilename,
   normalizeFilenameExtension,
   sanitizeFilename,
   sanitizeFilenameBase,
 } from '../../core/filename'
-import { useT } from '../../core/preferences'
+import { useAutoTimestamp, useT } from '../../core/preferences'
 
 export interface FilenameInputProps {
   id: string
@@ -23,6 +23,8 @@ export interface FilenameInputProps {
   extraHint?: string
   testId?: string
   compact?: boolean
+  timestampDate?: Date
+  hideTimestampToggle?: boolean
 }
 
 /**
@@ -45,8 +47,12 @@ export function FilenameInput({
   extraHint,
   testId,
   compact = false,
+  timestampDate,
+  hideTimestampToggle = false,
 }: FilenameInputProps) {
   const { pick } = useT()
+  const { autoTimestamp, toggleAutoTimestamp } = useAutoTimestamp()
+  const useTimestamp = autoTimestamp && !hideTimestampToggle
   const cleanExt = normalizeFilenameExtension(extension)
   const sanitizedFallback = sanitizeFilenameBase(fallbackBase, {
     fallbackBase: 'juntools-file',
@@ -60,6 +66,8 @@ export function FilenameInput({
   const sanitizedOutput = sanitizeFilename(value, cleanExt, {
     fallbackBase,
     cliSafe,
+    includeTimestamp: useTimestamp,
+    timestampDate,
   })
 
   const hasBatchPreview = Boolean(batchCount && batchCount > 1 && batchItemExt)
@@ -70,6 +78,8 @@ export function FilenameInput({
           fallbackBase,
           suffixLabel: batchPrefixLabel,
           cliSafe,
+          includeTimestamp: useTimestamp,
+          timestampDate,
         })
       : ''
 
@@ -85,10 +95,19 @@ export function FilenameInput({
       )
     : pick(`Pratinjau output: ${sanitizedOutput}`, `Output preview: ${sanitizedOutput}`)
 
+  const timestampToggleAriaLabel = pick(
+    autoTimestamp
+      ? 'Nonaktifkan penambahan tanggal & jam otomatis di nama file'
+      : 'Aktifkan penambahan tanggal & jam otomatis di nama file',
+    autoTimestamp
+      ? 'Disable automatic date and time stamp on output filenames'
+      : 'Enable automatic date and time stamp on output filenames',
+  )
+
   return (
     <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
-      {(resolvedLabel !== '' || cliSafe) && (
-        <div className="flex items-center justify-between gap-2">
+      {(resolvedLabel !== '' || cliSafe || !hideTimestampToggle) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {resolvedLabel !== '' ? (
             <label htmlFor={id} className="block text-[11px] font-medium text-[#A1A1AA]">
               {resolvedLabel}
@@ -96,11 +115,34 @@ export function FilenameInput({
           ) : (
             <span />
           )}
-          {cliSafe && (
-            <span className="font-mono text-[10px] text-[#71717A]">
-              {pick('Aman CLI', 'CLI-safe')}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {cliSafe && (
+              <span className="font-mono text-[10px] text-[#71717A]">
+                {pick('Aman CLI', 'CLI-safe')}
+              </span>
+            )}
+            {!hideTimestampToggle && (
+              <button
+                type="button"
+                data-testid="filename-timestamp-toggle"
+                aria-pressed={autoTimestamp}
+                aria-label={timestampToggleAriaLabel}
+                title={timestampToggleAriaLabel}
+                onClick={toggleAutoTimestamp}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-2.5 text-[10px] font-medium transition-colors sm:min-h-[26px] sm:px-2 ${
+                  autoTimestamp
+                    ? 'border-[#38BDF8] bg-[#38BDF8]/10 text-[#38BDF8]'
+                    : 'border-white/[0.12] bg-transparent text-[#A1A1AA] hover:border-white/[0.22] hover:text-[#F4F4F5]'
+                }`}
+              >
+                <Clock className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>{pick('Auto Tanggal & Jam', 'Auto Date & Time')}</span>
+                <span className="font-mono text-[9px] uppercase opacity-80">
+                  {autoTimestamp ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 

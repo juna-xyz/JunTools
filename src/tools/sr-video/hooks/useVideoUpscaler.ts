@@ -1,6 +1,7 @@
 import { fetchFile } from '@ffmpeg/util'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { downloadGenericBlob, sanitizeFileNameWithExt } from '../../../core/download'
+import { downloadGenericBlob } from '../../../core/download'
+import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import {
   getFfmpegInstance,
   getFfmpegRuntimeInfo,
@@ -12,6 +13,7 @@ import { validateVideoFile } from '../../../core/file-validator'
 import { formatBytes } from '../../../core/format'
 import { clampCanvasDimensions } from '../../../core/limits'
 import { ObjectUrlRegistry } from '../../../core/memory'
+import { useAutoTimestamp } from '../../../core/preferences'
 import {
   AI_SR_MODELS,
   AiSrAbortedError,
@@ -158,6 +160,7 @@ async function encodeRgbaToPngBytes(
 }
 
 export function useVideoUpscaler() {
+  const { autoTimestamp } = useAutoTimestamp()
   const [engineState, setEngineState] = useState<EngineLoadState>(() =>
     isFfmpegLoaded() ? 'ready' : 'loading',
   )
@@ -338,7 +341,11 @@ export function useVideoUpscaler() {
         height: null,
       })
 
-      setOutputFileName(sanitizeFileNameWithExt(defaultOutputStem(loadedName, settings.level), 'mp4'))
+      setOutputFileName(
+        sanitizeFilename(defaultOutputStem(loadedName, settings.level), 'mp4', {
+          fallbackBase: 'video-sr',
+        }),
+      )
     },
     [isMobileViewport, settings.level],
   )
@@ -362,7 +369,9 @@ export function useVideoUpscaler() {
         const next = { ...prev, ...partial }
         if (video && partial.level !== undefined) {
           setOutputFileName(
-            sanitizeFileNameWithExt(defaultOutputStem(video.name, partial.level), 'mp4'),
+            sanitizeFilename(defaultOutputStem(video.name, partial.level), 'mp4', {
+              fallbackBase: 'video-sr',
+            }),
           )
         }
         return next
@@ -867,9 +876,15 @@ export function useVideoUpscaler() {
         const nextResultUrl = urlRegistryRef.current.create(mp4Blob)
         resultPreviewUrlRef.current = nextResultUrl
 
-        const safeName = sanitizeFileNameWithExt(
-          outputFileName || defaultOutputStem(video.name, settings.level),
+        const completedAt = Date.now()
+        const safeName = sanitizeFilename(
+          outputFileName,
           'mp4',
+          {
+            fallbackBase: defaultOutputStem(video.name, settings.level),
+            includeTimestamp: autoTimestamp,
+            timestampDate: new Date(completedAt),
+          },
         )
 
         setResult({
@@ -888,6 +903,7 @@ export function useVideoUpscaler() {
           aiBackend: formatAiBackendLabel(lastBackend),
           processedFrames: frameNames.length,
           fromCache: firstFromCache,
+          completedAt,
         })
         return
       }
@@ -991,9 +1007,15 @@ export function useVideoUpscaler() {
       const nextResultUrl = urlRegistryRef.current.create(mp4Blob)
       resultPreviewUrlRef.current = nextResultUrl
 
-      const safeName = sanitizeFileNameWithExt(
-        outputFileName || defaultOutputStem(video.name, settings.level),
+      const completedAt = Date.now()
+      const safeName = sanitizeFilename(
+        outputFileName,
         'mp4',
+        {
+          fallbackBase: defaultOutputStem(video.name, settings.level),
+          includeTimestamp: autoTimestamp,
+          timestampDate: new Date(completedAt),
+        },
       )
 
       setResult({
@@ -1009,6 +1031,7 @@ export function useVideoUpscaler() {
         level: settings.level,
         elapsedMs: Math.round(performance.now() - startTime),
         threadingMode: currentRuntime.mode,
+        completedAt,
       })
     } catch (err) {
       if (
@@ -1059,6 +1082,7 @@ export function useVideoUpscaler() {
     }
   }, [
     aiGuardrail,
+    autoTimestamp,
     ensureEngineReady,
     isMobileViewport,
     outputFileName,
@@ -1072,9 +1096,20 @@ export function useVideoUpscaler() {
 
   const downloadResult = useCallback(() => {
     if (!result) return
-    const safeName = sanitizeFileNameWithExt(outputFileName || result.fileName, 'mp4')
+    const fallbackBase = video
+      ? defaultOutputStem(video.name, result.level)
+      : extractBaseName(result.fileName, 'mp4') || 'video-sr'
+    const safeName = sanitizeFilename(
+      outputFileName || extractBaseName(result.fileName, 'mp4'),
+      'mp4',
+      {
+        fallbackBase,
+        includeTimestamp: autoTimestamp,
+        timestampDate: new Date(result.completedAt),
+      },
+    )
     downloadGenericBlob(result.blob, safeName)
-  }, [outputFileName, result])
+  }, [autoTimestamp, outputFileName, result, video])
 
   const showSoftWarning = Boolean(
     video &&

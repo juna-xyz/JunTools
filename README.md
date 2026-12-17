@@ -1,11 +1,11 @@
 <div align="center">
 
-# JunTools `v2.5`
+# JunTools `v2.6`
 
 **Ekosistem utilitas web *privacy-first* (*zero-bloat*, 60fps, PWA offline-ready, *zero fake metrics*)**<br/>
 Bagian dari **`junspace.dev`** (`tools.junspace.dev`) · **4 Sub-Suite · 14 Utilitas Aktif · 100% Client-Side**
 
-[![Release](https://img.shields.io/badge/Release-v2.5-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
+[![Release](https://img.shields.io/badge/Release-v2.6-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
 [![Suites](https://img.shields.io/badge/Suites-4_Sub--Suites_(14_Tools)-38BDF8?style=flat-square)](#-4-sub-suite--14-utilitas-aktif)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25_Client--Side-34D399?style=flat-square)](#-kenapa-juntools)
 [![Live App](https://img.shields.io/badge/Live-juntools.vercel.app-000000?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app/)
@@ -19,13 +19,13 @@ Bagian dari **`junspace.dev`** (`tools.junspace.dev`) · **4 Sub-Suite · 14 Uti
 [![ONNX Runtime](https://img.shields.io/badge/AI-ONNX_Runtime_Web-005CED?style=flat-square)](https://onnxruntime.ai/)
 [![PWA](https://img.shields.io/badge/PWA-Offline_Ready-34D399?style=flat-square)](#-dukungan-lintas-platform--ergonomi)
 
-**[🚀 Buka Live App (juntools.vercel.app)](https://juntools.vercel.app/)** · *(rencana custom domain: `tools.junspace.dev`)* · **[📋 Changelog v2.5](#-riwayat-rilis-changelog)**
+**[🚀 Buka Live App (juntools.vercel.app)](https://juntools.vercel.app/)** · *(rencana custom domain: `tools.junspace.dev`)* · **[📋 Changelog v2.6](#-riwayat-rilis-changelog)**
 
 </div>
 
 ---
 
-**JunTools** adalah ekosistem utilitas harian untuk dokumen PDF, pemindai kamera, arsip ZIP, konversi & kompresi media, *AI Super Resolution* 3-level, serta diagnostik jaringan yang dibangun dengan prinsip ***functional minimalism*** (Dark Mode solid `#0A0A0C` & Light Mode kertas hangat `#ECEAE3`, antarmuka dwibahasa **`ID` / `EN`**) dan **kejujuran teknis penuh** (*zero fake/mocked hardware, AI, or network metrics*).
+**JunTools** adalah ekosistem utilitas harian untuk dokumen PDF, pemindai kamera AI Hybrid, arsip ZIP, konversi & kompresi media, *AI Super Resolution* 3-level, serta diagnostik jaringan yang dibangun dengan prinsip ***functional minimalism*** (Dark Mode solid `#0A0A0C` & Light Mode kertas hangat `#ECEAE3`, antarmuka dwibahasa **`ID` / `EN`**) dan **kejujuran teknis penuh** (*zero fake/mocked hardware, AI, or network metrics*).
 
 Seluruh pemrosesan dokumen, pemindaian kamera, arsip, gambar, video, dan AI Super Resolution (**JunFiles**, **JunPicts / JunVids**, & **JunSR**) berjalan **100% lokal di browser** tanpa pernah mengunggah file ke server mana pun. Suite diagnostik jaringan (**JunNet**) hanya menghubungi endpoint pengujian publik secara langsung setelah persetujuan eksplisit Anda — tanpa backend perantara dan tanpa telemetri.
 
@@ -33,9 +33,9 @@ Seluruh pemrosesan dokumen, pemindaian kamera, arsip, gambar, video, dan AI Supe
 
 ## 💡 Kenapa JunTools?
 
-- **100% Lokal & Tanpa Unggah File**: PDF, foto dokumen, arsip ZIP, gambar HEIC, video MP4, hingga inferensi model ONNX berjalan di perangkat Anda via Web Workers, WebAssembly (`SharedArrayBuffer` multi-threaded), Canvas, dan WebGPU/WASM.
-- **Ubah Nama File Sebelum Unduh (`FilenameInput`)**: Seluruh 12 utilitas penghasil file/skrip dilengkapi input nama file *basename-only* yang mengunci ekstensi secara otomatis (`.pdf`, `.zip`, `.mp4`, `.png`, `.jpg`, `.webp`, `.ps1`, `.sh`, `.mobileconfig`), menampilkan pratinjau output *live*, serta penomoran batch otomatis (`-01`, `-halaman-01`).
-- **Foto Dokumen Proyeksi & Anti-Duplikat**: Deteksi tepi sub-pixel IRLS, pemulihan rasio aspek proyeksi Zhang & He (2007), jeda ganti kertas **3,8 detik** dengan *countdown* live, dan peringatan otomatis saat halaman yang sama terpindai **>2×** (tahan rotasi 180°).
+- **100% Lokal & Tanpa Unggah File**: PDF, foto dokumen AI ONNX, arsip ZIP, gambar HEIC, video MP4, hingga inferensi model ONNX berjalan di perangkat Anda via Web Workers, WebAssembly (`SharedArrayBuffer` multi-threaded), Canvas, dan WebGPU/WASM.
+- **Auto-Timestamp Tanggal & Jam (`YYYY-MM-DD_HH-mm`) + Custom Filename**: Seluruh 14 utilitas mencatat stempel waktu selesai (`Selesai · ...` / `Completed · ...`), sementara seluruh utilitas penghasil file/skrip menyisipkan tanggal & jam otomatis (dapat di-toggle **`Auto Tanggal & Jam`** yang persisten di `localStorage`) serta mengunci ekstensi (`.pdf`, `.zip`, `.mp4`, `.png`, `.jpg`, `.webp`, `.ps1`, `.sh`, `.mobileconfig`).
+- **Foto Dokumen AI Hybrid + Ukuran Kertas Presisi (`/doc-scanner`)**: Menggabungkan model AI **`DocAligner LCNet-100` ONNX** (*on-demand* 4,77 MB via WebGPU/WASM, ter-cache lokal) + segmentasi jarak warna border & 4-line Hough clustering untuk membedakan kertas dari meja terang, **auto-snap ke rasio fisik A4 / F4 / Letter / Kartu ID (KTP)** dalam toleransi `±8,5%`, **fine-deskew horizontal garis teks `±6°`**, jeda ganti kertas **3,8 detik**, serta peringatan duplikat **>2×** (tahan rotasi 180°).
 - **3 Level `JunSR` Nyata Tanpa *AI Slop***: L1 *Fast DSP* instan (`0 KB`), L2 *Balanced AI* (`espcn-x3.onnx`), hingga L3 *High-Detail AI + Deblur* (`realesr-general-x4v3.onnx`) dengan restorasi detail frekuensi terpisah teredam gradien (*zero halo, zero waxy skin*).
 - **Zero Fake Metrics (`JunNet`)**: Uji kecepatan & DoH nyata ke endpoint publik (Cloudflare Speed / RFC 8484 DoH) dengan statistik **Average / Max / Min** jujur serta generator skrip OS anti-command-injection.
 - **Mobile-First & PWA Ringan**: Tap target `≥ 44×44px`, *Sticky Mobile Action Bar*, input `16px` anti-zoom iOS, *Screen Wake Lock*, `Web Share API`, dan *Service Worker* tanpa menimbun file WASM/ONNX raksasa di precache awal.
@@ -48,8 +48,8 @@ Seluruh pemrosesan dokumen, pemindaian kamera, arsip, gambar, video, dan AI Supe
 
 | # | Utilitas | Rute | Kemampuan Utama |
 | :---: | :--- | :--- | :--- |
-| **1** | **Image to PDF** | `/jpg-to-pdf` | *(Posisi #1 JunFiles)* Gabungkan **JPG, PNG, WebP, & HEIC/HEIF (iPhone)** menjadi 1 PDF. Drag-and-drop reorder (`@dnd-kit/react`), rotasi 90°, EXIF auto-fix, ukuran `A4`/`Letter`/`Fit`, orientasi `Auto`/`Portrait`/`Landscape`, margin `0`/`10`/`20mm`, preset `Original`/`Seimbang`/`Kecil (LMS-Ready)`, paste `⌘V`/`Ctrl+V`, **ubah nama `.pdf` terkunci (`FilenameInput`)**, & Web Share. |
-| **2** | **Foto Dokumen** | `/doc-scanner` | Pemindai dokumen kamera real-time via `getUserMedia` (default kamera belakang, ganti kamera, + fallback upload JPG/PNG/WebP/HEIC). Mode **Auto** (deteksi tepi adaptif 11-titik sub-pixel Sobel + *Huber-IRLS line fitting* + `QuadStabilityTracker` *anti-jitter*, jeda *auto-capture* **3,8 detik** dengan bar *countdown* live `Ganti kertas… / Switch paper…`, & indikator *low-light*) dan **Manual** (4 titik sudut *draggable*). Dilengkapi **pemulihan rasio aspek proyeksi Zhang & He (2007)** + *perspective warp* 4×4 Catmull-Rom, **peringatan duplikat >2×** berbasis *perceptual 64-bit dHash* (mendeteksi orientasi normal & terbalik 180° dengan tombol *Hapus Duplikat* / *Tetap Simpan*), *shadow removal* morfologis, filter *Original / Magic Enhance / Grayscale / B&W Crisp (Sauvola + anti-speckle)*, multi-halaman tanpa batas, **Web Share API**, serta ekspor bernama kustom ke **PDF**, **JPG**, **PNG**, **WebP**, & **ZIP** (`${base}-page-01`). |
+| **1** | **Image to PDF** | `/jpg-to-pdf` | *(Posisi #1 JunFiles)* Gabungkan **JPG, PNG, WebP, & HEIC/HEIF (iPhone)** menjadi 1 PDF. Drag-and-drop reorder (`@dnd-kit/react`), rotasi 90°, EXIF auto-fix, ukuran `A4`/`Letter`/`Fit`, orientasi `Auto`/`Portrait`/`Landscape`, margin `0`/`10`/`20mm`, preset `Original`/`Seimbang`/`Kecil (LMS-Ready)`, paste `⌘V`/`Ctrl+V`, **ubah nama `.pdf` terkunci + auto-timestamp (`FilenameInput`)**, & Web Share. |
+| **2** | **Foto Dokumen** | `/doc-scanner` | Pemindai dokumen kamera real-time via `getUserMedia` + fallback upload JPG/PNG/WebP/HEIC. Ditenagai mesin **Hybrid AI ONNX (`DocAligner LCNet-100`, Apache-2.0)** + CV multi-strategi (*border-color perceptual RGB distance*, 4-line Hough clustering, & *11-point IRLS sub-pixel edge snap*). Dilengkapi **pemilihan ukuran kertas presisi (`Auto`, `A4`, `F4 / Folio`, `Letter`, `Kartu ID / KTP`, `Bebas`)** dengan auto-snap proyeksi `±8,5%` & dimensi halaman PDF fisik, **fine-deskew pasca-warp `±6°`** pada orientasi teks, jeda *auto-capture* **3,8 detik** dengan countdown live, **peringatan duplikat >2×** berbasis *perceptual 64-bit dHash*, filter *Original / Magic Enhance / Grayscale / B&W Crisp (Sauvola + anti-speckle)*, **Web Share API**, serta ekspor bernama kustom + auto-timestamp ke **PDF**, **JPG**, **PNG**, **WebP**, & **ZIP**. |
 | **3** | **Merge PDF** | `/merge-pdf` | Upload multi-PDF dengan validasi `%PDF-` dan info jumlah halaman via Web Worker, susun urutan drag-and-drop atau *Sort A–Z / Z–A*, **ubah nama `.pdf` terkunci (`FilenameInput`)** dengan sinkronisasi live ke Download & Web Share, lalu gabungkan 100% lokal. |
 | **4** | **Split & Extract PDF** | `/split-pdf` | 2 mode fleksibel: **Extract Range** (`1-3, 5, 8-10` dengan validasi real-time + pintasan ganjil/genap) → 1 PDF baru, atau **Split All Pages** memecah tiap halaman ke 1 arsip `.zip`. Keduanya mendukung **custom filename (`FilenameInput`)** dengan penomoran otomatis (`stem-halaman-01.pdf`) di mode Split All. |
 | **5** | **PDF to Image** | `/pdf-to-image` | Render halaman PDF menjadi **JPG** atau **PNG** via `pdfjs-dist` (`isEvalSupported: false`). Mendukung semua halaman atau rentang kustom, skala `1x Cepat`, `2x Tajam`, `3x Tinggi`, **custom basename output (`FilenameInput`)** yang tetap sinkron meski diubah setelah render, cleanup kanvas per halaman, Web Share per halaman, & **Download All (.zip)**. |
@@ -118,17 +118,17 @@ JunTools/
 ├── public/
 │   ├── favicon.svg
 │   ├── icons/                         # Ikon PWA (192, 512, maskable, apple-touch-icon)
-│   └── models/                        # Model AI ONNX on-demand (espcn-x3.onnx, realesr-general-x4v3.onnx)
+│   └── models/                        # Model AI ONNX on-demand (espcn-x3.onnx, realesr-general-x4v3.onnx, docaligner-lcnet100.onnx + NOTICE.txt)
 ├── src/
 │   ├── components/
 │   │   ├── layout/                    # Navbar (Dark/Light, ID/EN), Footer komunitas, Layout, PreferencesProvider, ToolHeader, PrivacyBadge
-│   │   └── ui/                        # FilenameInput, Dropzone, GlassCard, ProgressBar, ShareFileButton, StickyMobileBar, WakeLockNotice
+│   │   └── ui/                        # FilenameInput (+ Auto-Timestamp), CompletedTimestampBadge, Dropzone, GlassCard, ProgressBar, ShareFileButton, StickyMobileBar, WakeLockNotice
 │   ├── core/
 │   │   ├── registry.ts                # Registry 4 Sub-Suite & 14 tool aktif (React.lazy)
-│   │   ├── preferences.ts             # State, konstanta & usePreferences/useT hooks (theme Dark/Light & locale ID/EN)
+│   │   ├── preferences.ts             # State, konstanta & usePreferences/useT/useAutoTimestamp hooks (theme, locale, auto-timestamp)
 │   │   ├── i18n.ts                    # Kamus ID/EN lengkap untuk seluruh suite & 14 utilitas
-│   │   ├── filename.ts                # Sanitasi nama file ketat (NFC, anti-Bidi/traversal/Windows-device/CLI-safe, UTF-8 byte cap, batch formatter)
-│   │   ├── doc-scanner/               # Engine Foto Dokumen (vision.ts IRLS/Zhang-He/dHash/Sauvola + export.ts PDF/JPG/PNG/WebP/ZIP)
+│   │   ├── filename.ts                # Sanitasi nama file ketat + auto-timestamp _YYYY-MM-DD_HH-mm anti-duplikasi & batas 200 B UTF-8
+│   │   ├── doc-scanner/               # Engine Foto Dokumen (ai-doc-engine.ts DocAligner ONNX + vision.ts Border-Color/Hough/Deskew/Paper + export.ts)
 │   │   ├── ffmpeg-engine.ts           # Loader bersama @ffmpeg/core-mt + fallback runtime @ffmpeg/core
 │   │   ├── sr/                        # Engine JunSR (image-sr-dsp.ts Catmull-Rom/Bilateral/Freq-Detail + ai-sr-engine.ts ONNX WebGPU/WASM + Cache API)
 │   │   ├── net/                       # Modul inti JunNet (speedtest Avg/Max/Min, DoH, optimizer, CIDR, WebRTC, XML/shell-safe script-generator)
@@ -141,13 +141,13 @@ JunTools/
 │   │   ├── useWakeLock.ts             # Screen Wake Lock API hook
 │   │   ├── memory.ts                  # ObjectUrlRegistry & downscaled thumbnail
 │   │   ├── download.ts                # Delegasi sanitasi nama file, iOS-safe 30s revoke, & Web Share API
-│   │   └── format.ts                  # Format byte, stempel tanggal, & komparasi ukuran ID/EN
+│   │   └── format.ts                  # Format byte, stempel tanggal/jam (_YYYY-MM-DD_HH-mm & lokal), & komparasi ukuran ID/EN
 │   ├── pages/
 │   │   ├── LandingPage.tsx            # Katalog 4 sub-suite dengan tab switcher & instant search (/)
 │   │   └── NotFoundPage.tsx
 │   ├── tools/
 │   │   ├── jpg-to-pdf/                # JunFiles (#1) — Image to PDF
-│   │   ├── doc-scanner/               # JunFiles (#2) — Foto Dokumen (Proyeksi + Cooldown 3.8s + Duplikat >2×)
+│   │   ├── doc-scanner/               # JunFiles (#2) — Foto Dokumen (Hybrid ONNX AI + Paper Sizing + Fine-Deskew)
 │   │   ├── merge-pdf/                 # JunFiles (#3) — Merge PDF
 │   │   ├── split-pdf/                 # JunFiles (#4) — Split & Extract PDF (Range + Split All ZIP)
 │   │   ├── pdf-to-image/              # JunFiles (#5) — PDF to Image (Batch + ZIP)
@@ -173,6 +173,17 @@ JunTools/
 ---
 
 ## 📋 Riwayat Rilis (Changelog)
+
+### `v2.6` — Foto Dokumen Hybrid AI ONNX + Ukuran Kertas Presisi & Auto-Timestamp di Seluruh Suite
+- **Foto Dokumen Hybrid AI ONNX + CV Presisi (`/doc-scanner`)**:
+  - **Model AI Deteksi Sudut Kertas (`DocAligner LCNet-100`, Apache-2.0)**: Dimuat *lazy on-demand* (~4,77 MB dari `/models/docaligner-lcnet100.onnx`, lengkap dengan `public/models/NOTICE.txt`, dicache di Cache API `juntools-doc-models-v1`, dieksekusi di GPU/CPU browser via `onnxruntime-web` WebGPU → WASM fallback) dengan *serialized queue* anti-tabrakan & tombol toggle/hapus cache AI.
+  - **Multi-Strategy CV Upgrade**: Menambahkan *Border-Color Perceptual RGB Distance Segmentation* untuk membedakan kertas putih/berwarna pada latar meja terang/krem/kayu serta *Gradient-Guided 4-Line Hough Clustering* dan `snapAiQuadToEdges` sebagai pasangan AI maupun fallback offline.
+  - **Auto-Snap Ukuran Kertas Standar & Dimensi PDF Fisik**: Mengenali dan mengunci proyeksi dalam toleransi `±8,5%` ke **A4 (`210×297 mm`)**, **F4 / Folio (`215×330 mm`)**, **Letter (`216×279 mm`)**, atau **Kartu ID / KTP (`85,6×54 mm`)** beserta pilihan preset manual (`Auto`, `A4`, `F4`, `Letter`, `KTP/ID`, `Bebas`), termasuk penerbitan dimensi PDF presisi di `export.ts`.
+  - **Fine-Deskew Pasca-Warp (`±6°`)**: Pelurusan sisa kemiringan garis teks/ink secara otomatis berbasis proyeksi horizontal berlatar dinormalisasi tanpa memotong tepi halaman.
+- **Auto-Timestamp Tanggal & Jam (`_YYYY-MM-DD_HH-mm` + `CompletedTimestampBadge`) di Seluruh 14 Utilitas**:
+  - Menambahkan toggle persisten **`Auto Tanggal & Jam`** (`localStorage` `juntools.autoTimestamp`, default ON) langsung pada komponen `FilenameInput` (`src/core/filename.ts`), lengkap dengan logika anti-duplikasi & penjagaan batas aman **≤ 200 byte UTF-8**.
+  - Menampilkan komponen ringkas `<CompletedTimestampBadge />` (`Selesai · <waktu lokal>` / `Completed · <local time>`) di seluruh 14 utilitas lintas `JunFiles`, `JunPicts / JunVids`, `JunSR`, dan `JunNet`.
+- **Poles Kontras Light Mode**: Menambahkan warna status *disabled* bernada lembut pada tombol CTA utama di **Light Mode** (`src/index.css`) agar konsisten bebas silau.
 
 ### `v2.5` — Rename File Sebelum Unduh di Seluruh Suite, Upgrade Foto Dokumen Proyeksi/Anti-Duplikat & JunSR 3-Level Alami
 - **Ubah Nama File Kustom Sebelum Unduh (`src/core/filename.ts` + `FilenameInput`)**:

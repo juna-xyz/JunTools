@@ -6,6 +6,7 @@ import {
   sanitizeFilenameBase,
 } from '../../../core/filename'
 import { validatePdfFile } from '../../../core/file-validator'
+import { useAutoTimestamp } from '../../../core/preferences'
 import { createZipBlob } from '../../../core/zip'
 import type {
   PdfToolsWorkerRequest,
@@ -29,6 +30,7 @@ export type SplitResult =
       pageCount: number
       outputSize: number
       fileName: string
+      completedAt: number
     }
   | {
       kind: 'zip'
@@ -36,6 +38,7 @@ export type SplitResult =
       pageCount: number
       outputSize: number
       fileName: string
+      completedAt: number
     }
 
 function createId(): string {
@@ -46,6 +49,7 @@ function createId(): string {
 }
 
 export function useSplitPdf() {
+  const { autoTimestamp } = useAutoTimestamp()
   const [pdf, setPdf] = useState<LoadedSplitPdf | null>(null)
   const [mode, setMode] = useState<SplitMode>('range')
   const [rangeExpression, setRangeExpression] = useState('')
@@ -181,12 +185,19 @@ export function useSplitPdf() {
     [mode, pdfStem],
   )
 
+  const timestampDate = useMemo(
+    () => (result ? new Date(result.completedAt) : undefined),
+    [result],
+  )
+
   const safeOutputFileName = useMemo(
     () =>
       sanitizeFilename(outputFileName, mode === 'all' ? 'zip' : 'pdf', {
         fallbackBase,
+        includeTimestamp: autoTimestamp,
+        timestampDate,
       }),
-    [fallbackBase, mode, outputFileName],
+    [autoTimestamp, fallbackBase, mode, outputFileName, timestampDate],
   )
 
   const setOutputFileName = useCallback((nextValue: string) => {
@@ -332,12 +343,18 @@ export function useSplitPdf() {
         cleanup()
         activeJobIdRef.current = null
         const blob = new Blob([msg.pdfBytes], { type: 'application/pdf' })
+        const completedAt = Date.now()
         setResult({
           kind: 'pdf',
           blob,
           pageCount: msg.pageCount,
           outputSize: blob.size,
-          fileName: sanitizeFilename(effectiveBaseName, 'pdf', { fallbackBase }),
+          completedAt,
+          fileName: sanitizeFilename(effectiveBaseName, 'pdf', {
+            fallbackBase,
+            includeTimestamp: autoTimestamp,
+            timestampDate: new Date(completedAt),
+          }),
         })
         setIsProcessing(false)
         setProgress(null)
@@ -359,12 +376,18 @@ export function useSplitPdf() {
           .then((zipBlob) => {
             if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
             activeJobIdRef.current = null
+            const completedAt = Date.now()
             setResult({
               kind: 'zip',
               blob: zipBlob,
               pageCount: msg.pages.length,
               outputSize: zipBlob.size,
-              fileName: sanitizeFilename(effectiveBaseName, 'zip', { fallbackBase }),
+              completedAt,
+              fileName: sanitizeFilename(effectiveBaseName, 'zip', {
+                fallbackBase,
+                includeTimestamp: autoTimestamp,
+                timestampDate: new Date(completedAt),
+              }),
             })
             setIsProcessing(false)
             setProgress(null)
@@ -434,7 +457,7 @@ export function useSplitPdf() {
       }
       worker.postMessage(request)
     }
-  }, [ensureWorker, fallbackBase, isProcessing, mode, outputFileName, parsedRange, pdf, terminateWorker])
+  }, [autoTimestamp, ensureWorker, fallbackBase, isProcessing, mode, outputFileName, parsedRange, pdf, terminateWorker])
 
   const downloadResult = useCallback(() => {
     if (!result) return

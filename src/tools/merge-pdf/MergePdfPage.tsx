@@ -14,6 +14,7 @@ import {
 import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
@@ -178,7 +179,7 @@ export default function MergePdfPage() {
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
                       <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                     </span>
@@ -188,6 +189,7 @@ export default function MergePdfPage() {
                         `${result.fileCount} PDFs merged cleanly (${result.pageCount} pages)`,
                       )}
                     </p>
+                    <CompletedTimestampBadge timestamp={result.completedAt} />
                   </div>
                   <p className="pl-7 font-mono text-xs tabular-nums text-[#A1A1AA]">
                     {pick('Total input', 'Total input')} {formatBytes(result.inputSize)} →{' '}
@@ -345,6 +347,7 @@ export default function MergePdfPage() {
                     onChange={setOutputFileName}
                     extension="pdf"
                     fallbackBase={defaultBaseName}
+                    timestampDate={result ? new Date(result.completedAt) : undefined}
                     label={pick('Nama File Output', 'Output Filename')}
                     disabled={isMerging}
                   />

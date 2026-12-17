@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
@@ -53,6 +54,7 @@ export default function ImageCompressorPage() {
   const {
     items,
     completedItems,
+    completedAt,
     rejectedFiles,
     settings,
     outputBaseName,
@@ -254,7 +256,7 @@ export default function ImageCompressorPage() {
               className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4 sm:flex-row sm:items-center"
             >
               <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-medium text-[#F4F4F5]">
                     {pick(
                       `${completedItems.length} gambar selesai dikompresi`,
@@ -269,6 +271,7 @@ export default function ImageCompressorPage() {
                       -{totals.savingsPercent}%
                     </span>
                   )}
+                  <CompletedTimestampBadge timestamp={completedAt} />
                 </div>
                 <p className="font-mono text-xs tabular-nums text-[#A1A1AA]">
                   {formatBytes(totals.completedInputBytes)} →{' '}
@@ -632,6 +635,7 @@ export default function ImageCompressorPage() {
                     onChange={setOutputBaseName}
                     extension={isBatch ? 'zip' : singleTargetExt}
                     fallbackBase={isBatch ? 'juntools-compressed' : singleFallback}
+                    timestampDate={completedAt ? new Date(completedAt) : undefined}
                     disabled={isCompressing}
                     batchCount={isBatch ? items.length : undefined}
                     batchItemExt={batchItemExt}

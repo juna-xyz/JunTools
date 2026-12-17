@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
+  AUTO_TIMESTAMP_STORAGE_KEY,
   LOCALE_STORAGE_KEY,
   PreferencesContext,
   THEME_STORAGE_KEY,
   applyLocaleToDocument,
   applyThemeToDocument,
+  readStoredAutoTimestamp,
   readStoredLocale,
   readStoredTheme,
   type LocaleCode,
@@ -15,6 +17,7 @@ import {
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>(readStoredTheme)
   const [locale, setLocaleState] = useState<LocaleCode>(readStoredLocale)
+  const [autoTimestamp, setAutoTimestampState] = useState<boolean>(readStoredAutoTimestamp)
 
   useEffect(() => {
     applyThemeToDocument(theme)
@@ -34,6 +37,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     }
   }, [locale])
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(AUTO_TIMESTAMP_STORAGE_KEY, String(autoTimestamp))
+    } catch {
+      // Ignore storage failures in restricted browsing modes
+    }
+  }, [autoTimestamp])
+
   const setTheme = useCallback((next: ThemeMode) => {
     setThemeState(next)
   }, [])
@@ -50,16 +61,37 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setLocaleState((prev) => (prev === 'id' ? 'en' : 'id'))
   }, [])
 
+  const setAutoTimestamp = useCallback((next: boolean) => {
+    setAutoTimestampState(Boolean(next))
+  }, [])
+
+  const toggleAutoTimestamp = useCallback(() => {
+    setAutoTimestampState((prev) => !prev)
+  }, [])
+
   const value = useMemo<PreferencesContextValue>(
     () => ({
       theme,
       locale,
+      autoTimestamp,
       setTheme,
       toggleTheme,
       setLocale,
       toggleLocale,
+      setAutoTimestamp,
+      toggleAutoTimestamp,
     }),
-    [locale, setLocale, setTheme, theme, toggleLocale, toggleTheme],
+    [
+      autoTimestamp,
+      locale,
+      setAutoTimestamp,
+      setLocale,
+      setTheme,
+      theme,
+      toggleAutoTimestamp,
+      toggleLocale,
+      toggleTheme,
+    ],
   )
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>

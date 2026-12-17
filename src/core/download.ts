@@ -1,8 +1,8 @@
 import { extractBaseName, sanitizeFilename, sanitizeFilenameBase } from './filename'
-import { formatDateStamp } from './format'
 
 export function getDefaultPdfFileName(date: Date = new Date()): string {
-  return `juntools-${formatDateStamp(date)}.pdf`
+  void date
+  return 'juntools-pdf.pdf'
 }
 
 export function getDefaultStampedFileName(
@@ -10,8 +10,9 @@ export function getDefaultStampedFileName(
   extension: string,
   date: Date = new Date(),
 ): string {
-  return sanitizeFilename(`${prefix}-${formatDateStamp(date)}`, extension, {
-    fallbackBase: `juntools-${formatDateStamp(date)}`,
+  void date
+  return sanitizeFilename(prefix, extension, {
+    fallbackBase: 'juntools-file',
   })
 }
 
@@ -30,7 +31,7 @@ export function sanitizeFileStem(rawStem: string, fallbackStem: string = 'juntoo
 export function sanitizeFileNameWithExt(
   rawName: string,
   extension: string,
-  fallbackBase: string = `juntools-${formatDateStamp()}`,
+  fallbackBase: string = 'juntools-file',
 ): string {
   return sanitizeFilename(rawName, extension, { fallbackBase })
 }

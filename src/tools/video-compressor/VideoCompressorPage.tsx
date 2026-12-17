@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
@@ -27,7 +28,7 @@ import {
   sanitizeFilenameBase,
 } from '../../core/filename'
 import { compareByteSizes, formatBytes } from '../../core/format'
-import { useT } from '../../core/preferences'
+import { useAutoTimestamp, useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { useVideoCompressor } from './hooks/useVideoCompressor'
 import type { VideoCompressionPreset } from './types'
@@ -44,6 +45,7 @@ function formatDuration(seconds: number | null): string {
 
 export default function VideoCompressorPage() {
   const { locale, pick } = useT()
+  const { autoTimestamp } = useAutoTimestamp()
   const {
     engineState,
     runtimeInfo,
@@ -108,7 +110,11 @@ export default function VideoCompressorPage() {
         fallbackBase: 'video-compressed',
       })
     : 'video-compressed'
-  const sanitizedPreview = sanitizeFilename(outputFileName, 'mp4', { fallbackBase: videoBase })
+  const sanitizedPreview = sanitizeFilename(outputFileName, 'mp4', {
+    fallbackBase: videoBase,
+    includeTimestamp: autoTimestamp,
+    timestampDate: result ? new Date(result.completedAt) : undefined,
+  })
   const isMultiThread = runtimeInfo.mode === 'multi-thread'
   const canDownloadMobile = Boolean(result && !isCompressing && !hasStaleResult)
 
@@ -327,7 +333,7 @@ export default function VideoCompressorPage() {
                 >
                   <div className="flex flex-col justify-between gap-3 border-b border-white/[0.08] p-4 sm:flex-row sm:items-center">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
                           <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                         </span>
@@ -337,6 +343,7 @@ export default function VideoCompressorPage() {
                             `Compression complete (${(result.elapsedMs / 1000).toFixed(1)}s)`,
                           )}
                         </p>
+                        <CompletedTimestampBadge timestamp={result.completedAt} />
                       </div>
                       <div
                         data-testid="video-size-comparison"
@@ -533,6 +540,7 @@ export default function VideoCompressorPage() {
                     onChange={setOutputFileName}
                     extension="mp4"
                     fallbackBase={videoBase}
+                    timestampDate={result ? new Date(result.completedAt) : undefined}
                     disabled={isCompressing}
                   />
                 </div>

@@ -547,6 +547,15 @@ html.light [class~="text-[#0A0A0C]"]:not([data-theme-preserve="dark"]):not([data
   color: #FCFBF8;
 }
 
+html.light [class~="bg-[#F4F4F5]"]:disabled:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *) {
+  background-color: #E2DFD6;
+  color: #71717A;
+}
+
+html.light [class~="text-[#0A0A0C]"]:disabled:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *) {
+  color: #71717A;
+}
+
 html.light [class~="text-[#F4F4F5]"]:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),
 html.light [class~="text-[#E4E4E7]"]:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),
 html.light [class~="text-zinc-50"]:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),

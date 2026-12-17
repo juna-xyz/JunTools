@@ -13,6 +13,7 @@ import {
 import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
@@ -52,6 +53,7 @@ export default function PdfToImagePage() {
     parsedRange,
     targetPageNumbers,
     renderedPages,
+    completedAt,
     hasStaleResult,
     totalRenderedBytes,
     isLoadingPdf,
@@ -171,12 +173,15 @@ export default function PdfToImagePage() {
               className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4 sm:flex-row sm:items-center"
             >
               <div className="space-y-0.5">
-                <p className="text-sm font-medium text-zinc-50">
-                  {pick(
-                    `${renderedPages.length} halaman selesai dirender ke ${formatLabel}`,
-                    `${renderedPages.length} pages rendered to ${formatLabel}`,
-                  )}
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium text-zinc-50">
+                    {pick(
+                      `${renderedPages.length} halaman selesai dirender ke ${formatLabel}`,
+                      `${renderedPages.length} pages rendered to ${formatLabel}`,
+                    )}
+                  </p>
+                  <CompletedTimestampBadge timestamp={completedAt} />
+                </div>
                 <p className="font-mono text-xs tabular-nums text-zinc-400">
                   {pick('Total ukuran gambar:', 'Total image size:')}{' '}
                   <span className="text-zinc-100">{formatBytes(totalRenderedBytes)}</span>
@@ -505,6 +510,7 @@ export default function PdfToImagePage() {
                     onChange={setOutputBaseName}
                     extension={renderedPages.length > 1 ? 'zip' : ext}
                     fallbackBase={fallbackBase}
+                    timestampDate={completedAt ? new Date(completedAt) : undefined}
                     label={pick('Nama File Output', 'Output Filename')}
                     disabled={isRendering || isZipping}
                     batchCount={targetPageNumbers.length}

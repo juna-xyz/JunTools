@@ -1,0 +1,13 @@
+Bundled On-Demand Document Edge AI Model Notice
+===============================================
+
+File: docaligner-lcnet100.onnx
+Source: DocsaidLab / DocAligner (lcnet100 landmark heatmap model)
+Repository: https://github.com/DocsaidLab/DocAligner
+Upstream weights package: docaligner-docsaid (lcnet100 / lcnet100_h_v1)
+License: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+
+Usage in JunTools:
+- Served as a lazy-loaded, static asset under `/models/docaligner-lcnet100.onnx` (excluded from Vite precache / main JS bundle).
+- Downloaded only when the user opens `/doc-scanner` and Hybrid AI mode runs, then cached locally inside the browser via the Cache API (`juntools-doc-models-v1`).
+- Runs 100% locally in the user's browser via `onnxruntime-web` (WebGPU/WASM) with zero external telemetry or image uploads.

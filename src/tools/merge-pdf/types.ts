@@ -19,4 +19,5 @@ export interface MergePdfResult {
   inputSize: number
   pageCount: number
   fileCount: number
+  completedAt: number
 }

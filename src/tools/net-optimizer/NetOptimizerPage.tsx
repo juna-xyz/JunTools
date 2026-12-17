@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { downloadGenericBlob } from '../../core/download'
 import { sanitizeFilename } from '../../core/filename'
@@ -43,7 +44,7 @@ import {
   JunNetSubNav,
 } from '../junnet/ConsentPanel'
 import { useJunNetConsent, useJunNetMetrics } from '../junnet/consent-store'
-import { useT } from '../../core/preferences'
+import { useAutoTimestamp, useT } from '../../core/preferences'
 
 type DownloadableOsTab = 'windows' | 'macos' | 'linux' | 'ios'
 
@@ -77,6 +78,8 @@ const LINK_TYPES: ReadonlyArray<{ id: ConnectionLinkType; label: string; hint: s
 
 export default function NetOptimizerPage() {
   const { locale, pick } = useT()
+  const { autoTimestamp } = useAutoTimestamp()
+  const [scriptGeneratedAt, setScriptGeneratedAt] = useState<number>(() => Date.now())
   const consent = useJunNetConsent()
   const metrics = useJunNetMetrics()
   const [device] = useState(() => collectDeviceProfile())
@@ -175,6 +178,7 @@ export default function NetOptimizerPage() {
     setRationale(out.rationale)
     setManagedApNotice(out.managedApNotice)
     setPresetBadgeKey(out.usedMeasuredDoh ? 'doh' : 'profile')
+    setScriptGeneratedAt(Date.now())
   }
 
   const presetBadge =
@@ -193,6 +197,7 @@ export default function NetOptimizerPage() {
   const handleSelectResolver = (resolverValue: string) => {
     if (resolverValue === 'custom') {
       setConfig((prev) => ({ ...prev, resolverId: 'custom' }))
+      setScriptGeneratedAt(Date.now())
       return
     }
     const found = getResolverById(resolverValue as ResolverId)
@@ -208,6 +213,7 @@ export default function NetOptimizerPage() {
       dohTemplate: found.doh,
     }))
     setPresetBadgeKey(null)
+    setScriptGeneratedAt(Date.now())
   }
 
   const handleBandChange = (nextBand: WifiBand) => {
@@ -221,6 +227,7 @@ export default function NetOptimizerPage() {
       channel: nextChannels.includes(prev.channel) ? prev.channel : nextChannels[0],
       channelWidth: nextWidths.includes(prev.channelWidth) ? prev.channelWidth : defaultWidth,
     }))
+    setScriptGeneratedAt(Date.now())
   }
 
   const copyText = async (key: string, text: string) => {
@@ -242,7 +249,12 @@ export default function NetOptimizerPage() {
     const dotIdx = filename.lastIndexOf('.')
     const rawBase = dotIdx > 0 ? filename.slice(0, dotIdx) : filename
     const ext = dotIdx > 0 ? filename.slice(dotIdx + 1) : 'txt'
-    const safeName = sanitizeFilename(rawBase, ext, { cliSafe: true, fallbackBase })
+    const safeName = sanitizeFilename(rawBase, ext, {
+      cliSafe: true,
+      fallbackBase,
+      includeTimestamp: autoTimestamp,
+      timestampDate: new Date(scriptGeneratedAt),
+    })
     const blob = new Blob([content], { type: mimeType })
     downloadGenericBlob(blob, safeName)
   }
@@ -841,18 +853,24 @@ export default function NetOptimizerPage() {
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2
-                  id="script-generator-heading"
-                  className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
-                >
-                  <Terminal className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                  <span>
-                    {pick(
-                      '3. Generator Skrip OS Nyata (Anti-Injection)',
-                      '3. Real OS Script Generator (Anti-Injection)',
-                    )}
-                  </span>
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    id="script-generator-heading"
+                    className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
+                  >
+                    <Terminal className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
+                    <span>
+                      {pick(
+                        '3. Generator Skrip OS Nyata (Anti-Injection)',
+                        '3. Real OS Script Generator (Anti-Injection)',
+                      )}
+                    </span>
+                  </h2>
+                  <CompletedTimestampBadge
+                    timestamp={scriptGeneratedAt}
+                    testId="script-completed-timestamp"
+                  />
+                </div>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
                   {pick(
                     'Tinjau perintah di bawah sebelum menyalin atau mengunduh. Seluruh argumen divalidasi ketat dan selalu memiliki perintah rollback ke DHCP otomatis.',
@@ -950,9 +968,12 @@ export default function NetOptimizerPage() {
                 const activeScript = scriptOutcome.scripts[activeOsTab]
                 const scriptMeta = DEFAULT_OS_FILENAMES[activeOsTab]
                 const customBase = osFileNames[activeOsTab]
+                const resolvedTimestamp = new Date(scriptGeneratedAt)
                 const resolvedFilename = sanitizeFilename(customBase, scriptMeta.ext, {
                   cliSafe: true,
                   fallbackBase: scriptMeta.fallbackBase,
+                  includeTimestamp: autoTimestamp,
+                  timestampDate: resolvedTimestamp,
                 })
                 return (
                   <div className="space-y-3">
@@ -969,6 +990,7 @@ export default function NetOptimizerPage() {
                           }
                           extension={scriptMeta.ext}
                           fallbackBase={scriptMeta.fallbackBase}
+                          timestampDate={resolvedTimestamp}
                         />
                       </div>
 
@@ -1068,9 +1090,12 @@ export default function NetOptimizerPage() {
             ) : (
               (() => {
                 const iosMeta = DEFAULT_OS_FILENAMES.ios
+                const resolvedTimestamp = new Date(scriptGeneratedAt)
                 const resolvedIosFilename = sanitizeFilename(osFileNames.ios, iosMeta.ext, {
                   cliSafe: true,
                   fallbackBase: iosMeta.fallbackBase,
+                  includeTimestamp: autoTimestamp,
+                  timestampDate: resolvedTimestamp,
                 })
                 return (
                   <div data-testid="ios-guide-panel" className="space-y-4">
@@ -1146,6 +1171,7 @@ export default function NetOptimizerPage() {
                             }
                             extension={iosMeta.ext}
                             fallbackBase={iosMeta.fallbackBase}
+                            timestampDate={resolvedTimestamp}
                           />
                         </div>
                       )}

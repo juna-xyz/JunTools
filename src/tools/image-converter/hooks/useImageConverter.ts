@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { classifyImageDecodeError } from '../../../core/bitmap-utils'
 import {
   downloadGenericBlob,
-  getDefaultStampedFileName,
   swapFileExtension,
 } from '../../../core/download'
 import {
@@ -18,6 +17,7 @@ import {
 } from '../../../core/image-decoder'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
+import { useAutoTimestamp } from '../../../core/preferences'
 import { createZipBlob, type ZipEntryInput } from '../../../core/zip'
 import type {
   ImageProcessTaskItem,
@@ -53,10 +53,12 @@ function resizeToMaxDimension(resize: ResizeOption): number | null {
 }
 
 export function useImageConverter() {
+  const { autoTimestamp } = useAutoTimestamp()
   const [items, setItems] = useState<ConverterQueueItem[]>([])
   const [rejectedFiles, setRejectedFiles] = useState<ConverterRejectedFile[]>([])
   const [settings, setSettings] = useState<ImageConverterSettings>(DEFAULT_CONVERTER_SETTINGS)
   const [customBaseName, setCustomBaseName] = useState<string | null>(null)
+  const [completedAt, setCompletedAt] = useState<number | null>(null)
   const [isImporting, setIsImporting] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isZipping, setIsZipping] = useState(false)
@@ -259,6 +261,7 @@ export function useImageConverter() {
 
   const updateSettings = useCallback((partial: Partial<ImageConverterSettings>) => {
     setSettings((prev) => ({ ...prev, ...partial }))
+    setCompletedAt(null)
     // Clear stale outputs when settings change
     setItems((prev) => prev.map((item) => ({ ...item, output: null, error: null })))
   }, [])
@@ -286,6 +289,7 @@ export function useImageConverter() {
     customBaseNameRef.current = null
     setCustomBaseName(null)
     setItems([])
+    setCompletedAt(null)
     setRejectedFiles([])
     setWorkerError(null)
     setIsProcessing(false)
@@ -344,6 +348,9 @@ export function useImageConverter() {
             )
           }
         }
+        if (isMountedRef.current && activeJobIdRef.current === jobId) {
+          setCompletedAt(Date.now())
+        }
       } finally {
         if (isMountedRef.current && activeJobIdRef.current === jobId) {
           activeJobIdRef.current = null
@@ -360,6 +367,7 @@ export function useImageConverter() {
 
     terminateWorker()
     setWorkerError(null)
+    setCompletedAt(null)
     setIsProcessing(true)
     setItems((prev) => prev.map((item) => ({ ...item, output: null, error: null })))
 
@@ -444,7 +452,15 @@ export function useImageConverter() {
         return
       }
 
-      if (msg.type === 'complete' || msg.type === 'cancelled') {
+      if (msg.type === 'complete') {
+        setCompletedAt(Date.now())
+        setIsProcessing(false)
+        setProgress(null)
+        terminateWorker()
+        return
+      }
+
+      if (msg.type === 'cancelled') {
         setIsProcessing(false)
         setProgress(null)
         terminateWorker()
@@ -485,6 +501,11 @@ export function useImageConverter() {
     [items],
   )
 
+  const completedDate = useMemo(
+    () => (completedAt ? new Date(completedAt) : undefined),
+    [completedAt],
+  )
+
   const getOutputFileName = useCallback(
     (item: ConverterQueueItem): string => {
       if (!item.output) {
@@ -493,7 +514,11 @@ export function useImageConverter() {
       const itemExt = mimeToExt(item.output.mime)
       if (items.length <= 1) {
         const fallbackBase = extractBaseName(item.name) || 'juntools-converted'
-        return sanitizeFilename(outputBaseName, itemExt, { fallbackBase })
+        return sanitizeFilename(outputBaseName, itemExt, {
+          fallbackBase,
+          includeTimestamp: autoTimestamp,
+          timestampDate: completedDate,
+        })
       }
       if (hasCustomBaseName && outputBaseName.trim().length > 0) {
         const completedIdx = completedItems.findIndex((c) => c.id === item.id)
@@ -503,12 +528,32 @@ export function useImageConverter() {
           index1Based,
           Math.max(1, completedItems.length),
           itemExt,
-          { fallbackBase: 'juntools-converted' },
+          {
+            fallbackBase: 'juntools-converted',
+            includeTimestamp: autoTimestamp,
+            timestampDate: completedDate,
+          },
         )
+      }
+      if (autoTimestamp) {
+        const fallbackBase = extractBaseName(item.name) || 'juntools-converted'
+        return sanitizeFilename(extractBaseName(item.output.fileName, itemExt), itemExt, {
+          fallbackBase,
+          includeTimestamp: true,
+          timestampDate: completedDate,
+        })
       }
       return item.output.fileName
     },
-    [completedItems, hasCustomBaseName, items.length, outputBaseName, settings.outputMime],
+    [
+      autoTimestamp,
+      completedDate,
+      completedItems,
+      hasCustomBaseName,
+      items.length,
+      outputBaseName,
+      settings.outputMime,
+    ],
   )
 
   const downloadSingle = useCallback(
@@ -546,10 +591,15 @@ export function useImageConverter() {
       }
       const zipBlob = await createZipBlob(entries, 0)
       if (!isMountedRef.current) return
-      const zipName =
+      const zipBase =
         hasCustomBaseName && outputBaseName.trim().length > 0
-          ? sanitizeFilename(outputBaseName, 'zip', { fallbackBase: 'juntools-converted' })
-          : getDefaultStampedFileName('juntools-converted', 'zip')
+          ? outputBaseName
+          : 'juntools-converted'
+      const zipName = sanitizeFilename(zipBase, 'zip', {
+        fallbackBase: 'juntools-converted',
+        includeTimestamp: autoTimestamp,
+        timestampDate: completedDate,
+      })
       downloadGenericBlob(zipBlob, zipName)
     } catch (err) {
       if (isMountedRef.current) {
@@ -564,11 +614,20 @@ export function useImageConverter() {
         setIsZipping(false)
       }
     }
-  }, [completedItems, getOutputFileName, hasCustomBaseName, isZipping, outputBaseName])
+  }, [
+    autoTimestamp,
+    completedDate,
+    completedItems,
+    getOutputFileName,
+    hasCustomBaseName,
+    isZipping,
+    outputBaseName,
+  ])
 
   return {
     items,
     completedItems,
+    completedAt,
     rejectedFiles,
     settings,
     outputBaseName,
