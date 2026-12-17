@@ -11,6 +11,7 @@ import { validatePdfFile } from '../../../core/file-validator'
 import { clampPdfRenderScale, MAX_IMAGE_PIXELS } from '../../../core/limits'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { parsePageRangeExpression } from '../../../core/page-range'
+import { useAutoTimestamp } from '../../../core/preferences'
 import { createZipBlob, type ZipEntryInput } from '../../../core/zip'
 import {
   DEFAULT_PDF_TO_IMAGE_SETTINGS,
@@ -43,10 +44,12 @@ function canvasToBlob(
 }
 
 export function usePdfToImage() {
+  const { autoTimestamp } = useAutoTimestamp()
   const [pdfInfo, setPdfInfo] = useState<LoadedPdfInfo | null>(null)
   const [settings, setSettings] = useState<PdfToImageSettings>(DEFAULT_PDF_TO_IMAGE_SETTINGS)
   const [outputBaseName, setOutputBaseName] = useState('')
   const [renderedPages, setRenderedPages] = useState<RenderedPageItem[]>([])
+  const [completedAt, setCompletedAt] = useState<number | null>(null)
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [isLoadingPdf, setIsLoadingPdf] = useState(false)
   const [isRendering, setIsRendering] = useState(false)
@@ -233,6 +236,7 @@ export function usePdfToImage() {
     setPdfInfo(null)
     setOutputBaseName('')
     setRenderedPages([])
+    setCompletedAt(null)
     setSettingsDirty(false)
     setError(null)
     setIsRendering(false)
@@ -252,6 +256,7 @@ export function usePdfToImage() {
     cancelledRef.current = false
     urlRegistryRef.current.revokeAll()
     setRenderedPages([])
+    setCompletedAt(null)
     setSettingsDirty(false)
     setError(null)
     setIsRendering(true)
@@ -340,6 +345,9 @@ export function usePdfToImage() {
           page.cleanup()
         }
       }
+      if (!cancelledRef.current && isMountedRef.current && total > 0) {
+        setCompletedAt(Date.now())
+      }
     } catch (err) {
       if (!cancelledRef.current && isMountedRef.current) {
         setError(
@@ -357,6 +365,11 @@ export function usePdfToImage() {
     }
   }, [fallbackBase, isRendering, outputBaseName, pdfInfo, settings.format, settings.scale, targetPageNumbers])
 
+  const completedDate = useMemo(
+    () => (completedAt ? new Date(completedAt) : undefined),
+    [completedAt],
+  )
+
   const getPageOutputFileName = useCallback(
     (item: RenderedPageItem): string => {
       const stem = fallbackBase
@@ -368,10 +381,15 @@ export function usePdfToImage() {
         item.pageNumber,
         totalCount,
         itemExt,
-        { fallbackBase: stem, suffixLabel: 'halaman' },
+        {
+          fallbackBase: stem,
+          suffixLabel: 'halaman',
+          includeTimestamp: autoTimestamp,
+          timestampDate: completedDate,
+        },
       )
     },
-    [fallbackBase, outputBaseName, renderedPages],
+    [autoTimestamp, completedDate, fallbackBase, outputBaseName, renderedPages],
   )
 
   const downloadSingle = useCallback(
@@ -398,6 +416,8 @@ export function usePdfToImage() {
       if (!isMountedRef.current) return
       const zipFileName = sanitizeFilename(outputBaseName || fallbackBase, 'zip', {
         fallbackBase,
+        includeTimestamp: autoTimestamp,
+        timestampDate: completedDate,
       })
       downloadGenericBlob(zipBlob, zipFileName)
     } catch (err) {
@@ -411,7 +431,7 @@ export function usePdfToImage() {
         setIsZipping(false)
       }
     }
-  }, [fallbackBase, getPageOutputFileName, isZipping, outputBaseName, pdfInfo, renderedPages])
+  }, [autoTimestamp, completedDate, fallbackBase, getPageOutputFileName, isZipping, outputBaseName, pdfInfo, renderedPages])
 
   const totalRenderedBytes = useMemo(
     () => renderedPages.reduce((sum, item) => sum + item.size, 0),
@@ -427,6 +447,7 @@ export function usePdfToImage() {
     parsedRange,
     targetPageNumbers,
     renderedPages,
+    completedAt,
     hasStaleResult: renderedPages.length > 0 && settingsDirty,
     totalRenderedBytes,
     isLoadingPdf,

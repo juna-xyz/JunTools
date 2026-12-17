@@ -10,6 +10,7 @@ import {
 } from '../../../core/image-decoder'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
+import { useAutoTimestamp } from '../../../core/preferences'
 import type {
   PdfConversionSettings,
   RotationDegrees,
@@ -45,6 +46,7 @@ function getDefaultPdfBaseName(): string {
 }
 
 export function useJpgToPdf() {
+  const { autoTimestamp } = useAutoTimestamp()
   const defaultBaseName = useMemo(() => getDefaultPdfBaseName(), [])
   const [items, setItems] = useState<ImageQueueItem[]>([])
   const [rejectedFiles, setRejectedFiles] = useState<RejectedFileError[]>([])
@@ -89,9 +91,19 @@ export function useJpgToPdf() {
     }
   }, [])
 
+  const timestampDate = useMemo(
+    () => (result ? new Date(result.generatedAt) : undefined),
+    [result],
+  )
+
   const safeOutputFileName = useMemo(
-    () => sanitizeFilename(outputFileName, 'pdf', { fallbackBase: defaultBaseName }),
-    [defaultBaseName, outputFileName],
+    () =>
+      sanitizeFilename(outputFileName, 'pdf', {
+        fallbackBase: defaultBaseName,
+        includeTimestamp: autoTimestamp,
+        timestampDate,
+      }),
+    [autoTimestamp, defaultBaseName, outputFileName, timestampDate],
   )
 
   const totalInputBytes = useMemo(

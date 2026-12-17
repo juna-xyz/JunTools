@@ -40,6 +40,7 @@ export interface ImageSrResult {
   elapsedMs: number
   engineLabel: string
   fromCache?: boolean
+  completedAt: number
 }
 
 export const DEFAULT_IMAGE_SR_SETTINGS: ImageSrSettings = {

@@ -144,6 +144,7 @@ export interface VideoSrResult {
   aiBackend?: string
   processedFrames?: number
   fromCache?: boolean
+  completedAt: number
 }
 
 export const DEFAULT_VIDEO_SR_SETTINGS: VideoSrSettings = {

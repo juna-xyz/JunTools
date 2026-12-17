@@ -1,8 +1,14 @@
-import { sanitizeFileNameWithExt, sanitizeFileStem, sanitizePdfFileName } from '../download'
+import { formatBatchFilename, sanitizeFilename, sanitizeFilenameBase } from '../filename'
 import { createZipBlob, type ZipEntryInput } from '../zip'
+import { DOC_PAPER_SIZES } from './vision'
 import type { ScannedDocPage } from '../../tools/doc-scanner/types'
 
 export type DocExportFormat = 'jpg' | 'png' | 'webp'
+
+export interface DocExportOptions {
+  includeTimestamp?: boolean
+  timestampDate?: Date
+}
 
 export interface DocExportOutput {
   blob: Blob
@@ -109,6 +115,7 @@ async function encodePageBlobAsFormat(
 export async function exportDocPagesAsPdf(
   pages: readonly ScannedDocPage[],
   baseName: string,
+  options?: DocExportOptions,
 ): Promise<DocExportOutput> {
   if (pages.length === 0) {
     throw new Error('Belum ada halaman dokumen untuk diekspor ke PDF.')
@@ -135,9 +142,25 @@ export async function exportDocPagesAsPdf(
     const imgW = embedded.width
     const imgH = embedded.height
     const landscape = imgW > imgH
-    // Fit cleanly into proportional A4 width without clipping content
-    const basePageWidth = landscape ? 841.89 : 595.28
-    const basePageHeight = Math.max(120, Math.round((basePageWidth * imgH) / imgW))
+    const explicitPreset =
+      page.paperSize && page.paperSize !== 'auto' && page.paperSize !== 'free'
+        ? page.paperSize
+        : null
+    const matchedSpecId = explicitPreset ?? page.detectedPaperSize ?? null
+    let basePageWidth = landscape ? 841.89 : 595.28
+    let basePageHeight = Math.max(120, Math.round((basePageWidth * imgH) / imgW))
+
+    if (matchedSpecId) {
+      const [pw, ph] = DOC_PAPER_SIZES[matchedSpecId].pdfPortraitPts
+      const targetW = landscape ? ph : pw
+      const targetH = landscape ? pw : ph
+      const targetRatio = targetW / targetH
+      const imgRatio = imgW / imgH
+      if (Math.abs(targetRatio - imgRatio) / targetRatio <= 0.08) {
+        basePageWidth = targetW
+        basePageHeight = targetH
+      }
+    }
 
     const pdfPage = pdfDoc.addPage([basePageWidth, basePageHeight])
     pdfPage.drawImage(embedded, {
@@ -154,7 +177,11 @@ export async function exportDocPagesAsPdf(
 
   return {
     blob: new Blob([safeBuffer], { type: 'application/pdf' }),
-    fileName: sanitizePdfFileName(baseName || 'scan-dokumen'),
+    fileName: sanitizeFilename(baseName || 'scan-dokumen', 'pdf', {
+      fallbackBase: 'scan-dokumen',
+      includeTimestamp: options?.includeTimestamp,
+      timestampDate: options?.timestampDate,
+    }),
   }
 }
 
@@ -163,13 +190,32 @@ export async function exportDocPageAsImage(
   format: DocExportFormat,
   baseName: string,
   pageNumber?: number,
+  options?: DocExportOptions,
 ): Promise<DocExportOutput> {
   const blob = await encodePageBlobAsFormat(page, format)
-  const suffix =
-    pageNumber !== undefined ? `-page-${String(pageNumber).padStart(2, '0')}` : ''
+  const fileName =
+    pageNumber !== undefined
+      ? formatBatchFilename(
+          baseName || 'scan-dokumen',
+          pageNumber,
+          Math.max(pageNumber, 1),
+          format,
+          {
+            fallbackBase: 'scan-dokumen',
+            suffixLabel: 'page',
+            includeTimestamp: options?.includeTimestamp,
+            timestampDate: options?.timestampDate,
+          },
+        )
+      : sanitizeFilename(baseName || 'scan-dokumen', format, {
+          fallbackBase: 'scan-dokumen',
+          includeTimestamp: options?.includeTimestamp,
+          timestampDate: options?.timestampDate,
+        })
+
   return {
     blob,
-    fileName: sanitizeFileNameWithExt(`${baseName || 'scan-dokumen'}${suffix}`, format),
+    fileName,
   }
 }
 
@@ -177,19 +223,26 @@ export async function exportDocPagesAsZip(
   pages: readonly ScannedDocPage[],
   format: DocExportFormat,
   baseName: string,
+  options?: DocExportOptions,
 ): Promise<DocExportOutput> {
   if (pages.length === 0) {
     throw new Error('Belum ada halaman dokumen untuk diekspor ke ZIP.')
   }
 
-  const safeBase = sanitizeFileStem(baseName || 'scan-dokumen', 'scan-dokumen')
-  const padWidth = Math.max(2, String(pages.length).length)
+  const safeBase = sanitizeFilenameBase(baseName || 'scan-dokumen', {
+    fallbackBase: 'scan-dokumen',
+  })
   const entries: ZipEntryInput[] = []
   for (let i = 0; i < pages.length; i += 1) {
     const imgBlob = await encodePageBlobAsFormat(pages[i], format)
     const raw = new Uint8Array(await imgBlob.arrayBuffer())
     entries.push({
-      name: `${safeBase}-page-${String(i + 1).padStart(padWidth, '0')}.${format}`,
+      name: formatBatchFilename(safeBase, i + 1, pages.length, format, {
+        fallbackBase: 'scan-dokumen',
+        suffixLabel: 'page',
+        includeTimestamp: options?.includeTimestamp,
+        timestampDate: options?.timestampDate,
+      }),
       data: raw,
     })
   }
@@ -197,6 +250,10 @@ export async function exportDocPagesAsZip(
   const zipBlob = await createZipBlob(entries, format === 'png' ? 6 : 0)
   return {
     blob: zipBlob,
-    fileName: sanitizeFileNameWithExt(baseName || 'scan-dokumen', 'zip'),
+    fileName: sanitizeFilename(baseName || 'scan-dokumen', 'zip', {
+      fallbackBase: 'scan-dokumen',
+      includeTimestamp: options?.includeTimestamp,
+      timestampDate: options?.timestampDate,
+    }),
   }
 }

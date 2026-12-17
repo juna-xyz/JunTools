@@ -5,6 +5,7 @@ import {
 } from '../../../core/download'
 import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { isSystemJunkFile } from '../../../core/platform'
+import { useAutoTimestamp } from '../../../core/preferences'
 import { sanitizeZipRelativePath } from '../../../core/zip'
 import type {
   ZipCompressionPreset,
@@ -40,6 +41,7 @@ function getDefaultZipBaseName(): string {
 }
 
 export function useZipCompressor() {
+  const { autoTimestamp } = useAutoTimestamp()
   const defaultBaseName = useMemo(() => getDefaultZipBaseName(), [])
   const [rawItems, setRawItems] = useState<ZipQueueItem[]>([])
   const [preset, setPreset] = useState<ZipCompressionPreset>('smart')
@@ -102,9 +104,19 @@ export function useZipCompressor() {
     : ZIP_SOFT_WARNING_DESKTOP_BYTES
   const showSoftWarning = totalActiveBytes > softWarningThreshold
 
+  const timestampDate = useMemo(
+    () => (result ? new Date(result.completedAt) : undefined),
+    [result],
+  )
+
   const safeOutputFileName = useMemo(
-    () => sanitizeFilename(outputFileName, 'zip', { fallbackBase: defaultBaseName }),
-    [defaultBaseName, outputFileName],
+    () =>
+      sanitizeFilename(outputFileName, 'zip', {
+        fallbackBase: defaultBaseName,
+        includeTimestamp: autoTimestamp,
+        timestampDate,
+      }),
+    [autoTimestamp, defaultBaseName, outputFileName, timestampDate],
   )
 
   const addEntries = useCallback((entries: readonly DroppedFileEntry[]) => {
@@ -215,6 +227,7 @@ export function useZipCompressor() {
           skippedFiles: msg.skippedFiles,
           entryNames: msg.entryNames,
           preset,
+          completedAt: Date.now(),
         })
         setIsCompressing(false)
         setProgress(null)

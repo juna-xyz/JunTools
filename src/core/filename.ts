@@ -1,3 +1,5 @@
+import { formatDateTimeStamp } from './format'
+
 const WINDOWS_RESERVED_BASENAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
 const DEFAULT_FALLBACK_BASE = 'juntools-file'
 const DEFAULT_MAX_CHARS = 80
@@ -18,12 +20,16 @@ export interface SanitizeFilenameOptions {
   fallbackBase?: string
   maxLength?: number
   cliSafe?: boolean
+  includeTimestamp?: boolean
+  timestampDate?: Date
 }
 
 export interface FormatBatchFilenameOptions {
   fallbackBase?: string
   suffixLabel?: string
   cliSafe?: boolean
+  includeTimestamp?: boolean
+  timestampDate?: Date
 }
 
 /**
@@ -277,10 +283,63 @@ export function sanitizeFilenameBase(
   return sanitizeStemInternal(rawBase, fallbackBase, maxChars, maxBytes, cliSafe, '', 0)
 }
 
+const TRAILING_TIMESTAMP_PATTERN = /(?:[_-]\d{4}-\d{2}-\d{2}_\d{2}-\d{2}|[_-](?:19|20)\d{6})+$/
+
+function stripTrailingTimestamp(stem: string): string {
+  let current = stem.replace(/[._\s-]+$/g, '')
+  while (TRAILING_TIMESTAMP_PATTERN.test(current)) {
+    current = current.replace(TRAILING_TIMESTAMP_PATTERN, '').replace(/[._\s-]+$/g, '')
+  }
+  return current
+}
+
+/**
+ * Appends a local `YYYY-MM-DD_HH-mm` timestamp suffix onto a filename stem while
+ * stripping any duplicate trailing timestamp and enforcing char / 200-byte UTF-8 caps.
+ */
+export function appendTimestampToBase(
+  rawBase: string,
+  date: Date = new Date(),
+  cliSafe: boolean = false,
+  options?: Pick<SanitizeFilenameBaseOptions, 'fallbackBase' | 'maxLength' | 'maxBytes'>,
+): string {
+  const maxChars = resolveMaxChars(options?.maxLength)
+  const maxBytes = resolveMaxBytes(options?.maxBytes)
+  const fallbackBase = options?.fallbackBase ?? DEFAULT_FALLBACK_BASE
+  const stampSuffix = `_${formatDateTimeStamp(date)}`
+
+  if (maxChars <= stampSuffix.length + 1 || maxBytes <= stampSuffix.length + 1) {
+    return truncateToCharsAndUtf8Bytes(stampSuffix.replace(/^_+/, ''), maxChars, maxBytes) || 'f'
+  }
+
+  const budgetChars = maxChars - stampSuffix.length
+  const budgetBytes = maxBytes - stampSuffix.length
+  const cleanFallback = stripTrailingTimestamp(fallbackBase) || DEFAULT_FALLBACK_BASE
+
+  const sanitized = sanitizeFilenameBase(rawBase, {
+    fallbackBase: cleanFallback,
+    maxLength: budgetChars,
+    maxBytes: budgetBytes,
+    cliSafe,
+  })
+  let stripped = stripTrailingTimestamp(sanitized)
+  if (!stripped) {
+    const safeFallback = sanitizeFilenameBase(cleanFallback, {
+      fallbackBase: DEFAULT_FALLBACK_BASE,
+      maxLength: budgetChars,
+      maxBytes: budgetBytes,
+      cliSafe,
+    })
+    stripped = stripTrailingTimestamp(safeFallback) || 'juntools'
+  }
+
+  return `${truncateToCharsAndUtf8Bytes(stripped, budgetChars, budgetBytes)}${stampSuffix}`
+}
+
 /**
  * Sanitizes a filename base and locks a clean normalized extension (`${stem}.${cleanExt}`),
- * stripping any repeated trailing `.${cleanExt}` from user input and guaranteeing total byte
- * length never exceeds 200 UTF-8 bytes.
+ * stripping any repeated trailing `.${cleanExt}` from user input, optionally appending
+ * a local `YYYY-MM-DD_HH-mm` timestamp, and guaranteeing total byte length never exceeds 200 UTF-8 bytes.
  */
 export function sanitizeFilename(
   rawBase: string,
@@ -292,6 +351,41 @@ export function sanitizeFilename(
   const maxStemBytes = Math.max(1, HARD_MAX_BYTES - (1 + cleanExt.length))
   const cliSafe = Boolean(options?.cliSafe)
   const fallbackBase = options?.fallbackBase ?? DEFAULT_FALLBACK_BASE
+
+  if (options?.includeTimestamp) {
+    const stampSuffix = `_${formatDateTimeStamp(options.timestampDate)}`
+    if (maxChars > stampSuffix.length + 1 && maxStemBytes > stampSuffix.length + 1) {
+      const budgetChars = maxChars - stampSuffix.length
+      const budgetBytes = maxStemBytes - stampSuffix.length
+      const cleanFallback = stripTrailingTimestamp(fallbackBase) || DEFAULT_FALLBACK_BASE
+      const safeStem = sanitizeStemInternal(
+        rawBase,
+        cleanFallback,
+        budgetChars,
+        budgetBytes,
+        cliSafe,
+        cleanExt,
+        0,
+      )
+      let stripped = stripTrailingTimestamp(safeStem)
+      if (!stripped) {
+        stripped =
+          stripTrailingTimestamp(
+            sanitizeStemInternal(
+              cleanFallback,
+              DEFAULT_FALLBACK_BASE,
+              budgetChars,
+              budgetBytes,
+              cliSafe,
+              cleanExt,
+              1,
+            ),
+          ) || 'juntools'
+      }
+      const boundedStem = truncateToCharsAndUtf8Bytes(stripped, budgetChars, budgetBytes)
+      return `${boundedStem}${stampSuffix}.${cleanExt}`
+    }
+  }
 
   const safeStem = sanitizeStemInternal(
     rawBase,
@@ -308,7 +402,7 @@ export function sanitizeFilename(
 
 /**
  * Formats a zero-padded batch output filename (`stem-01.jpg` or `stem-${suffixLabel}-01.pdf`)
- * with full filename sanitization and UTF-8 byte-length bounds.
+ * with full filename sanitization, optional local timestamp, and UTF-8 byte-length bounds.
  */
 export function formatBatchFilename(
   rawBase: string,
@@ -336,15 +430,22 @@ export function formatBatchFilename(
     : ''
 
   const batchSuffix = cleanLabel ? `-${cleanLabel}-${padded}` : `-${padded}`
-  const suffixAndExtBytes = utf8Encoder.encode(`${batchSuffix}.${cleanExt}`).byteLength
+  const stampPrefix = options?.includeTimestamp
+    ? `_${formatDateTimeStamp(options.timestampDate)}`
+    : ''
+  const fullSuffix = `${stampPrefix}${batchSuffix}`
+  const suffixAndExtBytes = utf8Encoder.encode(`${fullSuffix}.${cleanExt}`).byteLength
   const maxStemBytes = Math.max(1, HARD_MAX_BYTES - suffixAndExtBytes)
-  const maxStemChars = Math.max(16, DEFAULT_MAX_CHARS - batchSuffix.length)
+  const maxStemChars = Math.max(12, DEFAULT_MAX_CHARS - fullSuffix.length)
   const cliSafe = Boolean(options?.cliSafe)
   const fallbackBase = options?.fallbackBase ?? DEFAULT_FALLBACK_BASE
+  const effectiveFallback = options?.includeTimestamp
+    ? stripTrailingTimestamp(fallbackBase) || DEFAULT_FALLBACK_BASE
+    : fallbackBase
 
-  const safeStem = sanitizeStemInternal(
+  let safeStem = sanitizeStemInternal(
     rawBase,
-    fallbackBase,
+    effectiveFallback,
     maxStemChars,
     maxStemBytes,
     cliSafe,
@@ -352,7 +453,26 @@ export function formatBatchFilename(
     0,
   )
 
-  return `${safeStem}${batchSuffix}.${cleanExt}`
+  if (options?.includeTimestamp) {
+    let stripped = stripTrailingTimestamp(safeStem)
+    if (!stripped) {
+      stripped =
+        stripTrailingTimestamp(
+          sanitizeStemInternal(
+            effectiveFallback,
+            DEFAULT_FALLBACK_BASE,
+            maxStemChars,
+            maxStemBytes,
+            cliSafe,
+            cleanExt,
+            1,
+          ),
+        ) || 'juntools'
+    }
+    safeStem = truncateToCharsAndUtf8Bytes(stripped, maxStemChars, maxStemBytes)
+  }
+
+  return `${safeStem}${fullSuffix}.${cleanExt}`
 }
 
 /**

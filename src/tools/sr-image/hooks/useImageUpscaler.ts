@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { classifyImageDecodeError } from '../../../core/bitmap-utils'
-import { downloadGenericBlob, sanitizeFileNameWithExt } from '../../../core/download'
+import { downloadGenericBlob } from '../../../core/download'
+import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { validateUniversalImageFile } from '../../../core/file-validator'
 import {
   canUseImageWorker,
@@ -11,6 +12,7 @@ import { assertSafeImageDimensions, clampCanvasDimensions } from '../../../core/
 import { formatBytes } from '../../../core/format'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
+import { useAutoTimestamp } from '../../../core/preferences'
 import {
   AI_SR_MODELS,
   AiSrAbortedError,
@@ -158,6 +160,7 @@ function renderPixelsToHtmlCanvasBlob(
 }
 
 export function useImageUpscaler() {
+  const { autoTimestamp } = useAutoTimestamp()
   const [image, setImage] = useState<LoadedSrImageInfo | null>(null)
   const [settings, setSettings] = useState<ImageSrSettings>(() => {
     const mobile = detectMobileViewport()
@@ -327,9 +330,10 @@ export function useImageUpscaler() {
         setImage(loaded)
         const ext = mimeToExt(settings.outputMime)
         setOutputFileName(
-          sanitizeFileNameWithExt(
+          sanitizeFilename(
             defaultOutputStem(loaded.name, settings.level, settings.scale),
             ext,
+            { fallbackBase: 'junsr-image' },
           ),
         )
       } catch (err) {
@@ -355,7 +359,9 @@ export function useImageUpscaler() {
         if (image) {
           const ext = mimeToExt(updated.outputMime)
           setOutputFileName(
-            sanitizeFileNameWithExt(defaultOutputStem(image.name, level, nextScale), ext),
+            sanitizeFilename(defaultOutputStem(image.name, level, nextScale), ext, {
+              fallbackBase: 'junsr-image',
+            }),
           )
         }
         return updated
@@ -372,7 +378,9 @@ export function useImageUpscaler() {
         if (image && (partial.scale !== undefined || partial.outputMime !== undefined)) {
           const ext = mimeToExt(next.outputMime)
           setOutputFileName(
-            sanitizeFileNameWithExt(defaultOutputStem(image.name, next.level, next.scale), ext),
+            sanitizeFilename(defaultOutputStem(image.name, next.level, next.scale), ext, {
+              fallbackBase: 'junsr-image',
+            }),
           )
         }
         return next
@@ -494,10 +502,17 @@ export function useImageUpscaler() {
         resultPreviewUrlRef.current = previewUrl
 
         const ext = mimeToExt(encoded.mime)
-        const safeName = sanitizeFileNameWithExt(
-          outputFileName || defaultOutputStem(loaded.name, currentSettings.level, currentSettings.scale),
-          ext,
+        const completedAt = Date.now()
+        const fallbackBase = defaultOutputStem(
+          loaded.name,
+          currentSettings.level,
+          currentSettings.scale,
         )
+        const safeName = sanitizeFilename(outputFileName, ext, {
+          fallbackBase,
+          includeTimestamp: autoTimestamp,
+          timestampDate: new Date(completedAt),
+        })
 
         setResult({
           blob: encoded.blob,
@@ -513,6 +528,7 @@ export function useImageUpscaler() {
           level: currentSettings.level,
           elapsedMs: Math.round(performance.now() - startMs),
           engineLabel: 'DSP Canvas',
+          completedAt,
         })
       } catch (err) {
         if (isMountedRef.current && activeJobIdRef.current === jobId) {
@@ -526,7 +542,7 @@ export function useImageUpscaler() {
         }
       }
     },
-    [isMobileViewport, outputFileName],
+    [autoTimestamp, isMobileViewport, outputFileName],
   )
 
   const runAiUpscale = useCallback(
@@ -668,10 +684,17 @@ export function useImageUpscaler() {
         resultPreviewUrlRef.current = previewUrl
 
         const ext = mimeToExt(encoded.mime)
-        const safeName = sanitizeFileNameWithExt(
-          outputFileName || defaultOutputStem(loaded.name, currentSettings.level, currentSettings.scale),
-          ext,
+        const completedAt = Date.now()
+        const fallbackBase = defaultOutputStem(
+          loaded.name,
+          currentSettings.level,
+          currentSettings.scale,
         )
+        const safeName = sanitizeFilename(outputFileName, ext, {
+          fallbackBase,
+          includeTimestamp: autoTimestamp,
+          timestampDate: new Date(completedAt),
+        })
 
         setResult({
           blob: encoded.blob,
@@ -688,6 +711,7 @@ export function useImageUpscaler() {
           elapsedMs: Math.round(performance.now() - startMs),
           engineLabel: formatAiBackendLabel(aiResult.backend),
           fromCache: aiResult.fromCache,
+          completedAt,
         })
       } catch (err) {
         if (
@@ -711,7 +735,7 @@ export function useImageUpscaler() {
         }
       }
     },
-    [isMobileViewport, outputFileName, refreshCacheStatus],
+    [autoTimestamp, isMobileViewport, outputFileName, refreshCacheStatus],
   )
 
   const startUpscale = useCallback(() => {
@@ -781,10 +805,13 @@ export function useImageUpscaler() {
         resultPreviewUrlRef.current = previewUrl
 
         const ext = mimeToExt(msg.outputMime)
-        const safeName = sanitizeFileNameWithExt(
-          outputFileName || defaultOutputStem(image.name, settings.level, settings.scale),
-          ext,
-        )
+        const completedAt = Date.now()
+        const fallbackBase = defaultOutputStem(image.name, settings.level, settings.scale)
+        const safeName = sanitizeFilename(outputFileName, ext, {
+          fallbackBase,
+          includeTimestamp: autoTimestamp,
+          timestampDate: new Date(completedAt),
+        })
 
         setResult({
           blob,
@@ -800,6 +827,7 @@ export function useImageUpscaler() {
           level: settings.level,
           elapsedMs: msg.elapsedMs,
           engineLabel: 'DSP Worker',
+          completedAt,
         })
 
         setIsProcessing(false)
@@ -843,6 +871,7 @@ export function useImageUpscaler() {
     }
     worker.postMessage(request)
   }, [
+    autoTimestamp,
     image,
     isProcessing,
     outputFileName,
@@ -856,9 +885,20 @@ export function useImageUpscaler() {
   const downloadResult = useCallback(() => {
     if (!result) return
     const ext = mimeToExt(result.mime)
-    const safeName = sanitizeFileNameWithExt(outputFileName || result.fileName, ext)
+    const fallbackBase = image
+      ? defaultOutputStem(image.name, result.level, settings.scale)
+      : extractBaseName(result.fileName, ext) || 'upscaled'
+    const safeName = sanitizeFilename(
+      outputFileName || extractBaseName(result.fileName, ext),
+      ext,
+      {
+        fallbackBase,
+        includeTimestamp: autoTimestamp,
+        timestampDate: new Date(result.completedAt),
+      },
+    )
     downloadGenericBlob(result.blob, safeName)
-  }, [outputFileName, result])
+  }, [autoTimestamp, image, outputFileName, result, settings.scale])
 
   return {
     image,

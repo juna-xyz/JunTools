@@ -3,6 +3,7 @@ import { downloadGenericBlob, getDefaultStampedFileName } from '../../../core/do
 import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { validatePdfFile } from '../../../core/file-validator'
 import { filterMixedSystemJunk } from '../../../core/platform'
+import { useAutoTimestamp } from '../../../core/preferences'
 import type {
   PdfToolsWorkerRequest,
   PdfToolsWorkerResponse,
@@ -24,6 +25,7 @@ function getDefaultMergeBaseName(): string {
 }
 
 export function useMergePdf() {
+  const { autoTimestamp } = useAutoTimestamp()
   const defaultBaseName = useMemo(() => getDefaultMergeBaseName(), [])
   const [items, setItems] = useState<MergePdfQueueItem[]>([])
   const [rejectedFiles, setRejectedFiles] = useState<MergePdfRejectedFile[]>([])
@@ -146,9 +148,19 @@ export function useMergePdf() {
     [ensureWorker],
   )
 
+  const timestampDate = useMemo(
+    () => (result ? new Date(result.completedAt) : undefined),
+    [result],
+  )
+
   const safeOutputFileName = useMemo(
-    () => sanitizeFilename(outputFileName, 'pdf', { fallbackBase: defaultBaseName }),
-    [defaultBaseName, outputFileName],
+    () =>
+      sanitizeFilename(outputFileName, 'pdf', {
+        fallbackBase: defaultBaseName,
+        includeTimestamp: autoTimestamp,
+        timestampDate,
+      }),
+    [autoTimestamp, defaultBaseName, outputFileName, timestampDate],
   )
 
   const addFiles = useCallback(
@@ -311,6 +323,7 @@ export function useMergePdf() {
           inputSize: snapshotInputSize,
           pageCount: msg.pageCount,
           fileCount: snapshotFileCount,
+          completedAt: Date.now(),
         })
         setIsMerging(false)
         setProgress(null)

@@ -25,6 +25,7 @@ export interface ZipArchiveResult {
   skippedFiles: ZipSkippedFileReport[]
   entryNames: string[]
   preset: ZipCompressionPreset
+  completedAt: number
 }
 
 export interface ZipPresetOption {

@@ -1,4 +1,9 @@
-import type { DocFilterId, DocQuad } from '../../core/doc-scanner/vision'
+import type {
+  DocFilterId,
+  DocPaperSizePreset,
+  DocQuad,
+  StandardPaperSizeId,
+} from '../../core/doc-scanner/vision'
 
 export type DocCaptureMode = 'auto' | 'manual'
 
@@ -20,6 +25,10 @@ export interface ScannedDocPage {
   createdAtMs: number
   perceptualHash: string
   perceptualHashRotated?: string
+  paperSize?: DocPaperSizePreset
+  detectedPaperSize?: StandardPaperSizeId | null
+  fineDeskewAngleDeg?: number
+  detectionEngine?: 'ai' | 'cv'
 }
 
 export interface DuplicatePageAlert {
@@ -40,4 +49,7 @@ export interface PendingCropDraft {
   filter: DocFilterId
   detectedConfidence: number
   sourceLabel: string
+  paperSize?: DocPaperSizePreset
+  detectedPaperSize?: StandardPaperSizeId | null
+  detectionEngine?: 'ai' | 'cv'
 }

@@ -20,6 +20,7 @@ import {
 } from 'react'
 import { Link } from 'react-router'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
 import {
@@ -583,6 +584,7 @@ export default function NetSpeedtestPage() {
 
   const [dohRunning, setDohRunning] = useState(false)
   const [dohResults, setDohResults] = useState<DohResult[]>(() => savedMetrics.dohResults ?? [])
+  const [dohCompletedAt, setDohCompletedAt] = useState<number | null>(null)
   const [dohStopped, setDohStopped] = useState(false)
 
   const speedAbortRef = useRef<AbortController | null>(null)
@@ -667,6 +669,7 @@ export default function NetSpeedtestPage() {
     setDohRunning(true)
     setDohStopped(false)
     setDohResults([])
+    setDohCompletedAt(null)
 
     try {
       const completed = await benchmarkAllResolvers(
@@ -677,6 +680,7 @@ export default function NetSpeedtestPage() {
       )
       if (!controller.signal.aborted && completed.length > 0) {
         saveDohMetrics(completed)
+        setDohCompletedAt(Date.now())
       }
     } finally {
       setDohRunning(false)
@@ -720,13 +724,19 @@ export default function NetSpeedtestPage() {
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2
-                  id="speedtest-section-heading"
-                  className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
-                >
-                  <Activity className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                  <span>{pick('Speedtest Jaringan Nyata', 'Real Network Speedtest')}</span>
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    id="speedtest-section-heading"
+                    className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
+                  >
+                    <Activity className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
+                    <span>{pick('Speedtest Jaringan Nyata', 'Real Network Speedtest')}</span>
+                  </h2>
+                  <CompletedTimestampBadge
+                    timestamp={result.finishedAt}
+                    testId="speedtest-completed-timestamp"
+                  />
+                </div>
                 <p data-testid="speedtest-status-text" className="mt-0.5 text-xs text-[#A1A1AA]">
                   {getPhaseLabel(phase, pingCount, pick)}
                 </p>
@@ -874,13 +884,19 @@ export default function NetSpeedtestPage() {
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2
-                  id="doh-section-heading"
-                  className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
-                >
-                  <Zap className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                  <span>{pick('Benchmark Latensi DNS-over-HTTPS (DoH)', 'DNS-over-HTTPS (DoH) Latency Benchmark')}</span>
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    id="doh-section-heading"
+                    className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
+                  >
+                    <Zap className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
+                    <span>{pick('Benchmark Latensi DNS-over-HTTPS (DoH)', 'DNS-over-HTTPS (DoH) Latency Benchmark')}</span>
+                  </h2>
+                  <CompletedTimestampBadge
+                    timestamp={dohCompletedAt}
+                    testId="doh-completed-timestamp"
+                  />
+                </div>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
                   {pick(
                     `Mengirim 1 pemanasan koneksi + ${DOH_TIMED_SAMPLES} kueri DNS nyata (RFC 8484) berurutan ke tiap resolver menggunakan `,

@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
@@ -30,7 +31,7 @@ import {
 } from '../../core/filename'
 import { formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
-import { useT } from '../../core/preferences'
+import { useAutoTimestamp, useT } from '../../core/preferences'
 import {
   IMAGE_SR_LEVELS,
   type ImageSrLevelId,
@@ -58,6 +59,7 @@ function mimeExt(mime: ImageSrOutputMime): string {
 
 export default function ImageUpscalerPage() {
   const { locale, pick } = useT()
+  const { autoTimestamp } = useAutoTimestamp()
   const {
     image,
     settings,
@@ -113,7 +115,11 @@ export default function ImageUpscalerPage() {
   const liveShareFileName = sanitizeFilename(
     normalizedOutputBase || (result ? extractBaseName(result.fileName, resultExt) : ''),
     resultExt,
-    { fallbackBase },
+    {
+      fallbackBase,
+      includeTimestamp: autoTimestamp,
+      timestampDate: result ? new Date(result.completedAt) : undefined,
+    },
   )
 
   const handleClearCache = async () => {
@@ -345,6 +351,7 @@ export default function ImageUpscalerPage() {
                                 : pick('Model Di-cache', 'Cached Now')}
                             </span>
                           )}
+                          <CompletedTimestampBadge timestamp={result.completedAt} />
                         </div>
                         <p className="pl-7 font-mono text-xs tabular-nums text-[#A1A1AA]">
                           {result.inputWidth}×{result.inputHeight} →{' '}
@@ -708,6 +715,7 @@ export default function ImageUpscalerPage() {
                     onChange={setOutputFileName}
                     extension={targetExt}
                     fallbackBase={fallbackBase}
+                    timestampDate={result ? new Date(result.completedAt) : undefined}
                     disabled={isProcessing}
                   />
                 </div>

@@ -9,14 +9,18 @@ export type LocaleCode = 'id' | 'en'
 
 export const THEME_STORAGE_KEY = 'juntools.theme'
 export const LOCALE_STORAGE_KEY = 'juntools.locale'
+export const AUTO_TIMESTAMP_STORAGE_KEY = 'juntools.autoTimestamp'
 
 export interface PreferencesContextValue {
   theme: ThemeMode
   locale: LocaleCode
+  autoTimestamp: boolean
   setTheme: (next: ThemeMode) => void
   toggleTheme: () => void
   setLocale: (next: LocaleCode) => void
   toggleLocale: () => void
+  setAutoTimestamp: (next: boolean) => void
+  toggleAutoTimestamp: () => void
 }
 
 export const PreferencesContext = createContext<PreferencesContextValue | null>(null)
@@ -38,6 +42,16 @@ export function readStoredLocale(): LocaleCode {
     return raw === 'en' || raw === 'id' ? raw : 'id'
   } catch {
     return 'id'
+  }
+}
+
+export function readStoredAutoTimestamp(): boolean {
+  if (typeof window === 'undefined') return true
+  try {
+    const raw = window.localStorage.getItem(AUTO_TIMESTAMP_STORAGE_KEY)
+    return raw === 'false' ? false : true
+  } catch {
+    return true
   }
 }
 
@@ -83,6 +97,11 @@ export function useTheme() {
 export function useLocale() {
   const { locale, setLocale, toggleLocale } = usePreferences()
   return { locale, setLocale, toggleLocale }
+}
+
+export function useAutoTimestamp() {
+  const { autoTimestamp, setAutoTimestamp, toggleAutoTimestamp } = usePreferences()
+  return { autoTimestamp, setAutoTimestamp, toggleAutoTimestamp }
 }
 
 export function useT() {

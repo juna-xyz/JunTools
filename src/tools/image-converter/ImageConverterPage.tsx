@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
@@ -57,6 +58,7 @@ export default function ImageConverterPage() {
   const {
     items,
     completedItems,
+    completedAt,
     rejectedFiles,
     settings,
     outputBaseName,
@@ -228,12 +230,15 @@ export default function ImageConverterPage() {
               className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4 sm:flex-row sm:items-center"
             >
               <div className="space-y-0.5">
-                <p className="text-sm font-medium text-[#F4F4F5]">
-                  {pick(
-                    `${completedItems.length} gambar selesai dikonversi ke ${formatShortTarget(settings.outputMime)}`,
-                    `${completedItems.length} image(s) converted to ${formatShortTarget(settings.outputMime)}`,
-                  )}
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium text-[#F4F4F5]">
+                    {pick(
+                      `${completedItems.length} gambar selesai dikonversi ke ${formatShortTarget(settings.outputMime)}`,
+                      `${completedItems.length} image(s) converted to ${formatShortTarget(settings.outputMime)}`,
+                    )}
+                  </p>
+                  <CompletedTimestampBadge timestamp={completedAt} />
+                </div>
                 <p className="font-mono text-xs tabular-nums text-[#A1A1AA]">
                   {formatBytes(totals.completedInputBytes)} →{' '}
                   <span className="text-[#F4F4F5]">{formatBytes(totals.completedOutputBytes)}</span>{' '}
@@ -555,6 +560,7 @@ export default function ImageConverterPage() {
                     onChange={setOutputBaseName}
                     extension={isBatch ? 'zip' : singleExt}
                     fallbackBase={isBatch ? 'juntools-converted' : singleFallback}
+                    timestampDate={completedAt ? new Date(completedAt) : undefined}
                     disabled={isProcessing}
                     batchCount={isBatch ? items.length : undefined}
                     batchItemExt={isBatch ? targetExt : undefined}

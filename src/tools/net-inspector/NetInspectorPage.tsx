@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { calculateIpv4Cidr } from '../../core/net/cidr'
 import { collectDeviceProfile } from '../../core/net/device-profile'
 import {
@@ -43,15 +44,18 @@ export default function NetInspectorPage() {
   const { locale, pick } = useT()
   const consent = useJunNetConsent()
   const [device] = useState(() => collectDeviceProfile())
+  const [inspectedAt] = useState<number>(() => Date.now())
 
   const [cidrInput, setCidrInput] = useState('192.168.1.10/24')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
   const [webrtcRunning, setWebrtcRunning] = useState(false)
   const [webrtcResult, setWebrtcResult] = useState<WebRtcCheckResult | null>(null)
+  const [webrtcCheckedAt, setWebrtcCheckedAt] = useState<number | null>(null)
 
   const [traceRunning, setTraceRunning] = useState(false)
   const [traceInfo, setTraceInfo] = useState<CloudflareTraceInfo | null>(null)
+  const [traceCheckedAt, setTraceCheckedAt] = useState<number | null>(null)
   const [traceError, setTraceError] = useState<string | null>(null)
   const traceAbortRef = useRef<AbortController | null>(null)
 
@@ -75,6 +79,7 @@ export default function NetInspectorPage() {
     try {
       const res = await runLocalWebRtcCheck()
       setWebrtcResult(res)
+      setWebrtcCheckedAt(Date.now())
     } finally {
       setWebrtcRunning(false)
     }
@@ -89,6 +94,7 @@ export default function NetInspectorPage() {
     try {
       const info = await fetchConnectionTrace(controller.signal)
       setTraceInfo(info)
+      setTraceCheckedAt(Date.now())
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
         setTraceError(
@@ -440,13 +446,19 @@ export default function NetInspectorPage() {
             className="space-y-4 rounded-lg border border-white/[0.08] bg-[#111216] p-4 sm:p-5"
           >
             <div>
-              <h2
-                id="privacy-inspector-heading"
-                className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
-              >
-                <Eye className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                <span>Client Connection &amp; Privacy Inspector</span>
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2
+                  id="privacy-inspector-heading"
+                  className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]"
+                >
+                  <Eye className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
+                  <span>Client Connection &amp; Privacy Inspector</span>
+                </h2>
+                <CompletedTimestampBadge
+                  timestamp={inspectedAt}
+                  testId="inspector-completed-timestamp"
+                />
+              </div>
               <p className="mt-0.5 text-xs text-[#A1A1AA]">
                 {pick(
                   'Menampilkan informasi koneksi & sidik jari teknis yang benar-benar terlihat oleh skrip sisi-klien di browser Anda saat ini.',
@@ -524,6 +536,11 @@ export default function NetInspectorPage() {
                         : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-200'
                     }`}
                   >
+                    <CompletedTimestampBadge
+                      timestamp={webrtcCheckedAt}
+                      testId="webrtc-completed-timestamp"
+                      className="mb-2"
+                    />
                     <p>{webrtcResult.summary}</p>
                     {webrtcResult.candidates.length > 0 && (
                       <ul className="mt-2 space-y-1 font-mono text-[11px]">
@@ -580,29 +597,35 @@ export default function NetInspectorPage() {
                 )}
 
                 {traceInfo && (
-                  <dl
-                    data-testid="inspector-trace-result"
-                    className="grid grid-cols-2 gap-2 rounded-md border border-white/[0.08] bg-[#111216] p-3 font-mono text-[11px]"
-                  >
-                    <div>
-                      <dt className="text-[#71717A]">TLS</dt>
-                      <dd className="text-[#F4F4F5]">{traceInfo.tls ?? '—'}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#71717A]">HTTP</dt>
-                      <dd className="text-[#F4F4F5]">{traceInfo.http ?? '—'}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#71717A]">Edge Colo / Loc</dt>
-                      <dd className="text-[#F4F4F5]">
-                        {traceInfo.colo ?? '—'} {traceInfo.loc ? `(${traceInfo.loc})` : ''}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#71717A]">Key Exchange</dt>
-                      <dd className="text-[#F4F4F5]">{traceInfo.kex ?? '—'}</dd>
-                    </div>
-                  </dl>
+                  <div className="space-y-2">
+                    <CompletedTimestampBadge
+                      timestamp={traceCheckedAt}
+                      testId="trace-completed-timestamp"
+                    />
+                    <dl
+                      data-testid="inspector-trace-result"
+                      className="grid grid-cols-2 gap-2 rounded-md border border-white/[0.08] bg-[#111216] p-3 font-mono text-[11px]"
+                    >
+                      <div>
+                        <dt className="text-[#71717A]">TLS</dt>
+                        <dd className="text-[#F4F4F5]">{traceInfo.tls ?? '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#71717A]">HTTP</dt>
+                        <dd className="text-[#F4F4F5]">{traceInfo.http ?? '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#71717A]">Edge Colo / Loc</dt>
+                        <dd className="text-[#F4F4F5]">
+                          {traceInfo.colo ?? '—'} {traceInfo.loc ? `(${traceInfo.loc})` : ''}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#71717A]">Key Exchange</dt>
+                        <dd className="text-[#F4F4F5]">{traceInfo.kex ?? '—'}</dd>
+                      </div>
+                    </dl>
+                  </div>
                 )}
               </div>
             </div>

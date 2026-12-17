@@ -169,8 +169,8 @@ export function LandingPage() {
 
   useEffect(() => {
     document.title = pick(
-      'JunTools v2.5 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan',
-      'JunTools v2.5 — Privacy-First File, Media, AI Super Resolution & Network Suite',
+      'JunTools v2.6 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan',
+      'JunTools v2.6 — Privacy-First File, Media, AI Super Resolution & Network Suite',
     )
   }, [pick])
 
@@ -257,12 +257,12 @@ export function LandingPage() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded border border-white/[0.10] bg-[#111216] px-2 py-0.5 font-mono text-[11px] font-medium text-[#38BDF8]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#38BDF8]" aria-hidden="true" />
-            v2.5
+            v2.6
           </span>
           <span className="font-mono text-[11px] text-zinc-400">
             {pick(
-              'Ubah nama file sebelum unduh · Foto Dokumen & JunSR 3-Level',
-              'Custom filename renaming before download · Upgraded Doc Scanner & 3-Level JunSR',
+              'Scan Dokumen AI Hybrid + Ukuran Kertas & Auto-Timestamp di 14 Tools',
+              'Hybrid AI Doc Scanner + Paper Presets & Auto-Timestamp Across All 14 Tools',
             )}
           </span>
         </div>

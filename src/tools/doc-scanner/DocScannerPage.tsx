@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Camera,
   Check,
+  Cpu,
   Crop,
   Download,
   FileArchive,
@@ -23,12 +24,18 @@ import {
 import { useEffect, useRef, type ChangeEvent } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
-import { AUTO_CAPTURE_COOLDOWN_MS, type DocFilterId } from '../../core/doc-scanner/vision'
+import {
+  AUTO_CAPTURE_COOLDOWN_MS,
+  DOC_PAPER_SIZES,
+  type DocFilterId,
+  type DocPaperSizePreset,
+} from '../../core/doc-scanner/vision'
 import { sanitizeFilename } from '../../core/filename'
 import { formatBytes } from '../../core/format'
-import { useT } from '../../core/preferences'
+import { useAutoTimestamp, useT } from '../../core/preferences'
 import { CornerCropEditor } from './components/CornerCropEditor'
 import { useDocScanner } from './hooks/useDocScanner'
 import type { DocExportImageFormat } from './types'
@@ -70,13 +77,39 @@ const DOC_FILTERS: ReadonlyArray<{
   },
 ]
 
+const PAPER_SIZE_OPTIONS: ReadonlyArray<{
+  id: DocPaperSizePreset
+  shortId: string
+  shortEn: string
+}> = [
+  { id: 'auto', shortId: 'Auto', shortEn: 'Auto' },
+  { id: 'a4', shortId: 'A4', shortEn: 'A4' },
+  { id: 'f4', shortId: 'F4', shortEn: 'F4' },
+  { id: 'letter', shortId: 'Letter', shortEn: 'Letter' },
+  { id: 'id-card', shortId: 'KTP / ID', shortEn: 'ID Card' },
+  { id: 'free', shortId: 'Bebas', shortEn: 'Free' },
+]
+
 const IMAGE_EXPORT_FORMATS: readonly DocExportImageFormat[] = ['jpg', 'png', 'webp']
 
 export default function DocScannerPage() {
   const { locale, pick } = useT()
+  const { autoTimestamp } = useAutoTimestamp()
   const {
     captureMode,
     setCaptureMode,
+    paperSizePreset,
+    setPaperSizePreset,
+    setPagePaperSize,
+    aiEnabled,
+    aiStatus,
+    aiCached,
+    aiBackend,
+    aiDownloadProgress,
+    activeDetectionEngine,
+    lastCompletedAt,
+    toggleAiEngine,
+    clearAiModelCache,
     cameraStatus,
     facingMode,
     liveQuad,
@@ -141,8 +174,17 @@ export default function DocScannerPage() {
   }
 
   const activeIndex = activePage ? pages.findIndex((p) => p.id === activePage.id) : -1
-  const pdfNamePreview = sanitizeFilename(outputBaseName, 'pdf', { fallbackBase: 'scan-dokumen' })
-  const zipNamePreview = sanitizeFilename(outputBaseName, 'zip', { fallbackBase: 'scan-dokumen' })
+  const previewDate = lastCompletedAt ? new Date(lastCompletedAt) : undefined
+  const pdfNamePreview = sanitizeFilename(outputBaseName, 'pdf', {
+    fallbackBase: 'scan-dokumen',
+    includeTimestamp: autoTimestamp,
+    timestampDate: previewDate,
+  })
+  const zipNamePreview = sanitizeFilename(outputBaseName, 'zip', {
+    fallbackBase: 'scan-dokumen',
+    includeTimestamp: autoTimestamp,
+    timestampDate: previewDate,
+  })
   const livePolygonPts = liveQuad
     ? liveQuad.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(' ')
     : ''
@@ -210,12 +252,18 @@ export default function DocScannerPage() {
         <div
           role="status"
           data-testid="doc-scanner-status-banner"
-          className="flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-[#111216] px-3.5 py-2.5 text-xs text-[#F4F4F5]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-[#111216] px-3.5 py-2.5 text-xs text-[#F4F4F5]"
         >
-          <Check className="h-4 w-4 shrink-0 text-emerald-400" strokeWidth={2} aria-hidden="true" />
-          <span className="font-mono">
-            {pick('Siap / Diekspor:', 'Ready / Exported:')} {statusMessage}
-          </span>
+          <div className="flex items-center gap-2">
+            <Check className="h-4 w-4 shrink-0 text-emerald-400" strokeWidth={2} aria-hidden="true" />
+            <span className="font-mono">
+              {pick('Siap / Diekspor:', 'Ready / Exported:')} {statusMessage}
+            </span>
+          </div>
+          <CompletedTimestampBadge
+            timestamp={lastCompletedAt}
+            testId="doc-export-completed-timestamp"
+          />
         </div>
       )}
 
@@ -358,6 +406,107 @@ export default function DocScannerPage() {
               </div>
             </div>
 
+            {/* Hybrid AI Engine & Physical Paper Size Controls */}
+            <div className="flex flex-col gap-2.5 border-b border-white/[0.08] bg-[#0A0A0C]/40 px-4 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  data-testid="doc-ai-status-badge"
+                  className="inline-flex min-h-[28px] items-center gap-1.5 rounded border border-white/[0.08] bg-[#111216] px-2.5 font-mono text-[11px] text-[#F4F4F5]"
+                >
+                  <Cpu className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={1.6} aria-hidden="true" />
+                  <span>
+                    {!aiEnabled
+                      ? pick('CV Presisi (AI Off)', 'Precision CV (AI Off)')
+                      : aiStatus === 'loading'
+                        ? pick(
+                            `Memuat AI… ${Math.round(aiDownloadProgress * 100)}%`,
+                            `Loading AI… ${Math.round(aiDownloadProgress * 100)}%`,
+                          )
+                        : aiStatus === 'ready'
+                          ? `AI ONNX · ${aiBackend === 'webgpu' ? 'WebGPU' : 'WASM'}`
+                          : aiStatus === 'error'
+                            ? pick('CV Presisi (AI Fallback)', 'Precision CV (AI Fallback)')
+                            : aiCached
+                              ? pick('AI Siap (Cache)', 'AI Ready (Cached)')
+                              : pick('AI Siap (4.8 MB)', 'AI Ready (4.8 MB)')}
+                  </span>
+                </span>
+
+                <button
+                  type="button"
+                  id="doc-ai-toggle-btn"
+                  data-testid="doc-ai-toggle-btn"
+                  aria-pressed={aiEnabled}
+                  disabled={aiStatus === 'loading'}
+                  onClick={toggleAiEngine}
+                  className={`inline-flex min-h-[44px] items-center rounded border px-2.5 text-[11px] font-medium transition-colors disabled:opacity-50 sm:min-h-[30px] ${
+                    aiEnabled
+                      ? 'border-[#38BDF8]/40 bg-[#17191F] text-[#38BDF8]'
+                      : 'border-white/[0.08] bg-[#111216] text-[#A1A1AA] hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  {aiEnabled
+                    ? aiStatus === 'error'
+                      ? pick('Coba AI Lagi', 'Retry AI')
+                      : pick('AI Aktif', 'AI On')
+                    : pick('Aktifkan AI', 'Enable AI')}
+                </button>
+
+                {(aiCached || aiStatus === 'ready') && (
+                  <button
+                    type="button"
+                    id="doc-ai-clear-cache-btn"
+                    data-testid="doc-ai-clear-cache-btn"
+                    disabled={isBusy || aiStatus === 'loading'}
+                    onClick={() => void clearAiModelCache()}
+                    className="inline-flex min-h-[44px] items-center rounded border border-white/[0.08] bg-[#111216] px-2.5 text-[11px] text-[#71717A] transition-colors hover:border-red-500/30 hover:text-red-300 disabled:opacity-40 sm:min-h-[30px]"
+                  >
+                    {pick('Hapus Cache AI', 'Clear AI Cache')}
+                  </button>
+                )}
+              </div>
+
+              <div
+                role="group"
+                aria-label={pick('Ukuran Kertas & Proporsi', 'Paper Size & Proportion')}
+                className="flex flex-wrap items-center gap-1"
+              >
+                <span className="mr-1 font-mono text-[10px] text-[#71717A] uppercase">
+                  {pick('Kertas:', 'Paper:')}
+                </span>
+                {PAPER_SIZE_OPTIONS.map((opt) => {
+                  const currentPreset = activePage
+                    ? (activePage.paperSize ?? paperSizePreset)
+                    : paperSizePreset
+                  const active = currentPreset === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      id={`doc-paper-size-${opt.id}`}
+                      data-testid={`doc-paper-size-${opt.id}`}
+                      aria-pressed={active}
+                      disabled={isBusy}
+                      onClick={() => {
+                        if (activePage) {
+                          setPagePaperSize(activePage.id, opt.id)
+                        } else {
+                          setPaperSizePreset(opt.id)
+                        }
+                      }}
+                      className={`inline-flex min-h-[44px] items-center rounded border px-2 font-mono text-[11px] font-medium transition-colors disabled:opacity-40 sm:min-h-[30px] ${
+                        active
+                          ? 'border-[#38BDF8]/50 bg-[#17191F] text-[#38BDF8]'
+                          : 'border-white/[0.08] bg-[#111216] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F4F5]'
+                      }`}
+                    >
+                      {pick(opt.shortId, opt.shortEn)}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
             <div
               data-theme-preserve="dark"
               className="relative flex min-h-[260px] flex-col items-center justify-center bg-[#0A0A0C] sm:min-h-[320px]"
@@ -437,6 +586,9 @@ export default function DocScannerPage() {
                             autoStabilityProgress > 0.25 ? 'bg-emerald-400' : 'bg-[#38BDF8]'
                           }`}
                         />
+                        <span className="rounded bg-white/10 px-1.5 py-px text-[9px] font-semibold uppercase text-[#38BDF8]">
+                          {activeDetectionEngine === 'ai' ? 'AI' : 'CV'}
+                        </span>
                         <span>
                           {autoStabilityProgress > 0.1
                             ? pick(
@@ -569,14 +721,49 @@ export default function DocScannerPage() {
               className="surface-panel animate-enter-up overflow-hidden rounded-lg"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#F4F4F5]">
-                    {pick(
-                      `Halaman ${activeIndex + 1} dari ${pages.length}`,
-                      `Page ${activeIndex + 1} of ${pages.length}`,
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-xs font-semibold text-[#F4F4F5]">
+                      {pick(
+                        `Halaman ${activeIndex + 1} dari ${pages.length}`,
+                        `Page ${activeIndex + 1} of ${pages.length}`,
+                      )}
+                    </p>
+                    {activePage.detectionEngine && (
+                      <span
+                        data-testid="doc-active-engine-badge"
+                        className="rounded border border-white/[0.08] bg-[#17191F] px-1.5 py-px font-mono text-[10px] font-medium uppercase text-[#38BDF8]"
+                      >
+                        {activePage.detectionEngine === 'ai' ? 'AI' : 'CV'}
+                      </span>
                     )}
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-[#A1A1AA]">
+                    {activePage.detectedPaperSize && (
+                      <span
+                        data-testid="doc-active-paper-badge"
+                        className="rounded border border-[#38BDF8]/30 bg-[#17191F] px-1.5 py-px font-mono text-[10px] font-medium text-[#F4F4F5]"
+                      >
+                        {pick(
+                          DOC_PAPER_SIZES[activePage.detectedPaperSize].labelId,
+                          DOC_PAPER_SIZES[activePage.detectedPaperSize].labelEn,
+                        )}
+                      </span>
+                    )}
+                    {typeof activePage.fineDeskewAngleDeg === 'number' &&
+                      Math.abs(activePage.fineDeskewAngleDeg) >= 0.35 && (
+                        <span
+                          data-testid="doc-deskew-badge"
+                          className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-px font-mono text-[10px] text-emerald-300"
+                        >
+                          Deskew {activePage.fineDeskewAngleDeg > 0 ? '+' : ''}
+                          {activePage.fineDeskewAngleDeg.toFixed(1)}°
+                        </span>
+                      )}
+                    <CompletedTimestampBadge
+                      timestamp={activePage.createdAtMs}
+                      testId="doc-page-completed-timestamp"
+                    />
+                  </div>
+                  <p className="truncate font-mono text-[11px] tabular-nums text-[#A1A1AA]">
                     {activePage.width}×{activePage.height}px · {formatBytes(activePage.renderedBlob.size)} ·{' '}
                     {activePage.sourceLabel}
                   </p>
@@ -822,6 +1009,7 @@ export default function DocScannerPage() {
                 batchCount={pages.length > 1 ? pages.length : undefined}
                 batchItemExt={pages.length > 1 ? zipImageFormat : undefined}
                 batchPrefixLabel="page"
+                timestampDate={previewDate}
                 extraHint={pick(
                   `ZIP: ${zipNamePreview} · Web Share: ${pdfNamePreview}`,
                   `ZIP: ${zipNamePreview} · Web Share: ${pdfNamePreview}`,

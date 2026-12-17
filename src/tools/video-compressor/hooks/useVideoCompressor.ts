@@ -8,6 +8,7 @@ import {
 } from '../../../core/filename'
 import { validateVideoFile } from '../../../core/file-validator'
 import { ObjectUrlRegistry } from '../../../core/memory'
+import { useAutoTimestamp } from '../../../core/preferences'
 import {
   getFfmpegInstance,
   getFfmpegRuntimeInfo,
@@ -39,6 +40,7 @@ function defaultCompressedBase(fileName: string): string {
 }
 
 export function useVideoCompressor() {
+  const { autoTimestamp } = useAutoTimestamp()
   const [engineState, setEngineState] = useState<EngineLoadState>(() =>
     isFfmpegLoaded() ? 'ready' : 'loading',
   )
@@ -358,7 +360,12 @@ export function useVideoCompressor() {
       resultPreviewUrlRef.current = nextResultUrl
 
       const fallbackBase = defaultCompressedBase(video.name)
-      const safeName = sanitizeFilename(outputFileName, 'mp4', { fallbackBase })
+      const completedAt = Date.now()
+      const safeName = sanitizeFilename(outputFileName, 'mp4', {
+        fallbackBase,
+        includeTimestamp: autoTimestamp,
+        timestampDate: new Date(completedAt),
+      })
 
       setResult({
         blob: mp4Blob,
@@ -367,6 +374,7 @@ export function useVideoCompressor() {
         inputSize: video.size,
         outputSize: mp4Blob.size,
         elapsedMs: Math.round(performance.now() - startTime),
+        completedAt,
       })
     } catch (err) {
       if (
@@ -401,16 +409,20 @@ export function useVideoCompressor() {
         setStatusLabel('')
       }
     }
-  }, [ensureEngineReady, outputFileName, settings.muteAudio, settings.preset, video])
+  }, [autoTimestamp, ensureEngineReady, outputFileName, settings.muteAudio, settings.preset, video])
 
   const downloadResult = useCallback(() => {
     if (!result) return
     const fallbackBase = video
       ? defaultCompressedBase(video.name)
       : extractBaseName(result.fileName, 'mp4') || 'video-compressed'
-    const safeName = sanitizeFilename(outputFileName, 'mp4', { fallbackBase })
+    const safeName = sanitizeFilename(outputFileName, 'mp4', {
+      fallbackBase,
+      includeTimestamp: autoTimestamp,
+      timestampDate: new Date(result.completedAt),
+    })
     downloadGenericBlob(result.blob, safeName)
-  }, [outputFileName, result, video])
+  }, [autoTimestamp, outputFileName, result, video])
 
   const softWarningLimit = isMobileViewport
     ? VIDEO_SOFT_WARNING_MOBILE_BYTES

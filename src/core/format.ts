@@ -16,6 +16,42 @@ export function formatDateStamp(date: Date = new Date()): string {
   return `${year}${month}${day}`
 }
 
+/**
+ * Formats local device date/time as `YYYY-MM-DD_HH-mm` (24h, filesystem-safe & chronological).
+ */
+export function formatDateTimeStamp(date: Date = new Date()): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${year}-${month}-${day}_${hours}-${minutes}`
+}
+
+const SHORT_MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'] as const
+const SHORT_MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+/**
+ * Formats a completion timestamp into concise local date/time for UI result badges
+ * (e.g. `17 Des 2026, 13:45` in ID or `17 Dec 2026, 13:45` in EN).
+ */
+export function formatCompletedTimestamp(
+  timestamp: number | Date,
+  locale: 'id' | 'en' = 'id',
+): string {
+  const date = timestamp instanceof Date ? timestamp : new Date(timestamp)
+  if (!Number.isFinite(date.getTime())) {
+    return ''
+  }
+  const day = date.getDate()
+  const months = locale === 'en' ? SHORT_MONTHS_EN : SHORT_MONTHS_ID
+  const month = months[date.getMonth()] ?? 'Jan'
+  const year = date.getFullYear()
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${day} ${month} ${year}, ${hours}:${minutes}`
+}
+
 export interface SizeComparison {
   percentChange: number
   direction: 'smaller' | 'larger' | 'same'

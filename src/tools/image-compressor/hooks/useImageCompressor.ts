@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { classifyImageDecodeError } from '../../../core/bitmap-utils'
 import {
   downloadGenericBlob,
-  getDefaultStampedFileName,
   swapFileExtension,
 } from '../../../core/download'
 import {
@@ -18,6 +17,7 @@ import {
 } from '../../../core/image-decoder'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
+import { useAutoTimestamp } from '../../../core/preferences'
 import { createZipBlob, type ZipEntryInput } from '../../../core/zip'
 import type {
   ImageProcessTaskItem,
@@ -59,10 +59,12 @@ function mimeToExt(mime: OutputImageMime): string {
 }
 
 export function useImageCompressor() {
+  const { autoTimestamp } = useAutoTimestamp()
   const [items, setItems] = useState<CompressorQueueItem[]>([])
   const [rejectedFiles, setRejectedFiles] = useState<CompressorRejectedFile[]>([])
   const [settings, setSettings] = useState<ImageCompressorSettings>(DEFAULT_COMPRESSOR_SETTINGS)
   const [customBaseName, setCustomBaseName] = useState<string | null>(null)
+  const [completedAt, setCompletedAt] = useState<number | null>(null)
   const [isImporting, setIsImporting] = useState(false)
   const [isCompressing, setIsCompressing] = useState(false)
   const [isZipping, setIsZipping] = useState(false)
@@ -290,6 +292,7 @@ export function useImageCompressor() {
     customBaseNameRef.current = null
     setCustomBaseName(null)
     setItems([])
+    setCompletedAt(null)
     setRejectedFiles([])
     setWorkerError(null)
     setIsCompressing(false)
@@ -348,6 +351,9 @@ export function useImageCompressor() {
             )
           }
         }
+        if (isMountedRef.current && activeJobIdRef.current === jobId) {
+          setCompletedAt(Date.now())
+        }
       } finally {
         if (isMountedRef.current && activeJobIdRef.current === jobId) {
           activeJobIdRef.current = null
@@ -364,6 +370,7 @@ export function useImageCompressor() {
 
     terminateWorker()
     setWorkerError(null)
+    setCompletedAt(null)
     setIsCompressing(true)
     setItems((prev) => prev.map((item) => ({ ...item, output: null, error: null })))
 
@@ -447,7 +454,15 @@ export function useImageCompressor() {
         return
       }
 
-      if (msg.type === 'complete' || msg.type === 'cancelled') {
+      if (msg.type === 'complete') {
+        setCompletedAt(Date.now())
+        setIsCompressing(false)
+        setProgress(null)
+        terminateWorker()
+        return
+      }
+
+      if (msg.type === 'cancelled') {
         setIsCompressing(false)
         setProgress(null)
         terminateWorker()
@@ -488,6 +503,11 @@ export function useImageCompressor() {
     [items],
   )
 
+  const completedDate = useMemo(
+    () => (completedAt ? new Date(completedAt) : undefined),
+    [completedAt],
+  )
+
   const getPredictedItemExt = useCallback(
     (item: CompressorQueueItem): string => {
       if (item.output) {
@@ -506,7 +526,11 @@ export function useImageCompressor() {
       }
       if (items.length <= 1) {
         const fallbackBase = extractBaseName(item.name) || 'juntools-compressed'
-        return sanitizeFilename(outputBaseName, itemExt, { fallbackBase })
+        return sanitizeFilename(outputBaseName, itemExt, {
+          fallbackBase,
+          includeTimestamp: autoTimestamp,
+          timestampDate: completedDate,
+        })
       }
       if (hasCustomBaseName && outputBaseName.trim().length > 0) {
         const completedIdx = completedItems.findIndex((c) => c.id === item.id)
@@ -516,12 +540,32 @@ export function useImageCompressor() {
           index1Based,
           Math.max(1, completedItems.length),
           itemExt,
-          { fallbackBase: 'juntools-compressed' },
+          {
+            fallbackBase: 'juntools-compressed',
+            includeTimestamp: autoTimestamp,
+            timestampDate: completedDate,
+          },
         )
+      }
+      if (autoTimestamp) {
+        const fallbackBase = extractBaseName(item.name) || 'juntools-compressed'
+        return sanitizeFilename(extractBaseName(item.output.fileName, itemExt), itemExt, {
+          fallbackBase,
+          includeTimestamp: true,
+          timestampDate: completedDate,
+        })
       }
       return item.output.fileName
     },
-    [completedItems, getPredictedItemExt, hasCustomBaseName, items.length, outputBaseName],
+    [
+      autoTimestamp,
+      completedDate,
+      completedItems,
+      getPredictedItemExt,
+      hasCustomBaseName,
+      items.length,
+      outputBaseName,
+    ],
   )
 
   const downloadSingle = useCallback(
@@ -570,10 +614,15 @@ export function useImageCompressor() {
       }
       const zipBlob = await createZipBlob(entries, 0)
       if (!isMountedRef.current) return
-      const zipName =
+      const zipBase =
         hasCustomBaseName && outputBaseName.trim().length > 0
-          ? sanitizeFilename(outputBaseName, 'zip', { fallbackBase: 'juntools-compressed' })
-          : getDefaultStampedFileName('juntools-compressed', 'zip')
+          ? outputBaseName
+          : 'juntools-compressed'
+      const zipName = sanitizeFilename(zipBase, 'zip', {
+        fallbackBase: 'juntools-compressed',
+        includeTimestamp: autoTimestamp,
+        timestampDate: completedDate,
+      })
       downloadGenericBlob(zipBlob, zipName)
     } catch (err) {
       if (isMountedRef.current) {
@@ -586,11 +635,20 @@ export function useImageCompressor() {
         setIsZipping(false)
       }
     }
-  }, [completedItems, getOutputFileName, hasCustomBaseName, isZipping, outputBaseName])
+  }, [
+    autoTimestamp,
+    completedDate,
+    completedItems,
+    getOutputFileName,
+    hasCustomBaseName,
+    isZipping,
+    outputBaseName,
+  ])
 
   return {
     items,
     completedItems,
+    completedAt,
     rejectedFiles,
     settings,
     outputBaseName,

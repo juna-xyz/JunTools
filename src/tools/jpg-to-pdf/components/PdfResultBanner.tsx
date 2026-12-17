@@ -1,10 +1,11 @@
 import { Check, Download, RotateCcw } from 'lucide-react'
+import { CompletedTimestampBadge } from '../../../components/ui/CompletedTimestampBadge'
 import { FilenameInput } from '../../../components/ui/FilenameInput'
 import { ShareFileButton } from '../../../components/ui/ShareFileButton'
 import { getDefaultPdfFileName } from '../../../core/download'
 import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { compareByteSizes, formatBytes } from '../../../core/format'
-import { useT } from '../../../core/preferences'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
 import type { PdfOutputResult } from '../types'
 
 interface PdfResultBannerProps {
@@ -25,10 +26,16 @@ export function PdfResultBanner({
   onClearAll,
 }: PdfResultBannerProps) {
   const { locale, pick } = useT()
+  const { autoTimestamp } = useAutoTimestamp()
   const fallbackBase =
     defaultBaseName || extractBaseName(getDefaultPdfFileName(), 'pdf') || 'juntools-pdf'
+  const completionDate = new Date(result.generatedAt)
   const comparison = compareByteSizes(result.inputSize, result.outputSize, locale)
-  const safeFileName = sanitizeFilename(outputFileName, 'pdf', { fallbackBase })
+  const safeFileName = sanitizeFilename(outputFileName, 'pdf', {
+    fallbackBase,
+    includeTimestamp: autoTimestamp,
+    timestampDate: completionDate,
+  })
 
   return (
     <div
@@ -37,7 +44,7 @@ export function PdfResultBanner({
     >
       <div className="flex flex-col gap-3.5">
         <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
               <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
             </span>
@@ -47,6 +54,7 @@ export function PdfResultBanner({
                 ({result.pageCount} {pick('halaman', result.pageCount === 1 ? 'page' : 'pages')})
               </span>
             </p>
+            <CompletedTimestampBadge timestamp={result.generatedAt} />
           </div>
 
           <div
@@ -73,6 +81,7 @@ export function PdfResultBanner({
               onChange={onChangeFileName}
               extension="pdf"
               fallbackBase={fallbackBase}
+              timestampDate={completionDate}
               label=""
               compact
             />

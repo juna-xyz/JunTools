@@ -24,6 +24,7 @@ import {
 } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
+import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -437,6 +438,7 @@ export default function ZipCompressorPage() {
                         {pick('0% · terkemas', '0% · stored')}
                       </span>
                     )}
+                    <CompletedTimestampBadge timestamp={result.completedAt} />
                   </div>
 
                   <p
@@ -685,6 +687,7 @@ export default function ZipCompressorPage() {
                 onChange={setOutputFileName}
                 extension="zip"
                 fallbackBase={defaultBaseName}
+                timestampDate={result ? new Date(result.completedAt) : undefined}
                 label={pick('Nama File Arsip', 'Archive Filename')}
                 placeholder={defaultBaseName}
                 disabled={isCompressing}

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  clearDocAiCache,
+  detectDocumentQuadWithAi,
+  getDocAiBackend,
+  getDocAiCacheStatus,
+  isDocAiSessionReady,
+  preloadDocAiModel,
+  type DocAiBackend,
+} from '../../../core/doc-scanner/ai-doc-engine'
+import {
   exportDocPageAsImage,
   exportDocPagesAsPdf,
   exportDocPagesAsZip,
@@ -15,22 +24,21 @@ import {
   hammingDistanceHex64,
   orderQuadPoints,
   QuadStabilityTracker,
-  warpPerspectiveDocument,
+  resolveDocumentAspectRatio,
+  warpPerspectiveDocumentWithMeta,
   type DocFilterId,
+  type DocPaperSizePreset,
   type DocQuad,
+  type StandardPaperSizeId,
 } from '../../../core/doc-scanner/vision'
 import { safeCreateImageBitmap } from '../../../core/bitmap-utils'
-import {
-  canShareBlobFile,
-  downloadGenericBlob,
-  getDefaultStampedFileName,
-  shareBlobFile,
-} from '../../../core/download'
+import { canShareBlobFile, downloadGenericBlob, shareBlobFile } from '../../../core/download'
 import { validateUniversalImageFile } from '../../../core/file-validator'
 import { decodeHeicSafariSafe, decodeImageSource } from '../../../core/image-decoder'
 import { clampCanvasDimensions } from '../../../core/limits'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
+import { useAutoTimestamp } from '../../../core/preferences'
 import type {
   CameraStatus,
   DocCaptureMode,
@@ -133,12 +141,15 @@ async function renderProcessedPageBlob(
   quad: DocQuad,
   rotation: 0 | 90 | 180 | 270,
   filter: DocFilterId,
+  paperSizePreset: DocPaperSizePreset = 'auto',
 ): Promise<{
   renderedBlob: Blob
   width: number
   height: number
   perceptualHash: string
   perceptualHashRotated: string
+  matchedPaperSize: StandardPaperSizeId | null
+  fineDeskewAngleDeg: number
 }> {
   const srcCanvas = await decodeBlobToCanvas(originalBlob)
   let warpedCanvas: HTMLCanvasElement | null = null
@@ -146,7 +157,13 @@ async function renderProcessedPageBlob(
   try {
     const isMobile =
       typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
-    warpedCanvas = warpPerspectiveDocument(srcCanvas, quad, rotation, isMobile ? 1900 : 2400)
+    const warped = warpPerspectiveDocumentWithMeta(srcCanvas, quad, {
+      rotationDeg: rotation,
+      maxLongEdge: isMobile ? 1900 : 2400,
+      paperSizePreset,
+      fineDeskew: true,
+    })
+    warpedCanvas = warped.canvas
     const hashes = computeDocumentPerceptualHashes(warpedCanvas)
     filteredCanvas = applyDocumentFilter(warpedCanvas, filter)
     const mime = filter === 'bw' ? 'image/png' : 'image/jpeg'
@@ -158,6 +175,8 @@ async function renderProcessedPageBlob(
       height: filteredCanvas.height,
       perceptualHash: hashes.hash,
       perceptualHashRotated: hashes.hashRotated180,
+      matchedPaperSize: warped.matchedPaperSize,
+      fineDeskewAngleDeg: warped.fineDeskewAngleDeg,
     }
   } finally {
     srcCanvas.width = 0
@@ -175,9 +194,34 @@ async function renderProcessedPageBlob(
 
 async function detectQuadOnBlob(
   blob: Blob,
-): Promise<{ quad: DocQuad; confidence: number; width: number; height: number }> {
+  useAi: boolean = false,
+): Promise<{
+  quad: DocQuad
+  confidence: number
+  width: number
+  height: number
+  detectionEngine: 'ai' | 'cv'
+  detectedPaperSize: StandardPaperSizeId | null
+}> {
   const canvas = await decodeBlobToCanvas(blob)
   try {
+    if (useAi) {
+      const aiRes = await detectDocumentQuadWithAi(canvas, {
+        snapToEdges: true,
+        autoLoad: true,
+      })
+      if (aiRes) {
+        return {
+          quad: aiRes.quad,
+          confidence: aiRes.confidence,
+          width: canvas.width,
+          height: canvas.height,
+          detectionEngine: 'ai',
+          detectedPaperSize: resolveDocumentAspectRatio(aiRes.aspectRatio, 'auto').matchedPaperSize,
+        }
+      }
+    }
+
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (!ctx) {
       return {
@@ -185,6 +229,8 @@ async function detectQuadOnBlob(
         confidence: 0,
         width: canvas.width,
         height: canvas.height,
+        detectionEngine: 'cv',
+        detectedPaperSize: null,
       }
     }
     const maxSample = 280
@@ -202,6 +248,8 @@ async function detectQuadOnBlob(
           confidence: 0,
           width: canvas.width,
           height: canvas.height,
+          detectionEngine: 'cv',
+          detectedPaperSize: null,
         }
       }
       sCtx.drawImage(canvas, 0, 0, sw, sh)
@@ -212,6 +260,8 @@ async function detectQuadOnBlob(
         confidence: detection.confidence,
         width: canvas.width,
         height: canvas.height,
+        detectionEngine: 'cv',
+        detectedPaperSize: null,
       }
     } finally {
       sampleCanvas.width = 0
@@ -224,8 +274,25 @@ async function detectQuadOnBlob(
 }
 
 export function useDocScanner() {
+  const { autoTimestamp } = useAutoTimestamp()
   const [captureMode, setCaptureModeState] = useState<DocCaptureMode>('auto')
   const [defaultFilter, setDefaultFilter] = useState<DocFilterId>('magic')
+  const [paperSizePreset, setPaperSizePresetState] = useState<DocPaperSizePreset>('auto')
+  const paperSizePresetRef = useRef<DocPaperSizePreset>('auto')
+
+  const [aiEnabled, setAiEnabledState] = useState<boolean>(true)
+  const aiEnabledRef = useRef<boolean>(true)
+  const [aiStatus, setAiStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>(() =>
+    isDocAiSessionReady() ? 'ready' : 'idle',
+  )
+  const [aiCached, setAiCached] = useState<boolean>(false)
+  const [aiBackend, setAiBackend] = useState<DocAiBackend>(() => getDocAiBackend())
+  const [aiDownloadProgress, setAiDownloadProgress] = useState<number>(() =>
+    isDocAiSessionReady() ? 1 : 0,
+  )
+  const [activeDetectionEngine, setActiveDetectionEngine] = useState<'ai' | 'cv'>('cv')
+  const [lastCompletedAt, setLastCompletedAt] = useState<number | null>(null)
+
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle')
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment')
   const [liveQuad, setLiveQuad] = useState<DocQuad | null>(null)
@@ -239,9 +306,7 @@ export function useDocScanner() {
   const [pendingCrop, setPendingCrop] = useState<PendingCropDraft | null>(null)
   const [duplicateAlert, setDuplicateAlert] = useState<DuplicatePageAlert | null>(null)
 
-  const [outputBaseName, setOutputBaseName] = useState<string>(() =>
-    getDefaultStampedFileName('scan-dokumen', 'pdf').replace(/\.pdf$/i, ''),
-  )
+  const [outputBaseName, setOutputBaseName] = useState<string>('scan-dokumen')
   const [zipImageFormat, setZipImageFormat] = useState<DocExportImageFormat>('jpg')
   const [isBusy, setIsBusy] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
@@ -253,12 +318,84 @@ export function useDocScanner() {
   const urlRegistryRef = useRef<ObjectUrlRegistry>(new ObjectUrlRegistry())
   const draftUrlRef = useRef<string | null>(null)
   const analysisCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const liveAiCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const stabilityTrackerRef = useRef(new QuadStabilityTracker())
   const pagesRef = useRef<ScannedDocPage[]>([])
   const flashTimerRef = useRef<number | null>(null)
   const cameraRequestIdRef = useRef(0)
   const captureLockRef = useRef(false)
+  const aiInFlightRef = useRef(false)
+  const lastAiTickRef = useRef(0)
+  const lastAiResultRef = useRef<{ atMs: number; quad: DocQuad; confidence: number } | null>(null)
+  const lastDetectionEngineRef = useRef<'ai' | 'cv'>('cv')
   const isMountedRef = useRef(true)
+
+  const syncAiReadyState = useCallback((backend: DocAiBackend) => {
+    if (!isMountedRef.current) return
+    setAiStatus('ready')
+    setAiCached(true)
+    setAiBackend(backend)
+    setAiDownloadProgress(1)
+  }, [])
+
+  const loadAiEngine = useCallback(async (): Promise<DocAiBackend> => {
+    if (!aiEnabledRef.current) return getDocAiBackend()
+    if (isDocAiSessionReady()) {
+      const backend = getDocAiBackend()
+      syncAiReadyState(backend)
+      return backend
+    }
+    setAiStatus('loading')
+    setAiDownloadProgress((prev) => (prev > 0 ? prev : 0.02))
+    try {
+      const backend = await preloadDocAiModel({
+        onProgress: (p) => {
+          if (isMountedRef.current) {
+            setAiDownloadProgress(p)
+          }
+        },
+      })
+      syncAiReadyState(backend)
+      return backend
+    } catch {
+      if (isMountedRef.current) {
+        setAiStatus('error')
+      }
+      return 'none'
+    }
+  }, [syncAiReadyState])
+
+  const toggleAiEngine = useCallback(() => {
+    const next = !aiEnabledRef.current
+    aiEnabledRef.current = next
+    setAiEnabledState(next)
+    lastAiResultRef.current = null
+    if (next) {
+      void loadAiEngine()
+    } else {
+      setActiveDetectionEngine('cv')
+      if (!isDocAiSessionReady()) {
+        setAiStatus('idle')
+      }
+    }
+  }, [loadAiEngine])
+
+  const clearAiModelCache = useCallback(async () => {
+    await clearDocAiCache()
+    lastAiResultRef.current = null
+    lastDetectionEngineRef.current = 'cv'
+    if (!isMountedRef.current) return
+    setAiStatus('idle')
+    setAiCached(false)
+    setAiBackend('none')
+    setAiDownloadProgress(0)
+    setActiveDetectionEngine('cv')
+  }, [])
+
+  const setPaperSizePreset = useCallback((nextPreset: DocPaperSizePreset) => {
+    paperSizePresetRef.current = nextPreset
+    setPaperSizePresetState(nextPreset)
+  }, [])
 
   const setCaptureMode = useCallback((nextMode: DocCaptureMode) => {
     setCaptureModeState(nextMode)
@@ -285,6 +422,7 @@ export function useDocScanner() {
     cameraRequestIdRef.current += 1
     releaseStream()
     stabilityTrackerRef.current.reset()
+    lastAiResultRef.current = null
     setCameraStatus('idle')
     setLiveQuad(null)
     setAutoStabilityProgress(0)
@@ -307,6 +445,14 @@ export function useDocScanner() {
   useEffect(() => {
     isMountedRef.current = true
     const registry = urlRegistryRef.current
+    void getDocAiCacheStatus().then((cached) => {
+      if (isMountedRef.current) {
+        setAiCached(cached)
+        if (isDocAiSessionReady()) {
+          syncAiReadyState(getDocAiBackend())
+        }
+      }
+    })
     return () => {
       isMountedRef.current = false
       cameraRequestIdRef.current += 1
@@ -320,11 +466,16 @@ export function useDocScanner() {
         analysisCanvasRef.current.height = 0
         analysisCanvasRef.current = null
       }
+      if (liveAiCanvasRef.current) {
+        liveAiCanvasRef.current.width = 0
+        liveAiCanvasRef.current.height = 0
+        liveAiCanvasRef.current = null
+      }
       draftUrlRef.current = null
       pagesRef.current = []
       registry.revokeAll()
     }
-  }, [releaseStream])
+  }, [releaseStream, syncAiReadyState])
 
   const commitNewPageWithDuplicateCheck = useCallback((page: ScannedDocPage) => {
     const existing = pagesRef.current
@@ -339,6 +490,7 @@ export function useDocScanner() {
     pagesRef.current = nextPages
     setPages(nextPages)
     setSelectedPageId(page.id)
+    setLastCompletedAt(Date.now())
 
     if (matchedIndices.length >= 2) {
       setDuplicateAlert({
@@ -356,8 +508,10 @@ export function useDocScanner() {
       rotation: 0 | 90 | 180 | 270,
       filter: DocFilterId,
       sourceLabel: string,
+      detectionEngine: 'ai' | 'cv' = lastDetectionEngineRef.current,
     ) => {
-      const rendered = await renderProcessedPageBlob(originalBlob, quad, rotation, filter)
+      const preset = paperSizePresetRef.current
+      const rendered = await renderProcessedPageBlob(originalBlob, quad, rotation, filter, preset)
       if (!isMountedRef.current) return
       const previewUrl = urlRegistryRef.current.create(rendered.renderedBlob)
       const id = createPageId()
@@ -375,7 +529,12 @@ export function useDocScanner() {
         createdAtMs: Date.now(),
         perceptualHash: rendered.perceptualHash,
         perceptualHashRotated: rendered.perceptualHashRotated,
+        paperSize: preset,
+        detectedPaperSize: rendered.matchedPaperSize,
+        fineDeskewAngleDeg: rendered.fineDeskewAngleDeg,
+        detectionEngine,
       }
+      setActiveDetectionEngine(detectionEngine)
       commitNewPageWithDuplicateCheck(page)
     },
     [commitNewPageWithDuplicateCheck],
@@ -404,7 +563,7 @@ export function useDocScanner() {
   }, [])
 
   const triggerAutoCaptureFromQuad = useCallback(
-    async (quad: DocQuad) => {
+    async (quad: DocQuad, engineUsed: 'ai' | 'cv' = lastDetectionEngineRef.current) => {
       if (captureLockRef.current || pendingCrop) return
       captureLockRef.current = true
       setIsBusy(true)
@@ -417,6 +576,7 @@ export function useDocScanner() {
           0,
           defaultFilter,
           `Auto Scan ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`,
+          engineUsed,
         )
         const cooldownStart = performance.now()
         stabilityTrackerRef.current.startCooldown(cooldownStart)
@@ -450,7 +610,7 @@ export function useDocScanner() {
     [appendProcessedPage, captureCurrentVideoFrameBlob, defaultFilter, pendingCrop],
   )
 
-  // Live ~10 Hz camera quad detection loop
+  // Live ~10 Hz Hybrid AI + CV camera quad detection loop
   useEffect(() => {
     if (cameraStatus !== 'active' || pendingCrop) {
       return
@@ -469,7 +629,7 @@ export function useDocScanner() {
         videoEl.videoWidth >= 32 &&
         videoEl.videoHeight >= 32
       ) {
-        const targetMax = 224
+        const targetMax = 256
         const scale = Math.min(1, targetMax / Math.max(videoEl.videoWidth, videoEl.videoHeight))
         const w = Math.max(24, Math.round(videoEl.videoWidth * scale))
         const h = Math.max(24, Math.round(videoEl.videoHeight * scale))
@@ -488,20 +648,79 @@ export function useDocScanner() {
         if (ctx) {
           ctx.drawImage(videoEl, 0, 0, w, h)
           const rgba = ctx.getImageData(0, 0, w, h).data
-          const detection = detectDocumentQuad(rgba, w, h)
-          setIsLowLight(Boolean(detection.isLowLight))
+          const cvDetection = detectDocumentQuad(rgba, w, h)
+          setIsLowLight(Boolean(cvDetection.isLowLight))
+
+          const now = performance.now()
+          if (
+            aiEnabledRef.current &&
+            isDocAiSessionReady() &&
+            !aiInFlightRef.current &&
+            now - lastAiTickRef.current >= 250
+          ) {
+            lastAiTickRef.current = now
+            aiInFlightRef.current = true
+            let aiCanvas = liveAiCanvasRef.current
+            if (!aiCanvas) {
+              aiCanvas = document.createElement('canvas')
+              liveAiCanvasRef.current = aiCanvas
+            }
+            if (aiCanvas.width !== w || aiCanvas.height !== h) {
+              aiCanvas.width = w
+              aiCanvas.height = h
+            }
+            const aiCtx = aiCanvas.getContext('2d', { willReadFrequently: true })
+            if (aiCtx) {
+              aiCtx.drawImage(canvas, 0, 0)
+              void detectDocumentQuadWithAi(aiCanvas, { snapToEdges: true, autoLoad: false })
+                .then((res) => {
+                  if (!isMountedRef.current || cancelled) return
+                  if (res) {
+                    lastAiResultRef.current = {
+                      atMs: performance.now(),
+                      quad: res.quad,
+                      confidence: res.confidence,
+                    }
+                    lastDetectionEngineRef.current = 'ai'
+                    setActiveDetectionEngine('ai')
+                  }
+                })
+                .finally(() => {
+                  aiInFlightRef.current = false
+                })
+            } else {
+              aiInFlightRef.current = false
+            }
+          }
+
+          const freshAi =
+            aiEnabledRef.current &&
+            lastAiResultRef.current &&
+            now - lastAiResultRef.current.atMs <= 650
+              ? lastAiResultRef.current
+              : null
+
+          const effectiveDetection = freshAi
+            ? {
+                ...cvDetection,
+                quad: freshAi.quad,
+                confidence: freshAi.confidence,
+              }
+            : cvDetection
+          const engineForFrame: 'ai' | 'cv' = freshAi ? 'ai' : 'cv'
+          lastDetectionEngineRef.current = engineForFrame
 
           const tracked = stabilityTrackerRef.current.push(
-            detection,
-            performance.now(),
+            effectiveDetection,
+            now,
             captureMode === 'auto',
           )
-          setLiveQuad(tracked.smoothedQuad ?? detection.quad)
+          setLiveQuad(tracked.smoothedQuad ?? effectiveDetection.quad)
           setAutoStabilityProgress(captureMode === 'auto' ? tracked.stableProgress : 0)
 
           if (captureMode === 'auto' && tracked.shouldAutoCapture && tracked.smoothedQuad) {
             setAutoCooldownRemainingMs(0)
-            void triggerAutoCaptureFromQuad(tracked.smoothedQuad)
+            void triggerAutoCaptureFromQuad(tracked.smoothedQuad, engineForFrame)
           } else {
             setAutoCooldownRemainingMs(captureMode === 'auto' ? tracked.cooldownRemainingMs : 0)
           }
@@ -582,6 +801,9 @@ export function useDocScanner() {
           return
         }
         setCameraStatus('active')
+        if (aiEnabledRef.current && !isDocAiSessionReady()) {
+          void loadAiEngine()
+        }
       } catch (err) {
         if (!isMountedRef.current || cameraRequestIdRef.current !== requestId) return
         const name = (err as { name?: string })?.name ?? ''
@@ -609,7 +831,7 @@ export function useDocScanner() {
         }
       }
     },
-    [facingMode, releaseStream],
+    [facingMode, loadAiEngine, releaseStream],
   )
 
   const switchCamera = useCallback(async () => {
@@ -643,6 +865,25 @@ export function useDocScanner() {
     })
   }, [])
 
+  const runBlobDetection = useCallback(
+    async (blob: Blob) => {
+      let useAi = aiEnabledRef.current
+      if (useAi && !isDocAiSessionReady()) {
+        const backend = await loadAiEngine()
+        useAi = backend !== 'none'
+      }
+      const detected = await detectQuadOnBlob(blob, useAi)
+      if (isMountedRef.current) {
+        setActiveDetectionEngine(detected.detectionEngine)
+        if (detected.detectionEngine === 'ai') {
+          syncAiReadyState(getDocAiBackend())
+        }
+      }
+      return detected
+    },
+    [loadAiEngine, syncAiReadyState],
+  )
+
   const captureManualShutter = useCallback(async () => {
     if (cameraStatus !== 'active' || captureLockRef.current || isBusy) return
     captureLockRef.current = true
@@ -650,7 +891,7 @@ export function useDocScanner() {
     setError(null)
     try {
       const frameBlob = await captureCurrentVideoFrameBlob()
-      const detected = await detectQuadOnBlob(frameBlob)
+      const detected = await runBlobDetection(frameBlob)
       if (!isMountedRef.current) return
 
       const initialQuad = detected.confidence > 0 ? detected.quad : defaultDocQuad()
@@ -661,6 +902,7 @@ export function useDocScanner() {
           0,
           defaultFilter,
           `Scan ${pagesRef.current.length + 1}`,
+          detected.detectionEngine,
         )
       } else {
         openCropDraft({
@@ -673,6 +915,9 @@ export function useDocScanner() {
           filter: defaultFilter,
           detectedConfidence: detected.confidence,
           sourceLabel: `Camera ${new Date().toLocaleTimeString()}`,
+          paperSize: paperSizePresetRef.current,
+          detectedPaperSize: detected.detectedPaperSize,
+          detectionEngine: detected.detectionEngine,
         })
       }
     } catch (err) {
@@ -693,6 +938,7 @@ export function useDocScanner() {
     defaultFilter,
     isBusy,
     openCropDraft,
+    runBlobDetection,
   ])
 
   const uploadFiles = useCallback(
@@ -718,7 +964,7 @@ export function useDocScanner() {
           if (validation.mimeType === 'image/heic') {
             workingBlob = await decodeHeicSafariSafe(file, 'image/jpeg', 0.94)
           }
-          const detected = await detectQuadOnBlob(workingBlob)
+          const detected = await runBlobDetection(workingBlob)
           if (!isMountedRef.current) return
           openCropDraft({
             targetPageId: null,
@@ -730,6 +976,9 @@ export function useDocScanner() {
             filter: defaultFilter,
             detectedConfidence: detected.confidence,
             sourceLabel: file.name,
+            paperSize: paperSizePresetRef.current,
+            detectedPaperSize: detected.detectedPaperSize,
+            detectionEngine: detected.detectionEngine,
           })
           return
         }
@@ -745,10 +994,17 @@ export function useDocScanner() {
             if (validation.mimeType === 'image/heic') {
               workingBlob = await decodeHeicSafariSafe(file, 'image/jpeg', 0.94)
             }
-            const detected = await detectQuadOnBlob(workingBlob)
+            const detected = await runBlobDetection(workingBlob)
             if (!isMountedRef.current) return
             const chosenQuad = detected.confidence >= 0.45 ? detected.quad : fullFrameQuad()
-            await appendProcessedPage(workingBlob, chosenQuad, 0, defaultFilter, file.name)
+            await appendProcessedPage(
+              workingBlob,
+              chosenQuad,
+              0,
+              defaultFilter,
+              file.name,
+              detected.detectionEngine,
+            )
           } catch {
             failedNames.push(file.name)
           }
@@ -771,14 +1027,14 @@ export function useDocScanner() {
         }
       }
     },
-    [appendProcessedPage, captureMode, defaultFilter, isBusy, openCropDraft],
+    [appendProcessedPage, captureMode, defaultFilter, isBusy, openCropDraft, runBlobDetection],
   )
 
   const autoDetectCropDraft = useCallback(async (): Promise<DocQuad> => {
     if (!pendingCrop) return defaultDocQuad()
-    const detected = await detectQuadOnBlob(pendingCrop.sourceBlob)
+    const detected = await runBlobDetection(pendingCrop.sourceBlob)
     return detected.confidence > 0 ? detected.quad : defaultDocQuad()
-  }, [pendingCrop])
+  }, [pendingCrop, runBlobDetection])
 
   const cancelCropDraft = useCallback(() => {
     if (draftUrlRef.current) {
@@ -794,11 +1050,13 @@ export function useDocScanner() {
       setIsBusy(true)
       setError(null)
       try {
+        const chosenPaperSize = pendingCrop.paperSize ?? paperSizePresetRef.current
         const rendered = await renderProcessedPageBlob(
           pendingCrop.sourceBlob,
           quad,
           rotation,
           pendingCrop.filter,
+          chosenPaperSize,
         )
         if (!isMountedRef.current) return
 
@@ -819,11 +1077,16 @@ export function useDocScanner() {
               height: rendered.height,
               perceptualHash: rendered.perceptualHash,
               perceptualHashRotated: rendered.perceptualHashRotated,
+              paperSize: chosenPaperSize,
+              detectedPaperSize: rendered.matchedPaperSize,
+              fineDeskewAngleDeg: rendered.fineDeskewAngleDeg,
+              detectionEngine: pendingCrop.detectionEngine ?? p.detectionEngine,
             }
           })
           pagesRef.current = nextPages
           setPages(nextPages)
           setSelectedPageId(targetId)
+          setLastCompletedAt(Date.now())
         } else {
           const id = createPageId()
           const page: ScannedDocPage = {
@@ -840,6 +1103,10 @@ export function useDocScanner() {
             createdAtMs: Date.now(),
             perceptualHash: rendered.perceptualHash,
             perceptualHashRotated: rendered.perceptualHashRotated,
+            paperSize: chosenPaperSize,
+            detectedPaperSize: rendered.matchedPaperSize,
+            fineDeskewAngleDeg: rendered.fineDeskewAngleDeg,
+            detectionEngine: pendingCrop.detectionEngine,
           }
           commitNewPageWithDuplicateCheck(page)
         }
@@ -876,6 +1143,9 @@ export function useDocScanner() {
         filter: found.filter,
         detectedConfidence: 1,
         sourceLabel: found.sourceLabel,
+        paperSize: found.paperSize ?? paperSizePresetRef.current,
+        detectedPaperSize: found.detectedPaperSize,
+        detectionEngine: found.detectionEngine,
       })
     },
     [openCropDraft],
@@ -884,7 +1154,11 @@ export function useDocScanner() {
   const updatePageTransform = useCallback(
     async (
       pageId: string,
-      updater: (p: ScannedDocPage) => { rotation: 0 | 90 | 180 | 270; filter: DocFilterId },
+      updater: (p: ScannedDocPage) => {
+        rotation: 0 | 90 | 180 | 270
+        filter: DocFilterId
+        paperSize: DocPaperSizePreset
+      },
     ) => {
       const target = pagesRef.current.find((p) => p.id === pageId)
       if (!target || isBusy) return
@@ -897,6 +1171,7 @@ export function useDocScanner() {
           target.quad,
           next.rotation,
           next.filter,
+          next.paperSize,
         )
         if (!isMountedRef.current) return
         const nextUrl = urlRegistryRef.current.create(rendered.renderedBlob)
@@ -913,10 +1188,14 @@ export function useDocScanner() {
             height: rendered.height,
             perceptualHash: rendered.perceptualHash,
             perceptualHashRotated: rendered.perceptualHashRotated,
+            paperSize: next.paperSize,
+            detectedPaperSize: rendered.matchedPaperSize,
+            fineDeskewAngleDeg: rendered.fineDeskewAngleDeg,
           }
         })
         pagesRef.current = nextPages
         setPages(nextPages)
+        setLastCompletedAt(Date.now())
       } catch (err) {
         if (isMountedRef.current) {
           setError(err instanceof Error ? err.message : 'Gagal memperbarui halaman dokumen.')
@@ -933,6 +1212,7 @@ export function useDocScanner() {
       void updatePageTransform(pageId, (p) => ({
         rotation: (((p.rotation + 90) % 360) as 0 | 90 | 180 | 270),
         filter: p.filter,
+        paperSize: p.paperSize ?? paperSizePresetRef.current,
       })),
     [updatePageTransform],
   )
@@ -943,9 +1223,22 @@ export function useDocScanner() {
       void updatePageTransform(pageId, (p) => ({
         rotation: p.rotation,
         filter,
+        paperSize: p.paperSize ?? paperSizePresetRef.current,
       }))
     },
     [updatePageTransform],
+  )
+
+  const setPagePaperSize = useCallback(
+    (pageId: string, paperSize: DocPaperSizePreset) => {
+      setPaperSizePreset(paperSize)
+      void updatePageTransform(pageId, (p) => ({
+        rotation: p.rotation,
+        filter: p.filter,
+        paperSize,
+      }))
+    },
+    [setPaperSizePreset, updatePageTransform],
   )
 
   const applyFilterToAll = useCallback(
@@ -960,11 +1253,13 @@ export function useDocScanner() {
       try {
         const updated: ScannedDocPage[] = []
         for (const p of currentPages) {
+          const preset = p.paperSize ?? paperSizePresetRef.current
           const rendered = await renderProcessedPageBlob(
             p.originalBlob,
             p.quad,
             p.rotation,
             filter,
+            preset,
           )
           if (!isMountedRef.current) {
             for (const u of createdUrls) urlRegistryRef.current.revoke(u)
@@ -982,6 +1277,9 @@ export function useDocScanner() {
             height: rendered.height,
             perceptualHash: rendered.perceptualHash,
             perceptualHashRotated: rendered.perceptualHashRotated,
+            paperSize: preset,
+            detectedPaperSize: rendered.matchedPaperSize,
+            fineDeskewAngleDeg: rendered.fineDeskewAngleDeg,
           })
         }
         for (const oldUrl of oldUrls) {
@@ -989,6 +1287,7 @@ export function useDocScanner() {
         }
         pagesRef.current = updated
         setPages(updated)
+        setLastCompletedAt(Date.now())
       } catch (err) {
         for (const u of createdUrls) {
           urlRegistryRef.current.revoke(u)
@@ -1062,7 +1361,12 @@ export function useDocScanner() {
     setError(null)
     setStatusMessage(null)
     try {
-      const out = await exportDocPagesAsPdf(pages, outputBaseName)
+      const exportDate = new Date()
+      setLastCompletedAt(exportDate.getTime())
+      const out = await exportDocPagesAsPdf(pages, outputBaseName, {
+        includeTimestamp: autoTimestamp,
+        timestampDate: exportDate,
+      })
       downloadGenericBlob(out.blob, out.fileName)
       setStatusMessage(out.fileName)
     } catch (err) {
@@ -1070,7 +1374,7 @@ export function useDocScanner() {
     } finally {
       if (isMountedRef.current) setIsExporting(false)
     }
-  }, [isExporting, outputBaseName, pages])
+  }, [autoTimestamp, isExporting, outputBaseName, pages])
 
   const downloadActiveImage = useCallback(
     async (format: DocExportFormat) => {
@@ -1080,11 +1384,17 @@ export function useDocScanner() {
       setError(null)
       setStatusMessage(null)
       try {
+        const exportDate = new Date()
+        setLastCompletedAt(exportDate.getTime())
         const out = await exportDocPageAsImage(
           activePage,
           format,
           outputBaseName,
           pages.length > 1 ? idx + 1 : undefined,
+          {
+            includeTimestamp: autoTimestamp,
+            timestampDate: exportDate,
+          },
         )
         downloadGenericBlob(out.blob, out.fileName)
         setStatusMessage(out.fileName)
@@ -1094,7 +1404,7 @@ export function useDocScanner() {
         if (isMountedRef.current) setIsExporting(false)
       }
     },
-    [activePage, isExporting, outputBaseName, pages],
+    [activePage, autoTimestamp, isExporting, outputBaseName, pages],
   )
 
   const downloadZip = useCallback(
@@ -1104,10 +1414,16 @@ export function useDocScanner() {
       setError(null)
       setStatusMessage(null)
       try {
+        const exportDate = new Date()
+        setLastCompletedAt(exportDate.getTime())
         const out = await exportDocPagesAsZip(
           pages,
           formatOverride ?? zipImageFormat,
           outputBaseName,
+          {
+            includeTimestamp: autoTimestamp,
+            timestampDate: exportDate,
+          },
         )
         downloadGenericBlob(out.blob, out.fileName)
         setStatusMessage(out.fileName)
@@ -1117,7 +1433,7 @@ export function useDocScanner() {
         if (isMountedRef.current) setIsExporting(false)
       }
     },
-    [isExporting, outputBaseName, pages, zipImageFormat],
+    [autoTimestamp, isExporting, outputBaseName, pages, zipImageFormat],
   )
 
   const shareDocument = useCallback(async (): Promise<'shared' | 'copied' | 'unsupported' | 'cancelled'> => {
@@ -1125,7 +1441,12 @@ export function useDocScanner() {
     setIsExporting(true)
     setError(null)
     try {
-      const out = await exportDocPagesAsPdf(pages, outputBaseName)
+      const exportDate = new Date()
+      setLastCompletedAt(exportDate.getTime())
+      const out = await exportDocPagesAsPdf(pages, outputBaseName, {
+        includeTimestamp: autoTimestamp,
+        timestampDate: exportDate,
+      })
       if (!canShareBlobFile(out.blob, out.fileName)) {
         downloadGenericBlob(out.blob, out.fileName)
         setStatusMessage(out.fileName)
@@ -1142,7 +1463,7 @@ export function useDocScanner() {
     } finally {
       if (isMountedRef.current) setIsExporting(false)
     }
-  }, [isExporting, outputBaseName, pages])
+  }, [autoTimestamp, isExporting, outputBaseName, pages])
 
   const overlayActive = cameraStatus === 'active' && !pendingCrop
 
@@ -1150,6 +1471,19 @@ export function useDocScanner() {
     captureMode,
     setCaptureMode,
     defaultFilter,
+    paperSizePreset,
+    setPaperSizePreset,
+    setPagePaperSize,
+    aiEnabled,
+    aiStatus,
+    aiCached,
+    aiBackend,
+    aiDownloadProgress,
+    activeDetectionEngine,
+    lastCompletedAt,
+    loadAiEngine,
+    toggleAiEngine,
+    clearAiModelCache,
     cameraStatus,
     facingMode,
     liveQuad: overlayActive ? liveQuad : null,

@@ -70,6 +70,7 @@ export interface VideoCompressionResult {
   inputSize: number
   outputSize: number
   elapsedMs: number
+  completedAt: number
 }
 
 export type EngineLoadState = 'idle' | 'loading' | 'ready' | 'error'
