@@ -82,3 +82,6 @@ export const DEFAULT_VIDEO_SETTINGS: VideoCompressorSettings = {
 
 export const VIDEO_SOFT_WARNING_DESKTOP_BYTES = 100 * 1024 * 1024 // 100 MB
 export const VIDEO_SOFT_WARNING_MOBILE_BYTES = 50 * 1024 * 1024 // 50 MB
+/** Hard caps: FFmpeg.wasm keeps the whole input + output in tab memory (≈2 GB ArrayBuffer ceiling); past this it OOM-crashes. */
+export const VIDEO_HARD_MAX_DESKTOP_BYTES = 2000 * 1024 * 1024 // ~2 GB
+export const VIDEO_HARD_MAX_MOBILE_BYTES = 512 * 1024 * 1024 // 512 MB

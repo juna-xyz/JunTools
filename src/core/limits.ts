@@ -7,6 +7,9 @@ export const MAX_IMAGE_EDGE = 16_384
 export const MAX_IMAGE_PIXELS = 64_000_000 // 64 MP
 export const MAX_PDF_RENDER_PIXELS = 36_000_000 // 36 MP per rendered PDF page canvas
 export const MAX_PAGE_RANGE_SELECTION = 10_000
+/** Pre-decode bomb ceiling read from file headers: generous enough for 200 MP phone photos (~880 MB RGBA). */
+export const MAX_DECODE_EDGE = 32_768
+export const MAX_DECODE_PIXELS = 220_000_000
 
 /** Conservative canvas ceiling for iOS Safari / WebKit mobile (safely under WebKit's 16.7 MP limit). */
 export const IOS_SAFE_CANVAS_EDGE = 4096
