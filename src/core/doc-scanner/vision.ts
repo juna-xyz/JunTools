@@ -741,6 +741,45 @@ function refineQuadEdges(
   return check.valid ? ordered : quad
 }
 
+/**
+ * Coarse-to-fine sub-pixel corner refinement on high-resolution luma gradients. Detection grids
+ * (128–280 px) leave ±0.5–1 % corner error (15–40 px on a 12 MP photo), which shows up as tilted,
+ * trapezoidal page edges after the warp; re-fitting each edge at 640 px then 1600 px removes it.
+ */
+export function refineQuadHighRes(quad: DocQuad, source: HTMLCanvasElement): DocQuad {
+  let refined = quad
+  const passes = [
+    [640, 6, 0.012],
+    [1600, 5, 0.004],
+  ] as const
+  for (const [grid, radius, maxShift] of passes) {
+    const scale = Math.min(1, grid / Math.max(source.width, source.height))
+    const gw = Math.max(24, Math.round(source.width * scale))
+    const gh = Math.max(24, Math.round(source.height * scale))
+    const tmp = document.createElement('canvas')
+    tmp.width = gw
+    tmp.height = gh
+    let pixels: Uint8ClampedArray
+    try {
+      const ctx = tmp.getContext('2d', { willReadFrequently: true })
+      if (!ctx) return refined
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(source, 0, 0, gw, gh)
+      pixels = ctx.getImageData(0, 0, gw, gh).data
+    } finally {
+      tmp.width = 0
+      tmp.height = 0
+    }
+    const luma = new Float32Array(gw * gh)
+    for (let i = 0; i < luma.length; i += 1) {
+      luma[i] = 0.299 * pixels[i * 4] + 0.587 * pixels[i * 4 + 1] + 0.114 * pixels[i * 4 + 2]
+    }
+    const { grad, maxGrad } = computeSobelMagnitude(luma, gw, gh)
+    refined = refineQuadEdges(refined, grad, maxGrad, gw, gh, radius, maxShift, 0.02)
+  }
+  return refined
+}
+
 function quadCoarseIoU(a: DocQuad, b: DocQuad, gw = 48, gh = 48): number {
   let inter = 0
   let union = 0
@@ -1108,9 +1147,11 @@ function detectHoughFourLineCandidates(
       let isMax = true
       for (let dt = -3; dt <= 3 && isMax; dt += 1) {
         const ntb = (tb + dt + THETA_BINS) % THETA_BINS
+        // Across the θ=0/π wrap the same line has negated rho, so mirror the rho bin
+        const wraps = tb + dt < 0 || tb + dt >= THETA_BINS
         for (let dr = -4; dr <= 4; dr += 1) {
           if (dt === 0 && dr === 0) continue
-          const nrb = rb + dr
+          const nrb = wraps ? RHO_BINS - 1 - (rb + dr) : rb + dr
           if (nrb < 0 || nrb >= RHO_BINS) continue
           if (acc[ntb * RHO_BINS + nrb] > val) {
             isMax = false
@@ -1981,11 +2022,6 @@ export function estimateProjectiveAspectRatio(
   return Math.min(2.4, Math.max(0.42, blended))
 }
 
-export interface FineDeskewResult {
-  canvas: HTMLCanvasElement
-  appliedAngleDeg: number
-}
-
 function sampleBorderPaperRgb(canvas: HTMLCanvasElement): [number, number, number] {
   const w = canvas.width
   const h = canvas.height
@@ -2026,20 +2062,16 @@ function sampleBorderPaperRgb(canvas: HTMLCanvasElement): [number, number, numbe
 }
 
 /**
- * Corrects small residual rotational skew (+-maxAngleDeg) on a warped document canvas
- * using horizontal ink-projection variance on an illumination-subtracted inner crop.
+ * Estimates small residual rotational skew (degrees, +-maxAngleDeg) of a warped page from
+ * horizontal ink-projection variance on an illumination-subtracted inner crop; 0 when unsure.
+ * The caller bakes the correction into the single perspective resample (no extra blur pass).
  */
-export function fineDeskewWarpedCanvas(
-  canvas: HTMLCanvasElement,
-  maxAngleDeg: number = 6,
-): FineDeskewResult {
+function estimateResidualSkewDeg(canvas: HTMLCanvasElement, maxAngleDeg: number = 6): number {
   const srcW = canvas.width
   const srcH = canvas.height
-  if (srcW < 80 || srcH < 80 || maxAngleDeg <= 0.2) {
-    return { canvas, appliedAngleDeg: 0 }
-  }
+  if (srcW < 80 || srcH < 80 || maxAngleDeg <= 0.2) return 0
 
-  const maxWork = 320
+  const maxWork = 640
   const scale = Math.min(1, maxWork / Math.max(srcW, srcH))
   const w = Math.max(48, Math.round(srcW * scale))
   const h = Math.max(48, Math.round(srcH * scale))
@@ -2049,7 +2081,8 @@ export function fineDeskewWarpedCanvas(
   let rgba: Uint8ClampedArray
   try {
     const tCtx = tmp.getContext('2d', { willReadFrequently: true })
-    if (!tCtx) return { canvas, appliedAngleDeg: 0 }
+    if (!tCtx) return 0
+    tCtx.imageSmoothingQuality = 'high'
     tCtx.drawImage(canvas, 0, 0, w, h)
     rgba = tCtx.getImageData(0, 0, w, h).data
   } finally {
@@ -2064,25 +2097,38 @@ export function fineDeskewWarpedCanvas(
     gray[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]
   }
 
-  const bg = boxBlurFloat(gray, w, h, 8)
+  const bg = boxBlurFloat(gray, w, h, Math.max(4, Math.round(Math.max(w, h) / 40)))
   const ink = new Float32Array(total)
   const xStart = Math.max(2, Math.floor(w * 0.06))
   const xEnd = Math.min(w - 2, Math.ceil(w * 0.94))
   const yStart = Math.max(2, Math.floor(h * 0.06))
   const yEnd = Math.min(h - 2, Math.ceil(h * 0.94))
 
-  let maxInk = 0
+  // 97th-percentile ink contrast: one black logo/stamp must not raise the threshold above body text
+  const inkHist = new Int32Array(256)
+  let inkCount = 0
   for (let y = yStart; y < yEnd; y += 1) {
     const row = y * w
     for (let x = xStart; x < xEnd; x += 1) {
       const v = Math.max(0, bg[row + x] - gray[row + x])
       ink[row + x] = v
-      if (v > maxInk) maxInk = v
+      if (v >= 1) {
+        inkHist[Math.min(255, Math.round(v))] += 1
+        inkCount += 1
+      }
     }
   }
-  if (maxInk < 16) return { canvas, appliedAngleDeg: 0 }
+  let p97 = 0
+  for (let acc = 0, b = 0; b < 256; b += 1) {
+    acc += inkHist[b]
+    if (acc >= inkCount * 0.97) {
+      p97 = b
+      break
+    }
+  }
+  if (p97 < 16) return 0
 
-  const inkThresh = Math.max(11, maxInk * 0.3)
+  const inkThresh = Math.max(10, p97 * 0.35)
   const ptsX: number[] = []
   const ptsY: number[] = []
   const ptsW: number[] = []
@@ -2097,15 +2143,13 @@ export function fineDeskewWarpedCanvas(
       if (v >= inkThresh) {
         ptsX.push(x - cx)
         ptsY.push(y - cy)
-        ptsW.push(Math.min(1, v / maxInk))
+        ptsW.push(Math.min(1, v / p97))
       }
     }
   }
 
   const inkRatio = ptsX.length / innerPixels
-  if (inkRatio < 0.012 || inkRatio > 0.55 || ptsX.length < 30) {
-    return { canvas, appliedAngleDeg: 0 }
-  }
+  if (inkRatio < 0.008 || inkRatio > 0.55 || ptsX.length < 60) return 0
 
   const maxBinSpan = Math.ceil(Math.hypot(w, h)) + 8
   const halfBin = Math.floor(maxBinSpan * 0.5)
@@ -2135,7 +2179,6 @@ export function fineDeskewWarpedCanvas(
   let bestScore = zeroScore
 
   for (let a = -maxAngleDeg; a <= maxAngleDeg + 1e-6; a += 0.5) {
-    if (Math.abs(a) < 0.25) continue
     const sc = scoreAngle(a)
     if (sc > bestScore) {
       bestScore = sc
@@ -2143,9 +2186,9 @@ export function fineDeskewWarpedCanvas(
     }
   }
 
-  const fineMin = Math.max(-maxAngleDeg, bestAngle - 0.6)
-  const fineMax = Math.min(maxAngleDeg, bestAngle + 0.6)
-  for (let a = fineMin; a <= fineMax + 1e-6; a += 0.15) {
+  const fineMin = Math.max(-maxAngleDeg, bestAngle - 0.5)
+  const fineMax = Math.min(maxAngleDeg, bestAngle + 0.5)
+  for (let a = fineMin; a <= fineMax + 1e-6; a += 0.05) {
     const sc = scoreAngle(a)
     if (sc > bestScore) {
       bestScore = sc
@@ -2153,41 +2196,19 @@ export function fineDeskewWarpedCanvas(
     }
   }
 
-  if (Math.abs(bestAngle) < 0.35 || bestScore < zeroScore * 1.04) {
-    return { canvas, appliedAngleDeg: 0 }
-  }
+  if (Math.abs(bestAngle) < 0.2 || bestScore < zeroScore * 1.04) return 0
+  return bestAngle
+}
 
-  const [bgR, bgG, bgB] = sampleBorderPaperRgb(canvas)
-  const rotated = document.createElement('canvas')
-  rotated.width = srcW
-  rotated.height = srcH
-  const rCtx = rotated.getContext('2d')
-  if (!rCtx) {
-    rotated.width = 0
-    rotated.height = 0
-    return { canvas, appliedAngleDeg: 0 }
+function isConvexQuad(pts: readonly Point2D[]): boolean {
+  let sign = 0
+  for (let i = 0; i < 4; i += 1) {
+    const c = cross2D(pts[i], pts[(i + 1) % 4], pts[(i + 2) % 4])
+    if (Math.abs(c) < 1e-9) return false
+    if (sign === 0) sign = Math.sign(c)
+    else if (Math.sign(c) !== sign) return false
   }
-
-  try {
-    rCtx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`
-    rCtx.fillRect(0, 0, srcW, srcH)
-    rCtx.save()
-    rCtx.translate(srcW * 0.5, srcH * 0.5)
-    rCtx.rotate((-bestAngle * Math.PI) / 180)
-    rCtx.drawImage(canvas, -srcW * 0.5, -srcH * 0.5)
-    rCtx.restore()
-  } catch {
-    rotated.width = 0
-    rotated.height = 0
-    return { canvas, appliedAngleDeg: 0 }
-  }
-
-  canvas.width = 0
-  canvas.height = 0
-  return {
-    canvas: rotated,
-    appliedAngleDeg: Number((-bestAngle).toFixed(2)),
-  }
+  return true
 }
 
 export interface WarpDocumentOptions {
@@ -2229,6 +2250,10 @@ export function warpPerspectiveDocumentWithMeta(
     x: clamp01(p.x) * (srcW - 1),
     y: clamp01(p.y) * (srcH - 1),
   }))
+  // Concave/collinear corners flip the homography sign mid-page and fold the output silently
+  if (!isConvexQuad(srcPts) || polygonArea(ordered) < 0.002) {
+    throw new Error('Sudut dokumen tidak membentuk segi empat cembung. Atur ulang keempat sudut lalu coba lagi.')
+  }
 
   const topW = dist(srcPts[0], srcPts[1])
   const bottomW = dist(srcPts[3], srcPts[2])
@@ -2241,23 +2266,39 @@ export function warpPerspectiveDocumentWithMeta(
   const resolved = resolveDocumentAspectRatio(rawAspect, paperPreset)
   const aspect = resolved.aspect
 
-  const warpedRaw = warpPerspectiveCore(sourceCanvas, srcPts, srcW, srcH, refW, refH, aspect, maxLongEdge)
-  const rotated = rotateCanvas(warpedRaw, rotationDeg)
-  const deskewed = enableFineDeskew
-    ? fineDeskewWarpedCanvas(rotated, 6)
-    : { canvas: rotated, appliedAngleDeg: 0 }
+  // Estimate residual skew on a cheap 800 px probe, then bake it into the one full-size resample
+  // (2D rotations about the center commute, so the probe may already carry the 90° rotation).
+  let skewDeg = 0
+  let fill: [number, number, number] = [248, 248, 248]
+  if (enableFineDeskew) {
+    const probe = rotateCanvas(
+      warpPerspectiveCore(sourceCanvas, srcPts, srcW, srcH, refW, refH, aspect, 800),
+      rotationDeg,
+    )
+    try {
+      skewDeg = estimateResidualSkewDeg(probe, 6)
+      if (skewDeg !== 0) fill = sampleBorderPaperRgb(probe)
+    } finally {
+      probe.width = 0
+      probe.height = 0
+    }
+  }
+  const warped = rotateCanvas(
+    warpPerspectiveCore(sourceCanvas, srcPts, srcW, srcH, refW, refH, aspect, maxLongEdge, skewDeg, fill),
+    rotationDeg,
+  )
 
   return {
-    canvas: deskewed.canvas,
+    canvas: warped,
     matchedPaperSize: resolved.matchedPaperSize,
-    fineDeskewAngleDeg: deskewed.appliedAngleDeg,
+    fineDeskewAngleDeg: skewDeg === 0 ? 0 : Number((-skewDeg).toFixed(2)),
     aspectRatio: Number(aspect.toFixed(3)),
   }
 }
 
 /**
  * Performs planar perspective deskew & crop via exact 8x8 inverse homography
- * with 4x4 Catmull-Rom bicubic resampling (falling back to bilinear above 4.5 MP).
+ * with 4x4 Catmull-Rom bicubic resampling (falling back to bilinear above 12 MP).
  */
 export function warpPerspectiveDocument(
   sourceCanvas: HTMLCanvasElement,
@@ -2282,6 +2323,8 @@ function warpPerspectiveCore(
   refH: number,
   aspect: number,
   maxLongEdge: number,
+  skewDeg: number = 0,
+  fill: readonly [number, number, number] = [248, 248, 248],
 ): HTMLCanvasElement {
   const rawW = Math.max(refW, refH * aspect)
   const rawH = rawW / aspect
@@ -2296,142 +2339,152 @@ function warpPerspectiveCore(
     outH = Math.max(64, Math.round(outH * ratio))
   }
 
-  const srcCtx = sourceCanvas.getContext('2d', { willReadFrequently: true })
-  if (!srcCtx) {
-    throw new Error('Konteks 2D Canvas tidak tersedia saat perspective warp.')
-  }
-  const srcData = srcCtx.getImageData(0, 0, srcW, srcH).data
+  // Point-sampling a page shrunk below ~0.6× aliases thin strokes into jagged text/moiré:
+  // low-pass via the browser's high-quality downscale (≤2× per step) to 1.4× the output size,
+  // leaving the last mild reduction to bicubic so the page is not blurred twice.
+  let sampleCanvas = sourceCanvas
+  let pts = srcPts
+  let sw = srcW
+  let sh = srcH
+  const shrink = outW / rawW
+  const temps: HTMLCanvasElement[] = []
+  try {
+    if (shrink < 0.6) {
+      const targetW = Math.max(8, Math.round(srcW * shrink * 1.4))
+      while (sw > targetW) {
+        const nextW = Math.max(targetW, Math.round(sw / 2))
+        const nextH = Math.max(8, Math.round((srcH * nextW) / srcW))
+        const tmp = document.createElement('canvas')
+        temps.push(tmp)
+        tmp.width = nextW
+        tmp.height = nextH
+        const tCtx = tmp.getContext('2d')
+        if (!tCtx) break
+        tCtx.imageSmoothingQuality = 'high'
+        tCtx.drawImage(sampleCanvas, 0, 0, nextW, nextH)
+        sampleCanvas = tmp
+        sw = nextW
+        sh = nextH
+      }
+      const kx = (sw - 1) / Math.max(1, srcW - 1)
+      const ky = (sh - 1) / Math.max(1, srcH - 1)
+      pts = srcPts.map((p) => ({ x: p.x * kx, y: p.y * ky }))
+    }
 
-  const h = computeInverseHomography(outW, outH, srcPts)
-  const outCanvas = document.createElement('canvas')
-  outCanvas.width = outW
-  outCanvas.height = outH
-  const outCtx = outCanvas.getContext('2d')
-  if (!outCtx) {
-    outCanvas.width = 0
-    outCanvas.height = 0
-    throw new Error('Konteks 2D Canvas tidak tersedia untuk hasil scan.')
-  }
+    const srcCtx = sampleCanvas.getContext('2d', { willReadFrequently: true })
+    if (!srcCtx) {
+      throw new Error('Konteks 2D Canvas tidak tersedia saat perspective warp.')
+    }
+    const srcData = srcCtx.getImageData(0, 0, sw, sh).data
 
-  const dstImage = outCtx.createImageData(outW, outH)
-  const dstData = dstImage.data
-  const useBicubic = outW * outH <= 4_500_000
+    const h = computeInverseHomography(outW, outH, pts)
+    const outCanvas = document.createElement('canvas')
+    outCanvas.width = outW
+    outCanvas.height = outH
+    const outCtx = outCanvas.getContext('2d')
+    if (!outCtx) {
+      outCanvas.width = 0
+      outCanvas.height = 0
+      throw new Error('Konteks 2D Canvas tidak tersedia untuk hasil scan.')
+    }
 
-  if (useBicubic) {
+    const dstImage = outCtx.createImageData(outW, outH)
+    const dstData = dstImage.data
+    const useBicubic = outW * outH <= 12_000_000
+    const rad = (skewDeg * Math.PI) / 180
+    const rotate = skewDeg !== 0
+    const cosA = Math.cos(rad)
+    const sinA = Math.sin(rad)
+    const cx = (outW - 1) / 2
+    const cy = (outH - 1) / 2
     const wx = new Float32Array(4)
     const wy = new Float32Array(4)
     const xs = new Int32Array(4)
     const ys = new Int32Array(4)
 
     for (let y = 0; y < outH; y += 1) {
-      const h1y = h[1] * y + h[2]
-      const h4y = h[4] * y + h[5]
-      const h7y = h[7] * y + 1
       const dstRow = y * outW * 4
-
       for (let x = 0; x < outW; x += 1) {
-        const denom = h[6] * x + h7y
+        const dstIdx = dstRow + x * 4
+        let ux = x
+        let uy = y
+        if (rotate) {
+          const dx = x - cx
+          const dy = y - cy
+          ux = cx + cosA * dx - sinA * dy
+          uy = cy + sinA * dx + cosA * dy
+          if (ux < -0.5 || uy < -0.5 || ux > outW - 0.5 || uy > outH - 0.5) {
+            dstData[dstIdx] = fill[0]
+            dstData[dstIdx + 1] = fill[1]
+            dstData[dstIdx + 2] = fill[2]
+            dstData[dstIdx + 3] = 255
+            continue
+          }
+        }
+        const denom = h[6] * ux + h[7] * uy + 1
         const invDenom = Math.abs(denom) > 1e-8 ? 1 / denom : 0
-        const sx = Math.min(srcW - 1, Math.max(0, (h[0] * x + h1y) * invDenom))
-        const sy = Math.min(srcH - 1, Math.max(0, (h[3] * x + h4y) * invDenom))
-
+        const sx = Math.min(sw - 1, Math.max(0, (h[0] * ux + h[1] * uy + h[2]) * invDenom))
+        const sy = Math.min(sh - 1, Math.max(0, (h[3] * ux + h[4] * uy + h[5]) * invDenom))
         const ix = Math.floor(sx)
         const iy = Math.floor(sy)
-        catmullRomWeights(sx - ix, wx)
-        catmullRomWeights(sy - iy, wy)
 
-        xs[0] = Math.min(srcW - 1, Math.max(0, ix - 1))
-        xs[1] = Math.min(srcW - 1, Math.max(0, ix))
-        xs[2] = Math.min(srcW - 1, Math.max(0, ix + 1))
-        xs[3] = Math.min(srcW - 1, Math.max(0, ix + 2))
-
-        ys[0] = Math.min(srcH - 1, Math.max(0, iy - 1))
-        ys[1] = Math.min(srcH - 1, Math.max(0, iy))
-        ys[2] = Math.min(srcH - 1, Math.max(0, iy + 1))
-        ys[3] = Math.min(srcH - 1, Math.max(0, iy + 2))
-
-        let accR = 0
-        let accG = 0
-        let accB = 0
-
-        for (let ky = 0; ky < 4; ky += 1) {
-          const wY = wy[ky]
-          const rowOff = ys[ky] * srcW
-          let rRow = 0
-          let gRow = 0
-          let bRow = 0
-          for (let kx = 0; kx < 4; kx += 1) {
-            const wX = wx[kx]
-            const p = (rowOff + xs[kx]) * 4
-            rRow += srcData[p] * wX
-            gRow += srcData[p + 1] * wX
-            bRow += srcData[p + 2] * wX
+        if (useBicubic) {
+          catmullRomWeights(sx - ix, wx)
+          catmullRomWeights(sy - iy, wy)
+          for (let k = 0; k < 4; k += 1) {
+            xs[k] = Math.min(sw - 1, Math.max(0, ix - 1 + k))
+            ys[k] = Math.min(sh - 1, Math.max(0, iy - 1 + k))
           }
-          accR += rRow * wY
-          accG += gRow * wY
-          accB += bRow * wY
+          let accR = 0
+          let accG = 0
+          let accB = 0
+          for (let ky = 0; ky < 4; ky += 1) {
+            const wY = wy[ky]
+            const rowOff = ys[ky] * sw
+            let rRow = 0
+            let gRow = 0
+            let bRow = 0
+            for (let kx = 0; kx < 4; kx += 1) {
+              const wX = wx[kx]
+              const p = (rowOff + xs[kx]) * 4
+              rRow += srcData[p] * wX
+              gRow += srcData[p + 1] * wX
+              bRow += srcData[p + 2] * wX
+            }
+            accR += rRow * wY
+            accG += gRow * wY
+            accB += bRow * wY
+          }
+          dstData[dstIdx] = accR <= 0 ? 0 : accR >= 255 ? 255 : Math.round(accR)
+          dstData[dstIdx + 1] = accG <= 0 ? 0 : accG >= 255 ? 255 : Math.round(accG)
+          dstData[dstIdx + 2] = accB <= 0 ? 0 : accB >= 255 ? 255 : Math.round(accB)
+        } else {
+          const x1 = Math.min(sw - 1, ix + 1)
+          const y1 = Math.min(sh - 1, iy + 1)
+          const fx = sx - ix
+          const fy = sy - iy
+          const i00 = (iy * sw + ix) * 4
+          const i10 = (iy * sw + x1) * 4
+          const i01 = (y1 * sw + ix) * 4
+          const i11 = (y1 * sw + x1) * 4
+          for (let c = 0; c < 3; c += 1) {
+            const top = srcData[i00 + c] + (srcData[i10 + c] - srcData[i00 + c]) * fx
+            const bot = srcData[i01 + c] + (srcData[i11 + c] - srcData[i01 + c]) * fx
+            dstData[dstIdx + c] = Math.round(top + (bot - top) * fy)
+          }
         }
-
-        const dstIdx = dstRow + x * 4
-        dstData[dstIdx] = accR <= 0 ? 0 : accR >= 255 ? 255 : Math.round(accR)
-        dstData[dstIdx + 1] = accG <= 0 ? 0 : accG >= 255 ? 255 : Math.round(accG)
-        dstData[dstIdx + 2] = accB <= 0 ? 0 : accB >= 255 ? 255 : Math.round(accB)
         dstData[dstIdx + 3] = 255
       }
     }
-  } else {
-    for (let y = 0; y < outH; y += 1) {
-      const h1y = h[1] * y + h[2]
-      const h4y = h[4] * y + h[5]
-      const h7y = h[7] * y + 1
-      const dstRow = y * outW * 4
 
-      for (let x = 0; x < outW; x += 1) {
-        const denom = h[6] * x + h7y
-        const invDenom = Math.abs(denom) > 1e-8 ? 1 / denom : 0
-        const sx = Math.min(srcW - 1, Math.max(0, (h[0] * x + h1y) * invDenom))
-        const sy = Math.min(srcH - 1, Math.max(0, (h[3] * x + h4y) * invDenom))
-
-        const x0 = Math.floor(sx)
-        const y0 = Math.floor(sy)
-        const x1 = Math.min(srcW - 1, x0 + 1)
-        const y1 = Math.min(srcH - 1, y0 + 1)
-        const fx = sx - x0
-        const fy = sy - y0
-
-        const w00 = (1 - fx) * (1 - fy)
-        const w10 = fx * (1 - fy)
-        const w01 = (1 - fx) * fy
-        const w11 = fx * fy
-
-        const i00 = (y0 * srcW + x0) * 4
-        const i10 = (y0 * srcW + x1) * 4
-        const i01 = (y1 * srcW + x0) * 4
-        const i11 = (y1 * srcW + x1) * 4
-
-        const dstIdx = dstRow + x * 4
-        dstData[dstIdx] = Math.round(
-          srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11,
-        )
-        dstData[dstIdx + 1] = Math.round(
-          srcData[i00 + 1] * w00 +
-            srcData[i10 + 1] * w10 +
-            srcData[i01 + 1] * w01 +
-            srcData[i11 + 1] * w11,
-        )
-        dstData[dstIdx + 2] = Math.round(
-          srcData[i00 + 2] * w00 +
-            srcData[i10 + 2] * w10 +
-            srcData[i01 + 2] * w01 +
-            srcData[i11 + 2] * w11,
-        )
-        dstData[dstIdx + 3] = 255
-      }
+    outCtx.putImageData(dstImage, 0, 0)
+    return outCanvas
+  } finally {
+    for (const t of temps) {
+      t.width = 0
+      t.height = 0
     }
   }
-
-  outCtx.putImageData(dstImage, 0, 0)
-  return outCanvas
 }
 
 function boxBlurFloat(src: Float32Array, width: number, height: number, radius: number): Float32Array {
@@ -2569,17 +2622,26 @@ function estimatePaperIllumination(src: Uint8ClampedArray, w: number, h: number)
   const smallG = new Float32Array(count)
   const smallB = new Float32Array(count)
 
-  for (let by = 0; by < bh; by += 1) {
-    const sy = Math.min(h - 1, Math.floor((by + 0.5) * (h / bh)))
-    const sRow = sy * w * 4
-    const bRow = by * bw
-    for (let bx = 0; bx < bw; bx += 1) {
-      const sx = Math.min(w - 1, Math.floor((bx + 0.5) * (w / bw)))
-      const p = sRow + sx * 4
-      smallR[bRow + bx] = src[p]
-      smallG[bRow + bx] = src[p + 1]
-      smallB[bRow + bx] = src[p + 2]
+  // Box-average each cell (not one point sample): glare specks and hot pixels no longer get
+  // spread by the dilation into bright bands around shadow edges.
+  const cellCount = new Float32Array(count)
+  for (let y = 0; y < h; y += 1) {
+    const bRow = Math.min(bh - 1, Math.floor((y * bh) / h)) * bw
+    const sRow = y * w * 4
+    for (let x = 0; x < w; x += 1) {
+      const c = bRow + Math.min(bw - 1, Math.floor((x * bw) / w))
+      const p = sRow + x * 4
+      smallR[c] += src[p]
+      smallG[c] += src[p + 1]
+      smallB[c] += src[p + 2]
+      cellCount[c] += 1
     }
+  }
+  for (let c = 0; c < count; c += 1) {
+    const n = Math.max(1, cellCount[c])
+    smallR[c] /= n
+    smallG[c] /= n
+    smallB[c] /= n
   }
 
   const dilRadius = Math.max(5, Math.round(Math.min(bw, bh) * 0.045))
@@ -2605,6 +2667,41 @@ function estimatePaperIllumination(src: Uint8ClampedArray, w: number, h: number)
   )
 
   return { bw, bh, bgR, bgG, bgB }
+}
+
+/**
+ * Bilinear lookup of the paper-illumination grid at full-res pixel (x, y), edge-clamped so the
+ * outer half cell is not extrapolated. Returns a reused [r, g, b] tuple (read it before the next call).
+ */
+function createIlluminationSampler(
+  illum: PaperIlluminationGrid,
+  w: number,
+  h: number,
+): (x: number, y: number) => [number, number, number] {
+  const { bw, bh, bgR, bgG, bgB } = illum
+  const out: [number, number, number] = [0, 0, 0]
+  return (x, y) => {
+    const fby = Math.min(bh - 1, Math.max(0, ((y + 0.5) * bh) / h - 0.5))
+    const fbx = Math.min(bw - 1, Math.max(0, ((x + 0.5) * bw) / w - 0.5))
+    const by0 = Math.floor(fby)
+    const bx0 = Math.floor(fbx)
+    const by1 = Math.min(bh - 1, by0 + 1)
+    const bx1 = Math.min(bw - 1, bx0 + 1)
+    const wy = fby - by0
+    const wx = fbx - bx0
+    const i00 = by0 * bw + bx0
+    const i10 = by0 * bw + bx1
+    const i01 = by1 * bw + bx0
+    const i11 = by1 * bw + bx1
+    const w00 = (1 - wx) * (1 - wy)
+    const w10 = wx * (1 - wy)
+    const w01 = (1 - wx) * wy
+    const w11 = wx * wy
+    out[0] = bgR[i00] * w00 + bgR[i10] * w10 + bgR[i01] * w01 + bgR[i11] * w11
+    out[1] = bgG[i00] * w00 + bgG[i10] * w10 + bgG[i01] * w01 + bgG[i11] * w11
+    out[2] = bgB[i00] * w00 + bgB[i10] * w10 + bgB[i01] * w01 + bgB[i11] * w11
+    return out
+  }
 }
 
 function applyDocumentSharpenInPlace(
@@ -2751,42 +2848,20 @@ export function applyDocumentFilter(
   const dst = dstImg.data
   const count = w * h
   const illum = estimatePaperIllumination(src, w, h)
-  const { bw, bh, bgR, bgG, bgB } = illum
+  const sampleIllum = createIlluminationSampler(illum, w, h)
 
   if (filter === 'grayscale') {
     const lumArr = new Uint8ClampedArray(count)
     for (let y = 0; y < h; y += 1) {
-      const fby = ((y + 0.5) * bh) / h - 0.5
-      const by0 = Math.min(bh - 1, Math.max(0, Math.floor(fby)))
-      const by1 = Math.min(bh - 1, by0 + 1)
-      const wy = fby - by0
-
       for (let x = 0; x < w; x += 1) {
-        const fbx = ((x + 0.5) * bw) / w - 0.5
-        const bx0 = Math.min(bw - 1, Math.max(0, Math.floor(fbx)))
-        const bx1 = Math.min(bw - 1, bx0 + 1)
-        const wx = fbx - bx0
-
-        const w00 = (1 - wx) * (1 - wy)
-        const w10 = wx * (1 - wy)
-        const w01 = (1 - wx) * wy
-        const w11 = wx * wy
-
-        const gIdx00 = by0 * bw + bx0
-        const gIdx10 = by0 * bw + bx1
-        const gIdx01 = by1 * bw + bx0
-        const gIdx11 = by1 * bw + bx1
-
-        const estR = bgR[gIdx00] * w00 + bgR[gIdx10] * w10 + bgR[gIdx01] * w01 + bgR[gIdx11] * w11
-        const estG = bgG[gIdx00] * w00 + bgG[gIdx10] * w10 + bgG[gIdx01] * w01 + bgG[gIdx11] * w11
-        const estB = bgB[gIdx00] * w00 + bgB[gIdx10] * w10 + bgB[gIdx01] * w01 + bgB[gIdx11] * w11
+        const [estR, estG, estB] = sampleIllum(x, y)
         const bgL = Math.max(48, 0.299 * estR + 0.587 * estG + 0.114 * estB)
-
         const i = y * w + x
         const p = i * 4
         const rawL = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]
         const normL = Math.min(255, rawL * Math.min(3.0, 246 / bgL))
-        lumArr[i] = Math.round(normL * 0.65 + rawL * 0.35)
+        // Mostly shadow-normalized; a 15% raw share keeps a natural (not posterized) tone
+        lumArr[i] = Math.round(normL * 0.85 + rawL * 0.15)
       }
     }
 
@@ -2811,11 +2886,6 @@ export function applyDocumentFilter(
     const integralSq = new Float64Array((w + 1) * (h + 1))
 
     for (let y = 0; y < h; y += 1) {
-      const fby = ((y + 0.5) * bh) / h - 0.5
-      const by0 = Math.min(bh - 1, Math.max(0, Math.floor(fby)))
-      const by1 = Math.min(bh - 1, by0 + 1)
-      const wy = fby - by0
-
       let rowSum = 0
       let rowSumSq = 0
       const rowOff = y * w
@@ -2823,24 +2893,7 @@ export function applyDocumentFilter(
       const prevRow = y * (w + 1)
 
       for (let x = 0; x < w; x += 1) {
-        const fbx = ((x + 0.5) * bw) / w - 0.5
-        const bx0 = Math.min(bw - 1, Math.max(0, Math.floor(fbx)))
-        const bx1 = Math.min(bw - 1, bx0 + 1)
-        const wx = fbx - bx0
-
-        const w00 = (1 - wx) * (1 - wy)
-        const w10 = wx * (1 - wy)
-        const w01 = (1 - wx) * wy
-        const w11 = wx * wy
-
-        const i00 = by0 * bw + bx0
-        const i10 = by0 * bw + bx1
-        const i01 = by1 * bw + bx0
-        const i11 = by1 * bw + bx1
-
-        const estR = bgR[i00] * w00 + bgR[i10] * w10 + bgR[i01] * w01 + bgR[i11] * w11
-        const estG = bgG[i00] * w00 + bgG[i10] * w10 + bgG[i01] * w01 + bgG[i11] * w11
-        const estB = bgB[i00] * w00 + bgB[i10] * w10 + bgB[i01] * w01 + bgB[i11] * w11
+        const [estR, estG, estB] = sampleIllum(x, y)
         const bgL = Math.max(48, 0.299 * estR + 0.587 * estG + 0.114 * estB)
 
         const p = (rowOff + x) * 4
@@ -2889,7 +2942,8 @@ export function applyDocumentFilter(
         const curLum = normLum[y * w + x]
         const delta = curLum - threshold
         let val: number
-        if (delta <= -band) val = 0
+        // Solid dark areas wider than the window have std≈0 → Sauvola would hollow them out white
+        if (curLum < 90 || delta <= -band) val = 0
         else if (delta < 0) val = 85
         else if (delta < band) val = 170
         else val = 255
@@ -2928,43 +2982,31 @@ export function applyDocumentFilter(
     return out
   }
 
-  // 'magic': Morphological per-channel illumination division + adaptive contrast + white-paper cleanup + sharpen
+  // 'magic': global white balance + local luma shading division + adaptive contrast + white-paper cleanup + sharpen.
+  // Per-channel local division would also "white-balance" large pastel/colored fills into gray/white
+  // blotches, so color cast is removed once from the median paper color and shading is fixed on luma only.
   const normLum = new Uint8ClampedArray(count)
   const tempRgb = new Uint8ClampedArray(count * 3)
+  const paperR = Math.max(48, medianSorted(Array.from(illum.bgR)))
+  const paperG = Math.max(48, medianSorted(Array.from(illum.bgG)))
+  const paperB = Math.max(48, medianSorted(Array.from(illum.bgB)))
+  const paperL = 0.299 * paperR + 0.587 * paperG + 0.114 * paperB
+  const wbR = paperL / paperR
+  const wbG = paperL / paperG
+  const wbB = paperL / paperB
 
   for (let y = 0; y < h; y += 1) {
-    const fby = ((y + 0.5) * bh) / h - 0.5
-    const by0 = Math.min(bh - 1, Math.max(0, Math.floor(fby)))
-    const by1 = Math.min(bh - 1, by0 + 1)
-    const wy = fby - by0
-
     for (let x = 0; x < w; x += 1) {
-      const fbx = ((x + 0.5) * bw) / w - 0.5
-      const bx0 = Math.min(bw - 1, Math.max(0, Math.floor(fbx)))
-      const bx1 = Math.min(bw - 1, bx0 + 1)
-      const wx = fbx - bx0
-
-      const w00 = (1 - wx) * (1 - wy)
-      const w10 = wx * (1 - wy)
-      const w01 = (1 - wx) * wy
-      const w11 = wx * wy
-
-      const i00 = by0 * bw + bx0
-      const i10 = by0 * bw + bx1
-      const i01 = by1 * bw + bx0
-      const i11 = by1 * bw + bx1
-
-      const estR = Math.max(48, bgR[i00] * w00 + bgR[i10] * w10 + bgR[i01] * w01 + bgR[i11] * w11)
-      const estG = Math.max(48, bgG[i00] * w00 + bgG[i10] * w10 + bgG[i01] * w01 + bgG[i11] * w11)
-      const estB = Math.max(48, bgB[i00] * w00 + bgB[i10] * w10 + bgB[i01] * w01 + bgB[i11] * w11)
+      const [estR, estG, estB] = sampleIllum(x, y)
+      const shade = Math.min(3.2, 246 / Math.max(48, 0.299 * estR * wbR + 0.587 * estG * wbG + 0.114 * estB * wbB))
 
       const i = y * w + x
       const p4 = i * 4
       const p3 = i * 3
 
-      const gainR = Math.min(3.2, 246 / estR)
-      const gainG = Math.min(3.2, 246 / estG)
-      const gainB = Math.min(3.2, 246 / estB)
+      const gainR = shade * wbR
+      const gainG = shade * wbG
+      const gainB = shade * wbB
 
       const nr = Math.min(255, Math.max(0, Math.round(src[p4] * gainR)))
       const ng = Math.min(255, Math.max(0, Math.round(src[p4 + 1] * gainG)))
@@ -2983,9 +3025,17 @@ export function applyDocumentFilter(
     const p3 = i * 3
     const p4 = i * 4
     const curL = normLum[i]
+    const chroma =
+      Math.max(tempRgb[p3], tempRgb[p3 + 1], tempRgb[p3 + 2]) -
+      Math.min(tempRgb[p3], tempRgb[p3 + 1], tempRgb[p3 + 2])
+    // One continuous colorfulness weight (smoothstep 14→40) instead of a hard chroma=26 switch, so
+    // tinted paper does not flicker between "neutralize" and "boost" (speckle), and highlighter or
+    // pastel fills are not bleached by the white push.
+    const t = Math.min(1, Math.max(0, (chroma - 14) / 26))
+    const k = t * t * (3 - 2 * t)
     let targetL = magicLut[curL]
     if (targetL > 232) {
-      targetL = Math.min(255, Math.round(targetL + (255 - targetL) * 0.65))
+      targetL = Math.min(255, Math.round(targetL + (255 - targetL) * 0.65 * (1 - k)))
     }
 
     const scaleL = curL > 1 ? targetL / curL : 0
@@ -2993,20 +3043,11 @@ export function applyDocumentFilter(
     let g = tempRgb[p3 + 1] * scaleL
     let b = tempRgb[p3 + 2] * scaleL
 
-    const cMax = Math.max(r, g, b)
-    const cMin = Math.min(r, g, b)
-    const chroma = cMax - cMin
-
-    if (targetL > 224 && chroma < 26) {
-      const neutralMix = Math.min(1, (targetL - 224) / 20)
-      r = r * (1 - neutralMix) + targetL * neutralMix
-      g = g * (1 - neutralMix) + targetL * neutralMix
-      b = b * (1 - neutralMix) + targetL * neutralMix
-    } else if (chroma >= 26) {
-      r = targetL + (r - targetL) * 1.1
-      g = targetL + (g - targetL) * 1.1
-      b = targetL + (b - targetL) * 1.1
-    }
+    const neutralMix = Math.max(0, Math.min(1, (targetL - 224) / 20)) * (1 - k)
+    const sat = 1 + 0.1 * k
+    r = targetL + (r - targetL) * sat * (1 - neutralMix)
+    g = targetL + (g - targetL) * sat * (1 - neutralMix)
+    b = targetL + (b - targetL) * sat * (1 - neutralMix)
 
     dst[p4] = r <= 0 ? 0 : r >= 255 ? 255 : Math.round(r)
     dst[p4 + 1] = g <= 0 ? 0 : g >= 255 ? 255 : Math.round(g)
@@ -3060,7 +3101,7 @@ export function computeDocumentPerceptualHashes(canvas: HTMLCanvasElement): {
     }
     ctx.imageSmoothingEnabled = true
     if ('imageSmoothingQuality' in ctx) {
-      ctx.imageSmoothingQuality = 'medium'
+      ctx.imageSmoothingQuality = 'high' // 2400→9 px: 'medium' aliases noise into the hash
     }
     ctx.drawImage(canvas, 0, 0, 9, 8)
     const rgba = ctx.getImageData(0, 0, 9, 8).data

@@ -549,6 +549,9 @@ function resampleLanczos3(
 ): Uint8ClampedArray | null {
   const planX = buildLanczosPlan(srcW, dstW)
   const planY = buildLanczosPlan(srcH, dstH)
+  // The fixed 4-tap clamp window only matches the kernel when upscaling; on downscale it erases thin lines
+  const clampX = antiRinging && dstW >= srcW
+  const clampY = antiRinging && dstH >= srcH
 
   // Horizontal pass: srcW × srcH → dstW × srcH stored as Q4 Int16Array
   const horiz = new Int16Array(dstW * srcH * 4)
@@ -581,7 +584,7 @@ function resampleLanczos3(
         a += src[sByte + 3] * w
       }
 
-      if (antiRinging) {
+      if (clampX) {
         const cStart = planX.clampStart[dx]
         const cCount = planX.clampCount[dx]
         let minR = 255
@@ -657,7 +660,7 @@ function resampleLanczos3(
         a += horiz[hIdx + 3] * w
       }
 
-      if (antiRinging) {
+      if (clampY) {
         let minR = 32767
         let maxR = -32768
         let minG = 32767
@@ -811,8 +814,9 @@ export function applyEdgeAwareMicroDetailInPlace(
       const maxBound = Math.min(1, localMax3 + maxOvershoot)
       const finalLuma = Math.min(maxBound, Math.max(minBound, targetLuma))
 
-      const delta = (finalLuma - e) * 255
       const byteIdx = rowByteBase + x * 4
+      // RGB is premultiplied here: scale by alpha so semi-transparent edges keep their color
+      const delta = (finalLuma - e) * rgba[byteIdx + 3]
       rgba[byteIdx] = Math.round(rgba[byteIdx] + delta)
       rgba[byteIdx + 1] = Math.round(rgba[byteIdx + 1] + delta)
       rgba[byteIdx + 2] = Math.round(rgba[byteIdx + 2] + delta)
@@ -1152,8 +1156,9 @@ function applyCasInPlace(
       const localMean = (b + d + e + f + h) * 0.2
       const boosted = sharpened + (e - localMean) * microContrast
 
-      const delta = (boosted - e) * 255
       const byteIdx = rowByteBase + x * 4
+      // RGB is premultiplied here: scale by alpha so semi-transparent edges keep their color
+      const delta = (boosted - e) * rgba[byteIdx + 3]
       rgba[byteIdx] = Math.round(rgba[byteIdx] + delta)
       rgba[byteIdx + 1] = Math.round(rgba[byteIdx + 1] + delta)
       rgba[byteIdx + 2] = Math.round(rgba[byteIdx + 2] + delta)

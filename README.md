@@ -1,11 +1,11 @@
 <div align="center">
 
-# JunTools `v2.7`
+# JunTools `v2.8`
 
 **Ekosistem utilitas web *privacy-first* (*zero-bloat*, 60fps, PWA offline-ready, *zero fake metrics*)**<br/>
 Bagian dari **`junspace.dev`** (`tools.junspace.dev`) · **4 Sub-Suite · 14 Utilitas Aktif · 100% Client-Side**
 
-[![Release](https://img.shields.io/badge/Release-v2.7-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
+[![Release](https://img.shields.io/badge/Release-v2.8-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
 [![Suites](https://img.shields.io/badge/Suites-4_Sub--Suites_(14_Tools)-38BDF8?style=flat-square)](#-4-sub-suite--14-utilitas-aktif)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25_Client--Side-34D399?style=flat-square)](#-kenapa-juntools)
 [![Live App](https://img.shields.io/badge/Live-juntools.vercel.app-000000?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app/)
@@ -19,7 +19,7 @@ Bagian dari **`junspace.dev`** (`tools.junspace.dev`) · **4 Sub-Suite · 14 Uti
 [![ONNX Runtime](https://img.shields.io/badge/AI-ONNX_Runtime_Web-005CED?style=flat-square)](https://onnxruntime.ai/)
 [![PWA](https://img.shields.io/badge/PWA-Offline_Ready-34D399?style=flat-square)](#-dukungan-lintas-platform--ergonomi)
 
-**[🚀 Buka Live App (juntools.vercel.app)](https://juntools.vercel.app/)** · *(rencana custom domain: `tools.junspace.dev`)* · **[📋 Changelog v2.7](#-riwayat-rilis-changelog)**
+**[🚀 Buka Live App (juntools.vercel.app)](https://juntools.vercel.app/)** · *(rencana custom domain: `tools.junspace.dev`)* · **[📋 Changelog v2.8](#-riwayat-rilis-changelog)**
 
 </div>
 
@@ -49,7 +49,7 @@ Seluruh pemrosesan dokumen, pemindaian kamera, arsip, gambar, video, dan AI Supe
 | # | Utilitas | Rute | Kemampuan Utama |
 | :---: | :--- | :--- | :--- |
 | **1** | **Image to PDF** | `/jpg-to-pdf` | *(Posisi #1 JunFiles)* Gabungkan **JPG, PNG, WebP, & HEIC/HEIF (iPhone)** menjadi 1 PDF. Drag-and-drop reorder (`@dnd-kit/react`), rotasi 90°, EXIF auto-fix, ukuran `A4`/`Letter`/`Fit`, orientasi `Auto`/`Portrait`/`Landscape`, margin `0`/`10`/`20mm`, preset `Original`/`Seimbang`/`Kecil (LMS-Ready)`, paste `⌘V`/`Ctrl+V`, **ubah nama `.pdf` terkunci + auto-timestamp (`FilenameInput`)**, & Web Share. |
-| **2** | **Foto Dokumen** | `/doc-scanner` | Pemindai dokumen kamera real-time via `getUserMedia` + fallback upload JPG/PNG/WebP/HEIC. Ditenagai mesin **Hybrid AI ONNX (`DocAligner LCNet-100`, Apache-2.0)** + CV multi-strategi (*border-color perceptual RGB distance*, 4-line Hough clustering, & *11-point IRLS sub-pixel edge snap*). Dilengkapi **pemilihan ukuran kertas presisi (`Auto`, `A4`, `F4 / Folio`, `Letter`, `Kartu ID / KTP`, `Bebas`)** dengan auto-snap proyeksi `±8,5%` & dimensi halaman PDF fisik, **fine-deskew pasca-warp `±6°`** pada orientasi teks, jeda *auto-capture* **3,8 detik** dengan countdown live, **peringatan duplikat >2×** berbasis *perceptual 64-bit dHash*, filter *Original / Magic Enhance / Grayscale / B&W Crisp (Sauvola + anti-speckle)*, **Web Share API**, serta ekspor bernama kustom + auto-timestamp ke **PDF**, **JPG**, **PNG**, **WebP**, & **ZIP**. |
+| **2** | **Foto Dokumen** | `/doc-scanner` | Pemindai dokumen kamera real-time via `getUserMedia` + fallback upload JPG/PNG/WebP/HEIC. Ditenagai mesin **Hybrid AI ONNX (`DocAligner LCNet-100`, Apache-2.0)** + CV multi-strategi (*border-color perceptual RGB distance*, 4-line Hough clustering, & *11-point IRLS sub-pixel edge snap* yang diulang di resolusi tinggi `640 → 1600 px` untuk sudut presisi sub-piksel). Hasil **HD hingga A4 300 DPI (`3508 px` desktop / `2800 px` mobile)** dari stream kamera **4K** + foto sensor penuh `ImageCapture.takePhoto()` pada shutter manual. Dilengkapi **pemilihan ukuran kertas presisi (`Auto`, `A4`, `F4 / Folio`, `Letter`, `Kartu ID / KTP`, `Bebas`)** dengan auto-snap proyeksi `±8,5%` & dimensi halaman PDF fisik, **fine-deskew `±6°` yang dipanggang ke satu kali resample bicubic** (tanpa blur rotasi tambahan), jeda *auto-capture* **3,8 detik** dengan countdown live, **peringatan duplikat >2×** berbasis *perceptual 64-bit dHash*, filter *Original / Magic Enhance / Grayscale / B&W Crisp (Sauvola + anti-speckle)*, **Web Share API**, serta ekspor bernama kustom + auto-timestamp ke **PDF**, **JPG**, **PNG**, **WebP**, & **ZIP**. |
 | **3** | **Merge PDF** | `/merge-pdf` | Upload multi-PDF dengan validasi `%PDF-` dan info jumlah halaman via Web Worker, susun urutan drag-and-drop atau *Sort A–Z / Z–A*, **ubah nama `.pdf` terkunci (`FilenameInput`)** dengan sinkronisasi live ke Download & Web Share, lalu gabungkan 100% lokal. |
 | **4** | **Split & Extract PDF** | `/split-pdf` | 2 mode fleksibel: **Extract Range** (`1-3, 5, 8-10` dengan validasi real-time + pintasan ganjil/genap) → 1 PDF baru, atau **Split All Pages** memecah tiap halaman ke 1 arsip `.zip`. Keduanya mendukung **custom filename (`FilenameInput`)** dengan penomoran otomatis (`stem-halaman-01.pdf`) di mode Split All. |
 | **5** | **PDF to Image** | `/pdf-to-image` | Render halaman PDF menjadi **JPG** atau **PNG** via `pdfjs-dist` (`isEvalSupported: false`). Mendukung semua halaman atau rentang kustom, skala `1x Cepat`, `2x Tajam`, `3x Tinggi`, **custom basename output (`FilenameInput`)** yang tetap sinkron meski diubah setelah render, cleanup kanvas per halaman, Web Share per halaman, & **Download All (.zip)**. |
@@ -177,6 +177,15 @@ JunTools/
 ---
 
 ## 📋 Riwayat Rilis (Changelog)
+
+### `v2.8` — Foto Dokumen Lebih Lurus, Lebih HD & Efek Lebih Bersih + Audit `vision.ts` / `image-sr-dsp.ts`
+Diukur dengan harness objektif (halaman A4 sintetis diproyeksikan kamera pinhole nyata: miring, bayangan, blur, noise; 12 MP, 48 MP, frame 1080p, landscape, & fotokopi miring):
+- **Halaman lebih lurus & rapi (`refineQuadHighRes`)**: sudut dokumen dari AI (heatmap 128 px) / CV (grid 280 px) kini di-*refit* sub-piksel di resolusi tinggi `640 → 1600 px`. Error sudut turun dari **2–5 px → 0,2 px**, kemiripan hasil ke halaman asli (NCC) naik hingga **0,36 → 0,84**, dan sisa miring `−0,35° → 0°`. Berlaku untuk unggah foto, shutter manual, maupun *auto-capture* (quad live yang tertinggal EMA ikut diperbaiki di frame penuh).
+- **Deskew tanpa blur**: sudut miring sisa diestimasi pada *probe* 800 px (ambang tinta persentil-97, tidak terganggu logo/stempel hitam, langkah `0,05°`) lalu dipanggang langsung ke homografi — halaman kini di-resample **satu kali** (sebelumnya warp + rotasi bilinear terpisah). Fotokopi miring `1,5°` kini terkoreksi tepat `1,50°` (sebelumnya `1,35°`).
+- **Lebih HD**: batas output naik ke **`3508 px` (A4 300 DPI) desktop / `2800 px` mobile** (sebelumnya `2400/1900`), interpolasi bicubic Catmull-Rom hingga **12 MP** (sebelumnya jatuh ke bilinear di atas 4,5 MP), *prefilter* anti-aliasing saat foto diperkecil ekstrem, stream kamera **4K** (sebelumnya 1080p ≈ 100 DPI), **`ImageCapture.takePhoto()`** untuk foto sensor penuh pada shutter manual (fallback otomatis ke frame video), dan JPEG **0,92** (sebelumnya 0,86–0,88).
+- **Efek filter lebih bersih**: *B&W Crisp* tidak lagi membuat blok/judul hitam tebal jadi "bolong" putih; *Magic* memakai white-balance global + koreksi bayangan pada luma sehingga kotak warna pastel & stabilo tidak lagi belang putih, transisi warna kontinu (tanpa bintik di kertas berwarna); *Grayscale* menghapus bayangan lebih tuntas; estimasi iluminasi kertas memakai rata-rata area (kebal glare/hot pixel) tanpa ekstrapolasi di tepi halaman.
+- **Robustness**: quad cekung/kolinear dari editor sudut kini ditolak dengan pesan jelas (sebelumnya halaman terlipat diam-diam), *non-max suppression* Hough benar di wrap `θ=0/π` (tepi vertikal), hash duplikat memakai downscale kualitas tinggi.
+- **`JunSR` DSP (`image-sr-dsp.ts`)**: penajaman CAS & micro-detail kini diskalakan alpha pada buffer *premultiplied* (menghilangkan halo abu di tepi logo semi-transparan, deviasi warna 19 → 2 level), dan clamp anti-ringing hanya aktif saat upscale agar garis tipis tidak hilang saat downscale.
 
 ### `v2.7` — Hardening Keamanan & Perbaikan Bug untuk Pemakaian Harian
 Audit menyeluruh branch `dev` dengan pendekatan *smallest complete change* (perbaikan di *shared code*, tanpa dependensi baru):
