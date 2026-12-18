@@ -24,6 +24,7 @@ import {
   hammingDistanceHex64,
   orderQuadPoints,
   QuadStabilityTracker,
+  refineQuadHighRes,
   resolveDocumentAspectRatio,
   warpPerspectiveDocumentWithMeta,
   type DocFilterId,
@@ -142,7 +143,9 @@ async function renderProcessedPageBlob(
   rotation: 0 | 90 | 180 | 270,
   filter: DocFilterId,
   paperSizePreset: DocPaperSizePreset = 'auto',
+  refineQuad: boolean = false,
 ): Promise<{
+  quad: DocQuad
   renderedBlob: Blob
   width: number
   height: number
@@ -157,9 +160,12 @@ async function renderProcessedPageBlob(
   try {
     const isMobile =
       typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
-    const warped = warpPerspectiveDocumentWithMeta(srcCanvas, quad, {
+    // Auto-capture warps with the lagging 256 px live quad: re-fit it on the full-res frame first
+    const finalQuad = refineQuad ? refineQuadHighRes(orderQuadPoints(quad), srcCanvas) : quad
+    // ~A4 at 300 dpi on desktop / ~240 dpi on mobile; output never exceeds the page's native pixels
+    const warped = warpPerspectiveDocumentWithMeta(srcCanvas, finalQuad, {
       rotationDeg: rotation,
-      maxLongEdge: isMobile ? 1900 : 2400,
+      maxLongEdge: isMobile ? 2800 : 3508,
       paperSizePreset,
       fineDeskew: true,
     })
@@ -167,9 +173,10 @@ async function renderProcessedPageBlob(
     const hashes = computeDocumentPerceptualHashes(warpedCanvas)
     filteredCanvas = applyDocumentFilter(warpedCanvas, filter)
     const mime = filter === 'bw' ? 'image/png' : 'image/jpeg'
-    const quality = filter === 'original' ? 0.88 : 0.86
-    const renderedBlob = await canvasToImageBlob(filteredCanvas, mime, quality)
+    // 0.92 keeps JPEG ringing off thin glyph edges
+    const renderedBlob = await canvasToImageBlob(filteredCanvas, mime, 0.92)
     return {
+      quad: finalQuad,
       renderedBlob,
       width: filteredCanvas.width,
       height: filteredCanvas.height,
@@ -212,7 +219,7 @@ async function detectQuadOnBlob(
       })
       if (aiRes) {
         return {
-          quad: aiRes.quad,
+          quad: refineQuadHighRes(orderQuadPoints(aiRes.quad), canvas, false),
           confidence: aiRes.confidence,
           width: canvas.width,
           height: canvas.height,
@@ -256,7 +263,7 @@ async function detectQuadOnBlob(
       const rgba = sCtx.getImageData(0, 0, sw, sh).data
       const detection = detectDocumentQuad(rgba, sw, sh)
       return {
-        quad: detection.quad ?? fullFrameQuad(),
+        quad: detection.quad ? refineQuadHighRes(orderQuadPoints(detection.quad), canvas) : fullFrameQuad(),
         confidence: detection.confidence,
         width: canvas.width,
         height: canvas.height,
@@ -509,9 +516,10 @@ export function useDocScanner() {
       filter: DocFilterId,
       sourceLabel: string,
       detectionEngine: 'ai' | 'cv' = lastDetectionEngineRef.current,
+      refineQuad: boolean = false,
     ) => {
       const preset = paperSizePresetRef.current
-      const rendered = await renderProcessedPageBlob(originalBlob, quad, rotation, filter, preset)
+      const rendered = await renderProcessedPageBlob(originalBlob, quad, rotation, filter, preset, refineQuad)
       if (!isMountedRef.current) return
       const previewUrl = urlRegistryRef.current.create(rendered.renderedBlob)
       const id = createPageId()
@@ -520,7 +528,7 @@ export function useDocScanner() {
         originalBlob,
         renderedBlob: rendered.renderedBlob,
         previewUrl,
-        quad: orderQuadPoints(quad),
+        quad: orderQuadPoints(rendered.quad),
         rotation,
         filter,
         width: rendered.width,
@@ -554,6 +562,7 @@ export function useDocScanner() {
     try {
       const ctx = canvas.getContext('2d')
       if (!ctx) throw new Error('Konteks 2D Canvas tidak tersedia saat mengambil foto.')
+      ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height)
       return await canvasToImageBlob(canvas, 'image/jpeg', 0.93)
     } finally {
@@ -577,6 +586,7 @@ export function useDocScanner() {
           defaultFilter,
           `Auto Scan ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`,
           engineUsed,
+          true,
         )
         const cooldownStart = performance.now()
         stabilityTrackerRef.current.startCooldown(cooldownStart)
@@ -767,10 +777,11 @@ export function useDocScanner() {
         let stream: MediaStream
         try {
           stream = await navigator.mediaDevices.getUserMedia({
+            // 4K ideal (browser falls back to the best mode): 1080p caps a page at ~100 dpi
             video: {
               facingMode: { ideal: targetFacing },
-              width: { ideal: 1920 },
-              height: { ideal: 1080 },
+              width: { ideal: 3840 },
+              height: { ideal: 2160 },
             },
             audio: false,
           })

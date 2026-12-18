@@ -169,8 +169,8 @@ export function LandingPage() {
 
   useEffect(() => {
     document.title = pick(
-      'JunTools v2.7 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan',
-      'JunTools v2.7 — Privacy-First File, Media, AI Super Resolution & Network Suite',
+      'JunTools v2.8 — Ekosistem Utilitas File, Media, Super Resolution & Jaringan',
+      'JunTools v2.8 — Privacy-First File, Media, AI Super Resolution & Network Suite',
     )
   }, [pick])
 
@@ -257,7 +257,7 @@ export function LandingPage() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded border border-white/[0.10] bg-[#111216] px-2 py-0.5 font-mono text-[11px] font-medium text-[#38BDF8]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#38BDF8]" aria-hidden="true" />
-            v2.7
+            v2.8
           </span>
           <span className="font-mono text-[11px] text-zinc-400">
             {pick(
