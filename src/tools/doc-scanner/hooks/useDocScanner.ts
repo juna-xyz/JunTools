@@ -219,7 +219,7 @@ async function detectQuadOnBlob(
       })
       if (aiRes) {
         return {
-          quad: refineQuadHighRes(orderQuadPoints(aiRes.quad), canvas),
+          quad: refineQuadHighRes(orderQuadPoints(aiRes.quad), canvas, false),
           confidence: aiRes.confidence,
           width: canvas.width,
           height: canvas.height,
@@ -571,32 +571,6 @@ export function useDocScanner() {
     }
   }, [])
 
-  // Manual shutter: full-sensor still via ImageCapture where supported (Chrome/Android, often
-  // 12 MP+ vs a 2–8 MP video frame); any failure or a >4 s stall falls back to the live frame.
-  const captureStillPhotoBlob = useCallback(async (): Promise<Blob> => {
-    const track = streamRef.current?.getVideoTracks()[0]
-    const ImageCaptureCtor = (
-      globalThis as { ImageCapture?: new (t: MediaStreamTrack) => { takePhoto: () => Promise<Blob> } }
-    ).ImageCapture
-    if (track && track.readyState === 'live' && ImageCaptureCtor) {
-      let timer = 0
-      try {
-        const photo = await Promise.race([
-          new ImageCaptureCtor(track).takePhoto(),
-          new Promise<null>((resolve) => {
-            timer = window.setTimeout(() => resolve(null), 4000)
-          }),
-        ])
-        if (photo && photo.size > 0) return photo
-      } catch {
-        // takePhoto unsupported for this camera/track: use the video frame below
-      } finally {
-        window.clearTimeout(timer)
-      }
-    }
-    return captureCurrentVideoFrameBlob()
-  }, [captureCurrentVideoFrameBlob])
-
   const triggerAutoCaptureFromQuad = useCallback(
     async (quad: DocQuad, engineUsed: 'ai' | 'cv' = lastDetectionEngineRef.current) => {
       if (captureLockRef.current || pendingCrop) return
@@ -942,7 +916,7 @@ export function useDocScanner() {
     setIsBusy(true)
     setError(null)
     try {
-      const frameBlob = await captureStillPhotoBlob()
+      const frameBlob = await captureCurrentVideoFrameBlob()
       const detected = await runBlobDetection(frameBlob)
       if (!isMountedRef.current) return
 
@@ -985,8 +959,8 @@ export function useDocScanner() {
   }, [
     appendProcessedPage,
     cameraStatus,
+    captureCurrentVideoFrameBlob,
     captureMode,
-    captureStillPhotoBlob,
     defaultFilter,
     isBusy,
     openCropDraft,

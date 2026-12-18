@@ -746,12 +746,20 @@ function refineQuadEdges(
  * (128–280 px) leave ±0.5–1 % corner error (15–40 px on a 12 MP photo), which shows up as tilted,
  * trapezoidal page edges after the warp; re-fitting each edge at 640 px then 1600 px removes it.
  */
-export function refineQuadHighRes(quad: DocQuad, source: HTMLCanvasElement): DocQuad {
+export function refineQuadHighRes(
+  quad: DocQuad,
+  source: HTMLCanvasElement,
+  coarsePass: boolean = true,
+): DocQuad {
   let refined = quad
-  const passes = [
-    [640, 6, 0.012],
-    [1600, 5, 0.004],
-  ] as const
+  // The ±1 % coarse pass is only for coarse CV/live quads; already-snapped AI quads (~0.1 % error)
+  // get the ±0.3 % fine pass alone so a strong nearby seam/table edge cannot capture the page edge.
+  const passes = (
+    [
+      [640, 6, 0.012],
+      [1600, 5, 0.004],
+    ] as const
+  ).slice(coarsePass ? 0 : 1)
   for (const [grid, radius, maxShift] of passes) {
     const scale = Math.min(1, grid / Math.max(source.width, source.height))
     const gw = Math.max(24, Math.round(source.width * scale))
@@ -2942,8 +2950,9 @@ export function applyDocumentFilter(
         const curLum = normLum[y * w + x]
         const delta = curLum - threshold
         let val: number
-        // Solid dark areas wider than the window have std≈0 → Sauvola would hollow them out white
-        if (curLum < 90 || delta <= -band) val = 0
+        // Solid near-black areas wider than the window have std≈0 → Sauvola would hollow them out white
+        // (mid-gray fills and shadowed paper stay above 50 and keep the adaptive threshold)
+        if (curLum < 50 || delta <= -band) val = 0
         else if (delta < 0) val = 85
         else if (delta < band) val = 170
         else val = 255
