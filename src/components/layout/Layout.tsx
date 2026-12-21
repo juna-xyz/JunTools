@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { InstallPwaBanner } from '../ui/InstallPwaBanner'
 import { Footer } from './Footer'
 import { InAppBrowserBanner } from './InAppBrowserBanner'
 import { Navbar } from './Navbar'
@@ -22,6 +23,7 @@ export function Layout({ children }: LayoutProps) {
       <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         {children}
       </main>
+      <InstallPwaBanner />
       <Footer />
     </div>
   )

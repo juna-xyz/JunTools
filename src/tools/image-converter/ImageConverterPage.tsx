@@ -4,7 +4,10 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Landmark,
   Loader2,
+  MessageCircle,
+  Briefcase,
   SlidersHorizontal,
   Trash2,
   X,
@@ -15,6 +18,7 @@ import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { PresetChips, type PresetChipOption } from '../../components/ui/PresetChips'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
@@ -25,9 +29,20 @@ import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import type { OutputImageMime } from '../../workers/image-process.types'
+import {
+  SizeLimitControl,
+  TargetMissNote,
+  TargetResultLine,
+} from '../image-compressor/components/SizeLimitControl'
+import { formatSizeLimit } from '../image-compressor/types'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
 import { useImageConverter } from './hooks/useImageConverter'
-import type { ResizeOption } from './types'
+import {
+  CONVERTER_QUICK_PRESETS,
+  matchConverterQuickPreset,
+  type ConverterQuickPresetId,
+  type ResizeOption,
+} from './types'
 
 const OUTPUT_FORMAT_OPTIONS: ReadonlyArray<{ value: OutputImageMime; label: string }> = [
   { value: 'image/jpeg', label: 'JPG' },
@@ -38,6 +53,7 @@ const OUTPUT_FORMAT_OPTIONS: ReadonlyArray<{ value: OutputImageMime; label: stri
 const RESIZE_OPTIONS: ReadonlyArray<{ value: ResizeOption; label: string }> = [
   { value: 'original', label: 'Original' },
   { value: '1920', label: '1920px' },
+  { value: '1600', label: '1600px' },
   { value: '1280', label: '1280px' },
 ]
 
@@ -103,6 +119,28 @@ export default function ImageConverterPage() {
   const singleFallback = singleItem
     ? extractBaseName(singleItem.name) || 'juntools-converted'
     : 'juntools-converted'
+  const quickPresetOptions: ReadonlyArray<PresetChipOption<ConverterQuickPresetId>> = [
+    {
+      id: 'wa',
+      label: pick('Kirim WA', 'Send via WhatsApp'),
+      hint: pick('JPG · maks 1600px · ringan', 'JPG · max 1600px · light'),
+      icon: MessageCircle,
+    },
+    {
+      id: 'hrd',
+      label: pick('Email / Portal HRD', 'Job portal / email'),
+      hint: pick('JPG · < 500 KB · tajam', 'JPG · < 500 KB · sharp'),
+      icon: Briefcase,
+    },
+    {
+      id: 'cpns',
+      label: pick('Portal CPNS / Kampus', 'Gov / campus portal'),
+      hint: pick('JPG · < 300 KB', 'JPG · < 300 KB'),
+      icon: Landmark,
+    },
+  ]
+  const activeQuickPreset = matchConverterQuickPreset(settings)
+  const limitLabel = settings.targetBytes !== null ? ` · < ${formatSizeLimit(settings.targetBytes)}` : ''
   const totalComparison =
     completedItems.length > 0
       ? compareByteSizes(totals.completedInputBytes, totals.completedOutputBytes, locale)
@@ -244,6 +282,13 @@ export default function ImageConverterPage() {
                   <span className="text-[#F4F4F5]">{formatBytes(totals.completedOutputBytes)}</span>{' '}
                   <span className="text-[#71717A]">({totalComparison.summary})</span>
                 </p>
+                {settings.targetBytes !== null && (
+                  <TargetResultLine
+                    limitBytes={settings.targetBytes}
+                    total={completedItems.length}
+                    missed={totals.missedTargetCount}
+                  />
+                )}
               </div>
 
               <button
@@ -376,6 +421,9 @@ export default function ImageConverterPage() {
                           </div>
 
                           {item.error && <p className="text-[11px] text-red-400">{item.error}</p>}
+                          {item.output?.metTarget === false && settings.targetBytes !== null && (
+                            <TargetMissNote limitBytes={settings.targetBytes} />
+                          )}
                         </div>
                       </div>
 
@@ -425,7 +473,18 @@ export default function ImageConverterPage() {
                   </h2>
                   <span className="font-mono text-[11px] text-[#71717A]">
                     {formatShortTarget(settings.outputMime)}
+                    {limitLabel}
                   </span>
+                </div>
+
+                <div className="border-b border-white/[0.08] p-3.5 lg:p-4">
+                  <PresetChips
+                    testId="converter-quick-presets"
+                    options={quickPresetOptions}
+                    activeId={activeQuickPreset}
+                    disabled={isProcessing}
+                    onSelect={(id) => updateSettings({ ...CONVERTER_QUICK_PRESETS[id] })}
+                  />
                 </div>
 
                 <button
@@ -448,6 +507,7 @@ export default function ImageConverterPage() {
                         {formatShortTarget(settings.outputMime)} ·{' '}
                         {isLosslessPng ? 'Lossless' : `${settings.qualityPercent}%`} ·{' '}
                         {settings.resize === 'original' ? 'Original' : `Max ${settings.resize}px`}
+                        {limitLabel}
                       </p>
                     </div>
                   </div>
@@ -530,7 +590,7 @@ export default function ImageConverterPage() {
                     <legend className="text-[11px] font-medium text-[#A1A1AA]">
                       {pick('Resize (Sisi Terpanjang)', 'Resize (Longest Side)')}
                     </legend>
-                    <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
+                    <div className="grid grid-cols-4 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
                       {RESIZE_OPTIONS.map((opt) => {
                         const active = settings.resize === opt.value
                         return (
@@ -552,6 +612,23 @@ export default function ImageConverterPage() {
                       })}
                     </div>
                   </fieldset>
+
+                  <SizeLimitControl
+                    value={settings.targetBytes}
+                    disabled={isProcessing}
+                    onChange={(targetBytes) => updateSettings({ targetBytes, minQuality: undefined })}
+                    hint={
+                      isLosslessPng
+                        ? pick(
+                            'PNG tidak punya kualitas yang bisa diturunkan, jadi hanya dikecilkan lewat ukuran piksel. Untuk batas ketat, pilih JPG.',
+                            'PNG has no quality to trade, so it can only shrink by pixel size. Pick JPG for tight limits.',
+                          )
+                        : pick(
+                            'Kualitas turun dulu, baru ukuran piksel, sampai muat di batas.',
+                            'Quality drops first, then pixel size, until it fits the limit.',
+                          )
+                    }
+                  />
 
                   <FilenameInput
                     id="convert-filename-input"
@@ -619,10 +696,14 @@ export default function ImageConverterPage() {
             subsummary={
               completedItems.length > 0
                 ? pick(
-                    `${completedItems.length} siap (${formatBytes(totals.completedOutputBytes)})`,
-                    `${completedItems.length} ready (${formatBytes(totals.completedOutputBytes)})`,
+                    `${completedItems.length} siap (${formatBytes(totals.completedOutputBytes)})${
+                      totals.missedTargetCount > 0 ? ` · ${totals.missedTargetCount} lewat batas` : ''
+                    }`,
+                    `${completedItems.length} ready (${formatBytes(totals.completedOutputBytes)})${
+                      totals.missedTargetCount > 0 ? ` · ${totals.missedTargetCount} over limit` : ''
+                    }`,
                   )
-                : `Output ${formatShortTarget(settings.outputMime)}`
+                : `Output ${formatShortTarget(settings.outputMime)}${limitLabel}`
             }
             actionLabel={
               completedItems.length > 0 && !isProcessing

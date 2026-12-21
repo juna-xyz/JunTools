@@ -48,6 +48,7 @@ function mimeToExt(mime: OutputImageMime): string {
 
 function resizeToMaxDimension(resize: ResizeOption): number | null {
   if (resize === '1920') return 1920
+  if (resize === '1600') return 1600
   if (resize === '1280') return 1280
   return null
 }
@@ -300,8 +301,12 @@ export function useImageConverter() {
     async (
       jobId: string,
       tasks: ImageProcessTaskItem[],
-      quality: number,
-      maxDimension: number | null,
+      params: {
+        quality: number
+        maxDimension: number | null
+        targetBytes: number | null
+        minQuality: number | undefined
+      },
     ) => {
       try {
         for (let i = 0; i < tasks.length; i += 1) {
@@ -315,8 +320,8 @@ export function useImageConverter() {
           try {
             const encoded = await encodeImageOnMainThread(task.file, {
               outputMime: task.outputMime,
-              quality,
-              maxDimension,
+              ...params,
+              isCancelled: () => !isMountedRef.current || activeJobIdRef.current !== jobId,
             })
             if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
             const ext = mimeToExt(encoded.mime)
@@ -333,6 +338,7 @@ export function useImageConverter() {
                         size: encoded.blob.size,
                         width: encoded.width,
                         height: encoded.height,
+                        metTarget: encoded.metTarget,
                       },
                     }
                   : item,
@@ -380,8 +386,12 @@ export function useImageConverter() {
       fileName: item.name,
       outputMime: settings.outputMime,
     }))
-    const quality = settings.qualityPercent / 100
-    const maxDimension = resizeToMaxDimension(settings.resize)
+    const params = {
+      quality: settings.qualityPercent / 100,
+      maxDimension: resizeToMaxDimension(settings.resize),
+      targetBytes: settings.targetBytes,
+      minQuality: settings.minQuality,
+    }
 
     setProgress({ current: 0, total: tasks.length, fileName: '' })
 
@@ -389,7 +399,7 @@ export function useImageConverter() {
       !canUseImageWorker() || items.some((item) => item.needsMainThreadFallback)
 
     if (shouldUseMainThread) {
-      void runMainThreadBatch(jobId, tasks, quality, maxDimension)
+      void runMainThreadBatch(jobId, tasks, params)
       return
     }
 
@@ -400,7 +410,7 @@ export function useImageConverter() {
         { type: 'module' },
       )
     } catch {
-      void runMainThreadBatch(jobId, tasks, quality, maxDimension)
+      void runMainThreadBatch(jobId, tasks, params)
       return
     }
     workerRef.current = worker
@@ -435,6 +445,7 @@ export function useImageConverter() {
                     size: blob.size,
                     width: msg.outputWidth,
                     height: msg.outputHeight,
+                    metTarget: msg.metTarget,
                   },
                 }
               : item,
@@ -481,17 +492,14 @@ export function useImageConverter() {
         workerRef.current.terminate()
         workerRef.current = null
       }
-      void runMainThreadBatch(jobId, tasks, quality, maxDimension)
+      void runMainThreadBatch(jobId, tasks, params)
     }
 
     const request: ImageProcessWorkerRequest = {
       type: 'process',
       jobId,
       items: tasks,
-      options: {
-        quality,
-        maxDimension,
-      },
+      options: params,
     }
     worker.postMessage(request)
   }, [isProcessing, items, runMainThreadBatch, settings, terminateWorker])
@@ -571,7 +579,8 @@ export function useImageConverter() {
       (sum, item) => sum + (item.output?.size ?? 0),
       0,
     )
-    return { inputBytes, completedInputBytes, completedOutputBytes }
+    const missedTargetCount = completedItems.filter((item) => item.output?.metTarget === false).length
+    return { inputBytes, completedInputBytes, completedOutputBytes, missedTargetCount }
   }, [completedItems, items])
 
   const downloadAllZip = useCallback(async () => {

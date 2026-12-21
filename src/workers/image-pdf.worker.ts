@@ -30,6 +30,8 @@ const MARGIN_POINTS: Record<MarginOption, number> = {
 
 const PAGE_DIMENSIONS: Record<Exclude<PageSizeOption, 'fit'>, { short: number; long: number }> = {
   a4: { short: 595.28, long: 841.89 },
+  // F4 / Folio, the Indonesian office paper: 215 x 330 mm
+  f4: { short: 609.45, long: 935.43 },
   letter: { short: 612, long: 792 },
 }
 

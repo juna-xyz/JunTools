@@ -96,10 +96,10 @@ export default defineConfig({
       injectRegister: 'script',
       manifest: {
         id: '/',
-        name: 'JunTools — JunFiles, JunPicts, JunSR & JunNet',
+        name: 'JunTools — PDF, Foto, KTP & Video di Browser',
         short_name: 'JunTools',
         description:
-          'Ekosistem utilitas web privacy-first untuk PDF, arsip ZIP, konversi & kompresi media, Super Resolution 3-level (JunSR), serta diagnostik jaringan JunNet.',
+          'Gratis & 100% di browser: kompres PDF, tanda tangan PDF, watermark KTP, pas foto & KTP siap cetak, gambar ke PDF, scan dokumen, kompres foto & video, plus super resolution.',
         lang: 'id',
         theme_color: '#0A0A0C',
         background_color: '#0A0A0C',
@@ -148,6 +148,8 @@ export default defineConfig({
           '**/ffmpeg-core-*.js',
           '**/ffmpeg-core.worker-*.js',
           '**/pdf.worker.min-*.mjs',
+          // Social-preview image is for link crawlers only
+          'og-image.png',
         ],
         cleanupOutdatedCaches: true,
         clientsClaim: true,

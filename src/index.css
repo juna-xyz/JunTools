@@ -494,7 +494,8 @@ html.light [class~="bg-[#0A0A0C]/80"]:not([data-theme-preserve="dark"]):not([dat
 
 html.light [class~="bg-[#0A0A0C]/70"]:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),
 html.light [class~="bg-[#0A0A0C]/60"]:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),
-html.light [class~="bg-[#0A0A0C]/50"]:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *) {
+html.light [class~="bg-[#0A0A0C]/50"]:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),
+html.light [class~="bg-[#0A0A0C]/40"]:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *) {
   background-color: rgba(236, 234, 227, 0.78);
 }
 
@@ -642,13 +643,14 @@ html.light [class~="ring-white/[0.12]"] {
 }
 
 /* Accent & Semantic Status Colors */
+/* sky-700 keeps small accent text ≥ 4.5:1 on the stone canvas and on the pale accent tint */
 html.light [class~="text-[#38BDF8]"] {
-  color: #0284C7;
+  color: #0369A1;
 }
 
 html.light [class~="hover:text-[#38BDF8]"]:hover,
 html.light [class~="group"]:hover [class~="group-hover:text-[#38BDF8]"] {
-  color: #0369A1;
+  color: #075985;
 }
 
 html.light [class~="border-[#38BDF8]"],
@@ -732,4 +734,11 @@ html.light .filename-ext-badge {
   background-color: #E2DFD6;
   border-left-color: rgba(24, 24, 27, 0.14);
   color: #27272A;
+}
+
+/* Keep the footer's last lines reachable above the fixed mobile action bar */
+@media (max-width: 767px) {
+  body.has-sticky-mobile-bar [data-testid='site-footer'] {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
 }

@@ -1497,6 +1497,7 @@ export function useDocScanner() {
     captureMode,
     setCaptureMode,
     defaultFilter,
+    setDefaultFilter,
     paperSizePreset,
     setPaperSizePreset,
     setPagePaperSize,

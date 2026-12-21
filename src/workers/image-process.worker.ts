@@ -1,5 +1,6 @@
 import { classifyImageDecodeError, safeCreateImageBitmap } from '../core/bitmap-utils'
 import { assertSafeImageDimensions, clampCanvasDimensions } from '../core/limits'
+import { encodeToFitBytes } from '../core/target-size'
 import type {
   ImageProcessOptions,
   ImageProcessTaskItem,
@@ -21,7 +22,14 @@ let activeJobId: string | null = null
 async function encodeSingleImage(
   item: ImageProcessTaskItem,
   options: ImageProcessOptions,
-): Promise<{ bytes: ArrayBuffer; mime: OutputImageMime; width: number; height: number }> {
+  isCancelled: () => boolean,
+): Promise<{
+  bytes: ArrayBuffer
+  mime: OutputImageMime
+  width: number
+  height: number
+  metTarget?: boolean
+}> {
   const bitmap = await safeCreateImageBitmap(item.file)
 
   try {
@@ -40,50 +48,79 @@ async function encodeSingleImage(
 
     const rawTargetW = Math.max(1, Math.round(srcW * scale))
     const rawTargetH = Math.max(1, Math.round(srcH * scale))
-    const { width: targetW, height: targetH } = clampCanvasDimensions(rawTargetW, rawTargetH)
+    const { width: baseW, height: baseH } = clampCanvasDimensions(rawTargetW, rawTargetH)
 
-    const canvas = new OffscreenCanvas(targetW, targetH)
-    try {
-      const ctx = canvas.getContext('2d')
-      if (!ctx) {
-        throw new Error('Context 2D OffscreenCanvas tidak tersedia.')
-      }
+    const clampedQuality = Number.isFinite(options.quality)
+      ? Math.min(1, Math.max(0.1, options.quality))
+      : 0.85
+    let finalMime: OutputImageMime = item.outputMime
 
-      // Always fill solid white behind transparent images when converting to JPEG
-      if (item.outputMime === 'image/jpeg') {
-        ctx.fillStyle = '#FFFFFF'
-        ctx.fillRect(0, 0, targetW, targetH)
-      }
-
-      ctx.imageSmoothingEnabled = true
-      ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(bitmap, 0, 0, targetW, targetH)
-
-      const clampedQuality = Number.isFinite(options.quality)
-        ? Math.min(1, Math.max(0.1, options.quality))
-        : 0.85
-      let finalMime: OutputImageMime = item.outputMime
-      let blob: Blob
-
-      if (finalMime === 'image/png') {
-        blob = await canvas.convertToBlob({ type: 'image/png' })
-      } else {
-        blob = await canvas.convertToBlob({ type: finalMime, quality: clampedQuality })
-        // Fallback if browser doesn't support WebP encoding in OffscreenCanvas
-        if (finalMime === 'image/webp' && blob.type !== 'image/webp') {
-          finalMime = 'image/jpeg'
-          ctx.fillStyle = '#FFFFFF'
-          ctx.fillRect(0, 0, targetW, targetH)
-          ctx.drawImage(bitmap, 0, 0, targetW, targetH)
-          blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: clampedQuality })
+    // Renders the decoded bitmap at `pixelScale` of the base size and encodes at `quality`
+    const encodeAt = async (pixelScale: number, quality: number) => {
+      const targetW = Math.max(1, Math.round(baseW * pixelScale))
+      const targetH = Math.max(1, Math.round(baseH * pixelScale))
+      const canvas = new OffscreenCanvas(targetW, targetH)
+      try {
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          throw new Error('Context 2D OffscreenCanvas tidak tersedia.')
         }
-      }
 
-      const bytes = await blob.arrayBuffer()
-      return { bytes, mime: finalMime, width: targetW, height: targetH }
-    } finally {
-      canvas.width = 0
-      canvas.height = 0
+        const draw = (fillWhite: boolean) => {
+          ctx.clearRect(0, 0, targetW, targetH)
+          // Always fill solid white behind transparent images when converting to JPEG
+          if (fillWhite) {
+            ctx.fillStyle = '#FFFFFF'
+            ctx.fillRect(0, 0, targetW, targetH)
+          }
+          ctx.imageSmoothingEnabled = true
+          ctx.imageSmoothingQuality = 'high'
+          ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+        }
+        draw(finalMime === 'image/jpeg')
+
+        let blob: Blob
+        if (finalMime === 'image/png') {
+          blob = await canvas.convertToBlob({ type: 'image/png' })
+        } else {
+          blob = await canvas.convertToBlob({ type: finalMime, quality })
+          // Fallback if browser doesn't support WebP encoding in OffscreenCanvas
+          if (finalMime === 'image/webp' && blob.type !== 'image/webp') {
+            finalMime = 'image/jpeg'
+            draw(true)
+            blob = await canvas.convertToBlob({ type: 'image/jpeg', quality })
+          }
+        }
+        return { blob, width: targetW, height: targetH }
+      } finally {
+        canvas.width = 0
+        canvas.height = 0
+      }
+    }
+
+    const targetBytes =
+      typeof options.targetBytes === 'number' && options.targetBytes > 0 ? options.targetBytes : null
+
+    if (targetBytes === null) {
+      const single = await encodeAt(1, clampedQuality)
+      const bytes = await single.blob.arrayBuffer()
+      return { bytes, mime: finalMime, width: single.width, height: single.height }
+    }
+
+    const fitted = await encodeToFitBytes(encodeAt, {
+      targetBytes,
+      startQuality: clampedQuality,
+      minQuality: options.minQuality,
+      lossless: finalMime === 'image/png',
+      isCancelled,
+    })
+    const bytes = await fitted.blob.arrayBuffer()
+    return {
+      bytes,
+      mime: finalMime,
+      width: fitted.width,
+      height: fitted.height,
+      metTarget: fitted.metTarget,
     }
   } finally {
     bitmap.close()
@@ -126,7 +163,7 @@ async function handleProcess(
     })
 
     try {
-      const encoded = await encodeSingleImage(item, options)
+      const encoded = await encodeSingleImage(item, options, isCancelled)
       if (isCancelled()) {
         workerScope.postMessage({ type: 'cancelled', jobId })
         return
@@ -141,6 +178,7 @@ async function handleProcess(
           outputMime: encoded.mime,
           outputWidth: encoded.width,
           outputHeight: encoded.height,
+          metTarget: encoded.metTarget,
         },
         [encoded.bytes],
       )

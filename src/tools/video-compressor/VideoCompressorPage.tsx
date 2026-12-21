@@ -4,8 +4,11 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Clapperboard,
   Download,
+  HardDrive,
   Loader2,
+  MessageCircle,
   RotateCcw,
   SlidersHorizontal,
   Volume2,
@@ -18,6 +21,7 @@ import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { PresetChips, type PresetChipOption } from '../../components/ui/PresetChips'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
@@ -31,9 +35,22 @@ import { compareByteSizes, formatBytes } from '../../core/format'
 import { useAutoTimestamp, useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { useVideoCompressor } from './hooks/useVideoCompressor'
-import type { VideoCompressionPreset } from './types'
+import { VIDEO_PRESETS, type VideoCompressionPreset } from './types'
 
-const PRESET_ORDER: readonly VideoCompressionPreset[] = ['light', 'balanced', 'extra-small']
+const PRESET_ORDER: readonly VideoCompressionPreset[] = ['wa', 'light', 'balanced', 'extra-small']
+
+type QuickPresetId = 'wa' | 'hemat' | 'jernih'
+
+const QUICK_PRESET_TARGETS: Record<QuickPresetId, VideoCompressionPreset> = {
+  wa: 'wa',
+  hemat: 'light',
+  jernih: 'balanced',
+}
+
+/** Decimal MB, matching how chat apps quote their upload limit. */
+function formatDecimalMb(bytes: number): string {
+  return `${(bytes / 1_000_000).toFixed(bytes >= 10_000_000 ? 0 : 1)} MB`
+}
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds)) return '—'
@@ -62,6 +79,7 @@ export default function VideoCompressorPage() {
     error,
     isMobileViewport,
     showSoftWarning,
+    targetPlan,
     ensureEngineReady,
     loadFile,
     updateVideoMetadata,
@@ -83,9 +101,15 @@ export default function VideoCompressorPage() {
   }, [locale])
 
   const getPresetText = (key: VideoCompressionPreset) => {
+    if (key === 'wa') {
+      return {
+        label: pick('Status / Chat WA', 'WA Status / Chat'),
+        specLabel: pick('Maks 720p · target < 16 MB', 'Max 720p · target < 16 MB'),
+      }
+    }
     if (key === 'light') {
       return {
-        label: pick('Ringan (WA / LMS)', 'Light (Chat / LMS)'),
+        label: pick('Ringan (LMS / Chat)', 'Light (LMS / Chat)'),
         specLabel: pick('Maks 720p · H.264 CRF 28 · cepat', 'Max 720p · H.264 CRF 28 · fast'),
       }
     }
@@ -102,6 +126,31 @@ export default function VideoCompressorPage() {
   }
 
   const activePresetText = getPresetText(settings.preset)
+  const quickPresetOptions: readonly PresetChipOption<QuickPresetId>[] = [
+    {
+      id: 'wa',
+      label: pick('Status / Chat WA', 'WA Status / Chat'),
+      hint: '< 16 MB · 720p',
+      icon: MessageCircle,
+    },
+    {
+      id: 'hemat',
+      label: pick('Hemat Memori HP', 'Save phone storage'),
+      hint: pick('720p seimbang', '720p balanced'),
+      icon: HardDrive,
+    },
+    {
+      id: 'jernih',
+      label: pick('Jernih 1080p', 'Crisp 1080p'),
+      hint: pick('1080p · tajam', '1080p · crisp'),
+      icon: Clapperboard,
+    },
+  ]
+  const activeQuickPreset =
+    (Object.keys(QUICK_PRESET_TARGETS) as QuickPresetId[]).find(
+      (id) => QUICK_PRESET_TARGETS[id] === settings.preset,
+    ) ?? null
+  const activeTargetBytes = VIDEO_PRESETS[settings.preset].targetBytes
   const comparison = result
     ? compareByteSizes(result.inputSize, result.outputSize, locale)
     : null
@@ -251,6 +300,31 @@ export default function VideoCompressorPage() {
             </div>
           )}
 
+          {activeTargetBytes && !isCompressing && (targetPlan === null || targetPlan.lowQuality) && (
+            <div
+              role="status"
+              data-testid={targetPlan === null ? 'video-target-unknown-note' : 'video-target-lowquality-warning'}
+              className="flex items-start gap-2.5 rounded-lg border border-amber-500/25 bg-[#111216] px-3.5 py-3 text-xs"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <p className="text-zinc-300">
+                {targetPlan === null
+                  ? pick(
+                      `Durasi video belum terbaca, jadi ukuran hasil tidak bisa dijamin di bawah ${formatDecimalMb(activeTargetBytes)}.`,
+                      `The video length couldn't be read, so the result can't be guaranteed to stay under ${formatDecimalMb(activeTargetBytes)}.`,
+                    )
+                  : pick(
+                      `Video ini cukup panjang, hasilnya mungkin agak buram agar muat ${formatDecimalMb(activeTargetBytes)} — coba potong videonya.`,
+                      `This video is fairly long, so the result may look a bit soft to fit ${formatDecimalMb(activeTargetBytes)} — try trimming it first.`,
+                    )}
+              </p>
+            </div>
+          )}
+
           {isCompressing && (
             <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
               <ProgressBar
@@ -364,6 +438,21 @@ export default function VideoCompressorPage() {
                           {comparison.summary}
                         </span>
                       </div>
+                      {result.targetBytes !== undefined && result.outputSize > result.targetBytes && (
+                        <p
+                          role="status"
+                          data-testid="video-target-over-note"
+                          className="flex items-start gap-1.5 pl-7 text-xs text-amber-400"
+                        >
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                          <span>
+                            {pick(
+                              `Masih ${formatDecimalMb(result.outputSize)} — WhatsApp mungkin menolak; coba preset Ekstra Kecil atau potong videonya.`,
+                              `Still ${formatDecimalMb(result.outputSize)} — WhatsApp may reject it; try the Extra Small preset or trim the video.`,
+                            )}
+                          </span>
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -437,6 +526,17 @@ export default function VideoCompressorPage() {
                     <ChevronDown className="h-4 w-4 text-zinc-400" strokeWidth={1.5} aria-hidden="true" />
                   )}
                 </button>
+
+                {/* Always visible (even while the mobile accordion is closed) — chips only fill in the controls below */}
+                <div className="border-t border-white/[0.08] p-4 lg:border-t-0 lg:pb-0">
+                  <PresetChips
+                    options={quickPresetOptions}
+                    activeId={activeQuickPreset}
+                    onSelect={(id) => updateSettings({ preset: QUICK_PRESET_TARGETS[id] })}
+                    disabled={isCompressing}
+                    testId="video-preset-chips"
+                  />
+                </div>
 
                 <div
                   className={`${mobileSettingsOpen ? 'block border-t border-white/[0.08]' : 'hidden'} space-y-4 p-4 lg:block lg:border-t-0`}

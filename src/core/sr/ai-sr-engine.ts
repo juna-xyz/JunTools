@@ -5,6 +5,7 @@ import {
   resizeRgbaLanczos3,
 } from './image-sr-dsp'
 import { matchesSha256 } from '../integrity'
+import { canRequestWebGpu, hasHardwareWebGpuAdapter, withTimeout } from '../ort-guard'
 
 export type AiSrModelId = 'espcn-x3' | 'realesr-general-x4v3'
 export type AiExecutionBackend = 'webgpu' | 'wasm-mt' | 'wasm-st'
@@ -121,6 +122,12 @@ interface CachedSessionEntry {
 
 let ortModulePromise: Promise<OrtModule> | null = null
 const sessionCache = new Map<AiSrModelId, Promise<CachedSessionEntry>>()
+/** Latched after any WebGPU init/run failure or timeout: later sessions go straight to WASM. */
+let webgpuDisabled = false
+
+const WEBGPU_SESSION_TIMEOUT_MS = 10_000
+/** Generous: the first WebGPU run also compiles shaders; a hung adapter never returns at all. */
+const WEBGPU_RUN_TIMEOUT_MS = 15_000
 
 function assertNotAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
@@ -144,22 +151,6 @@ function detectWasmThreadCount(): number {
       ? navigator.hardwareConcurrency
       : 2
   return Math.min(4, Math.max(2, hw))
-}
-
-async function hasUsableWebGpuAdapter(): Promise<boolean> {
-  if (typeof navigator === 'undefined') return false
-  const navWithGpu = navigator as Navigator & {
-    gpu?: { requestAdapter?: () => Promise<unknown> }
-  }
-  if (!navWithGpu.gpu || typeof navWithGpu.gpu.requestAdapter !== 'function') {
-    return false
-  }
-  try {
-    const adapter = await navWithGpu.gpu.requestAdapter()
-    return Boolean(adapter)
-  } catch {
-    return false
-  }
 }
 
 async function getOrtModule(): Promise<OrtModule> {
@@ -388,18 +379,22 @@ async function getOrCreateSession(
 
     const wasmThreads = detectWasmThreadCount()
     const wasmBackend: AiExecutionBackend = wasmThreads > 1 ? 'wasm-mt' : 'wasm-st'
-    const canTryWebGpu = await hasUsableWebGpuAdapter()
+    const canTryWebGpu = !webgpuDisabled && canRequestWebGpu() && (await hasHardwareWebGpuAdapter())
+    if (!canTryWebGpu) webgpuDisabled = true
     assertNotAborted(signal)
 
     if (canTryWebGpu) {
       let gpuSession: OrtSession | null = null
+      const gpuCreate = ort.InferenceSession.create(bytes, {
+        executionProviders: ['webgpu'],
+        graphOptimizationLevel: 'all',
+      })
       try {
-        gpuSession = await ort.InferenceSession.create(bytes, {
-          executionProviders: ['webgpu'],
-          graphOptimizationLevel: 'all',
-        })
+        gpuSession = await withTimeout(gpuCreate, WEBGPU_SESSION_TIMEOUT_MS, 'WebGPU session init timeout')
       } catch {
-        // Gracefully fall back to multi-threaded / SIMD WASM if WebGPU op coverage rejects a node
+        // Unsupported op, lost device or a hung adapter: fall back to multi-threaded / SIMD WASM
+        webgpuDisabled = true
+        void gpuCreate.then(releaseOrtSession, () => undefined)
       }
       if (gpuSession) {
         if (signal?.aborted) {
@@ -441,6 +436,16 @@ async function getOrCreateSession(
     }
     throw err
   }
+}
+
+/** Evicts a WebGPU session that failed or hung mid-run so the next lookup builds a WASM one. */
+async function dropFailedGpuSession(modelId: AiSrModelId, failed: CachedSessionEntry): Promise<void> {
+  const cached = sessionCache.get(modelId)
+  if (cached && (await cached.catch(() => null)) === failed) {
+    sessionCache.delete(modelId)
+  }
+  // Fire-and-forget: a hung WebGPU device may never settle release()
+  void releaseOrtSession(failed.session)
 }
 
 interface OverlapTileRange {
@@ -519,11 +524,13 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   const spec = AI_SR_MODELS[modelId]
   assertNotAborted(signal)
 
-  const { entry, fromCache } = await getOrCreateSession(
+  const initial = await getOrCreateSession(
     spec,
     signal,
     suppressModelProgress ? undefined : onProgress,
   )
+  let entry = initial.entry
+  const fromCache = initial.fromCache
   const ort = await getOrtModule()
   assertNotAborted(signal)
 
@@ -583,6 +590,22 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   const inputName = entry.session.inputNames[0] || spec.inputName
   const outputName = entry.session.outputNames[0] || spec.outputName
 
+  // One tile; a WebGPU error/timeout latches WASM (multi-thread when isolated) and retries the tile there
+  const runTile = async (
+    feeds: Record<string, import('onnxruntime-web').Tensor>,
+  ): Promise<import('onnxruntime-web').InferenceSession.ReturnType> => {
+    if (entry.backend !== 'webgpu') return entry.session.run(feeds)
+    try {
+      return await withTimeout(entry.session.run(feeds), WEBGPU_RUN_TIMEOUT_MS, 'WebGPU inference timeout')
+    } catch {
+      assertNotAborted(signal)
+      webgpuDisabled = true
+      await dropFailedGpuSession(spec.id, entry)
+      entry = (await getOrCreateSession(spec, signal)).entry
+      return entry.session.run(feeds)
+    }
+  }
+
   let completedTiles = 0
 
   for (let row = 0; row < rows; row += 1) {
@@ -635,7 +658,7 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
       let outputTensor: import('onnxruntime-web').Tensor | null = null
 
       try {
-        const outputs = await entry.session.run({ [inputName]: inputTensor })
+        const outputs = await runTile({ [inputName]: inputTensor })
         outputTensor = outputs[outputName] ?? Object.values(outputs)[0] ?? null
         assertNotAborted(signal)
 

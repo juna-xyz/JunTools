@@ -8,6 +8,7 @@ import {
   type Point2D,
 } from './vision'
 import { matchesSha256 } from '../integrity'
+import { canRequestWebGpu, hasHardwareWebGpuAdapter, withTimeout } from '../ort-guard'
 
 export const DOC_AI_MODEL_URL = '/models/docaligner-lcnet100.onnx'
 export const DOC_AI_CACHE_NAME = 'juntools-doc-models-v1'
@@ -45,47 +46,6 @@ let inputBuffer: Float32Array | null = null
 
 const hmVisited = new Uint8Array(HEATMAP_PLANE)
 const hmQueue = new Int32Array(HEATMAP_PLANE)
-
-interface WebGpuAdapterLike {
-  isFallbackAdapter?: boolean
-  info?: {
-    isFallbackAdapter?: boolean
-    vendor?: string
-    architecture?: string
-    description?: string
-    device?: string
-  }
-}
-
-function isSoftwareWebGpuAdapter(adapter: unknown): boolean {
-  if (!adapter || typeof adapter !== 'object') return true
-  const a = adapter as WebGpuAdapterLike
-  if (a.isFallbackAdapter === true || a.info?.isFallbackAdapter === true) {
-    return true
-  }
-  const desc = [a.info?.vendor, a.info?.architecture, a.info?.description, a.info?.device]
-    .filter(Boolean)
-    .join(' ')
-  return /swiftshader|llvmpipe|softpipe|lavapipe|basic render|warp|cpu/i.test(desc)
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(label))
-    }, ms)
-    promise.then(
-      (value) => {
-        clearTimeout(timer)
-        resolve(value)
-      },
-      (err) => {
-        clearTimeout(timer)
-        reject(err)
-      },
-    )
-  })
-}
 
 function detectWasmThreadCount(): number {
   if (typeof self === 'undefined' || !self.crossOriginIsolated) {
@@ -248,38 +208,23 @@ export async function preloadDocAiModel(options?: {
         throw new DOMException('AI session initialization aborted', 'AbortError')
       }
 
-      const canTryWebGpu =
-        !webgpuDisabled &&
-        typeof navigator !== 'undefined' &&
-        'gpu' in navigator &&
-        typeof (
-          navigator as Navigator & {
-            gpu?: { requestAdapter?: (opts?: { powerPreference?: string }) => Promise<unknown> }
-          }
-        ).gpu?.requestAdapter === 'function'
-
-      if (canTryWebGpu) {
+      if (!webgpuDisabled && canRequestWebGpu()) {
+        let gpuCreate: Promise<ortTypes.InferenceSession> | null = null
         try {
-          const adapter = await (
-            navigator as Navigator & {
-              gpu: { requestAdapter: (opts?: { powerPreference?: string }) => Promise<unknown> }
-            }
-          ).gpu.requestAdapter({ powerPreference: 'high-performance' })
-          if (adapter && !isSoftwareWebGpuAdapter(adapter)) {
-            docSession = await withTimeout(
-              ort.InferenceSession.create(modelBytes, {
-                executionProviders: ['webgpu'],
-                graphOptimizationLevel: 'all',
-              }),
-              8000,
-              'WebGPU session init timeout',
-            )
+          if (await hasHardwareWebGpuAdapter()) {
+            gpuCreate = ort.InferenceSession.create(modelBytes, {
+              executionProviders: ['webgpu'],
+              graphOptimizationLevel: 'all',
+            })
+            docSession = await withTimeout(gpuCreate, 8000, 'WebGPU session init timeout')
             activeBackend = 'webgpu'
             return activeBackend
           }
           webgpuDisabled = true
         } catch {
           webgpuDisabled = true
+          // A late-resolving GPU session after a timeout must not leak GPU memory
+          void gpuCreate?.then((late) => late.release?.()).catch(() => undefined)
           // Fall back cleanly to WebAssembly backend
         }
       }

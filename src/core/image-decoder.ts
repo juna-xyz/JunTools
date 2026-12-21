@@ -18,6 +18,7 @@ import {
 import { decodeHeicToFile } from './heic'
 import { assertSafeImageDimensions, clampCanvasDimensions } from './limits'
 import type { ObjectUrlRegistry } from './memory'
+import { encodeToFitBytes } from './target-size'
 
 export interface DecodedImageHandle {
   source: ImageBitmap | HTMLImageElement
@@ -42,6 +43,10 @@ export interface MainThreadEncodeOptions {
   maxDimension?: number | null
   rotation?: RotationDegrees
   formatLabel?: string
+  /** Optional hard ceiling in bytes (same search as the image worker). */
+  targetBytes?: number | null
+  minQuality?: number
+  isCancelled?: () => boolean
 }
 
 export interface MainThreadEncodeResult {
@@ -49,6 +54,8 @@ export interface MainThreadEncodeResult {
   mime: OutputImageMime
   width: number
   height: number
+  /** Present only when `targetBytes` was requested. */
+  metTarget?: boolean
 }
 
 const DEFAULT_THUMBNAIL_MAX_WIDTH = 320
@@ -465,20 +472,43 @@ export async function encodeImageOnMainThread(
     // Clamp to iOS-safe canvas backing-store limits (<= 4096px / <= 16 MP)
     const safeDim = clampCanvasDimensions(targetW, targetH, true)
 
-    const { blob, mime } = await renderToHtmlCanvasBlob(
-      decoded.source,
-      safeDim.width,
-      safeDim.height,
-      options.outputMime,
-      options.quality,
-      rotation,
-    )
+    const targetBytes =
+      typeof options.targetBytes === 'number' && options.targetBytes > 0 ? options.targetBytes : null
+    if (targetBytes === null) {
+      const { blob, mime } = await renderToHtmlCanvasBlob(
+        decoded.source,
+        safeDim.width,
+        safeDim.height,
+        options.outputMime,
+        options.quality,
+        rotation,
+      )
+      return { blob, mime, width: safeDim.width, height: safeDim.height }
+    }
 
+    let lastMime: OutputImageMime = options.outputMime
+    const fitted = await encodeToFitBytes(
+      async (pixelScale, quality) => {
+        const w = Math.max(1, Math.round(safeDim.width * pixelScale))
+        const h = Math.max(1, Math.round(safeDim.height * pixelScale))
+        const out = await renderToHtmlCanvasBlob(decoded.source, w, h, options.outputMime, quality, rotation)
+        lastMime = out.mime
+        return { blob: out.blob, width: w, height: h }
+      },
+      {
+        targetBytes,
+        startQuality: options.quality,
+        minQuality: options.minQuality,
+        lossless: options.outputMime === 'image/png',
+        isCancelled: options.isCancelled,
+      },
+    )
     return {
-      blob,
-      mime,
-      width: safeDim.width,
-      height: safeDim.height,
+      blob: fitted.blob,
+      mime: lastMime,
+      width: fitted.width,
+      height: fitted.height,
+      metTarget: fitted.metTarget,
     }
   } catch (err) {
     throw classifyImageDecodeError(err, { formatLabel: options.formatLabel })
@@ -499,6 +529,8 @@ const MARGIN_POINTS: Record<MarginOption, number> = {
 }
 const PAGE_DIMENSIONS: Record<Exclude<PageSizeOption, 'fit'>, { short: number; long: number }> = {
   a4: { short: 595.28, long: 841.89 },
+  // F4 / Folio, the Indonesian office paper: 215 x 330 mm
+  f4: { short: 609.45, long: 935.43 },
   letter: { short: 612, long: 792 },
 }
 const COMPRESSION_CONFIG: Record<
