@@ -1,5 +1,5 @@
 import { fetchFile } from '@ffmpeg/util'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadGenericBlob } from '../../../core/download'
 import { formatBytes } from '../../../core/format'
 import {
@@ -24,6 +24,7 @@ import {
   VIDEO_HARD_MAX_MOBILE_BYTES,
   VIDEO_SOFT_WARNING_DESKTOP_BYTES,
   VIDEO_SOFT_WARNING_MOBILE_BYTES,
+  planTargetBitrate,
   type EngineLoadState,
   type LoadedVideoInfo,
   type VideoCompressionResult,
@@ -59,6 +60,19 @@ export function useVideoCompressor() {
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
+
+  const targetPlan = useMemo(
+    () =>
+      video
+        ? planTargetBitrate(
+            VIDEO_PRESETS[settings.preset],
+            video.duration,
+            settings.muteAudio,
+            video.size,
+          )
+        : null,
+    [settings.muteAudio, settings.preset, video],
+  )
 
   const urlRegistryRef = useRef<ObjectUrlRegistry>(new ObjectUrlRegistry())
   const videoPreviewUrlRef = useRef<string | null>(null)
@@ -320,8 +334,17 @@ export function useVideoCompressor() {
         scaleFilter,
         '-c:v',
         'libx264',
-        '-crf',
-        String(spec.crf),
+        // Size-targeted presets use a duration-derived bitrate cap; everything else (or unknown duration) stays on CRF
+        ...(targetPlan
+          ? [
+              '-b:v',
+              `${targetPlan.videoKbps}k`,
+              '-maxrate',
+              `${targetPlan.videoKbps}k`,
+              '-bufsize',
+              `${targetPlan.videoKbps * 2}k`,
+            ]
+          : ['-crf', String(spec.crf)]),
         '-preset',
         spec.ffmpegPreset,
         '-pix_fmt',
@@ -387,6 +410,7 @@ export function useVideoCompressor() {
         outputSize: mp4Blob.size,
         elapsedMs: Math.round(performance.now() - startTime),
         completedAt,
+        targetBytes: spec.targetBytes,
       })
     } catch (err) {
       if (
@@ -421,7 +445,15 @@ export function useVideoCompressor() {
         setStatusLabel('')
       }
     }
-  }, [autoTimestamp, ensureEngineReady, outputFileName, settings.muteAudio, settings.preset, video])
+  }, [
+    autoTimestamp,
+    ensureEngineReady,
+    outputFileName,
+    settings.muteAudio,
+    settings.preset,
+    targetPlan,
+    video,
+  ])
 
   const downloadResult = useCallback(() => {
     if (!result) return
@@ -457,6 +489,7 @@ export function useVideoCompressor() {
     error,
     isMobileViewport,
     showSoftWarning,
+    targetPlan,
     ensureEngineReady,
     loadFile,
     updateVideoMetadata,

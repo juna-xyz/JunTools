@@ -1,6 +1,6 @@
 import type { VideoFormatLabel } from '../../core/file-validator'
 
-export type VideoCompressionPreset = 'light' | 'balanced' | 'extra-small'
+export type VideoCompressionPreset = 'wa' | 'light' | 'balanced' | 'extra-small'
 
 export interface VideoPresetSpec {
   id: VideoCompressionPreset
@@ -11,12 +11,25 @@ export interface VideoPresetSpec {
   crf: number
   ffmpegPreset: 'ultrafast' | 'veryfast'
   audioBitrate: string
+  /** When set, encode with a bitrate computed from the video duration so the file lands under this size (decimal bytes). */
+  targetBytes?: number
 }
 
 export const VIDEO_PRESETS: Record<VideoCompressionPreset, VideoPresetSpec> = {
+  wa: {
+    id: 'wa',
+    label: 'Status / Chat WA',
+    specLabel: 'Maks 720p · target < 16 MB',
+    maxWidth: 1280,
+    maxHeight: 720,
+    crf: 28, // only used when the duration is unknown and no bitrate can be computed
+    ffmpegPreset: 'veryfast',
+    audioBitrate: '96k',
+    targetBytes: 16_000_000,
+  },
   light: {
     id: 'light',
-    label: 'Ringan (WA / LMS)',
+    label: 'Ringan (LMS / Chat)',
     specLabel: 'Maks 720p · H.264 CRF 28 · cepat',
     maxWidth: 1280,
     maxHeight: 720,
@@ -46,6 +59,38 @@ export const VIDEO_PRESETS: Record<VideoCompressionPreset, VideoPresetSpec> = {
   },
 }
 
+/** Leave ~8% of the budget for the MP4 container and rate-control drift. */
+const TARGET_SIZE_SAFETY = 0.92
+const MIN_VIDEO_KBPS = 150
+const MAX_VIDEO_KBPS = 2500
+const LOW_QUALITY_VIDEO_KBPS = 350
+
+export interface TargetBitratePlan {
+  videoKbps: number
+  /** Computed bitrate is so low the picture will look noticeably soft. */
+  lowQuality: boolean
+}
+
+/** Video bitrate that should fit `spec.targetBytes`; `null` when the preset has no target or the duration is unknown. */
+export function planTargetBitrate(
+  spec: VideoPresetSpec,
+  durationSec: number | null,
+  muted: boolean,
+  sourceBytes: number,
+): TargetBitratePlan | null {
+  if (!spec.targetBytes || !durationSec || !Number.isFinite(durationSec) || durationSec <= 0) return null
+  const audioKbps = muted ? 0 : Number.parseInt(spec.audioBitrate, 10) || 0
+  const totalKbps = (spec.targetBytes * 8 * TARGET_SIZE_SAFETY) / durationSec / 1000
+  const wantedKbps = Math.round(totalKbps - audioKbps)
+  const fitKbps = Math.min(MAX_VIDEO_KBPS, Math.max(MIN_VIDEO_KBPS, wantedKbps))
+  // ABR can't beat the source: never ask for more bitrate than the original already averages
+  const sourceKbps = Math.floor((sourceBytes * 8) / durationSec / 1000)
+  return {
+    videoKbps: Math.min(fitKbps, Math.max(MIN_VIDEO_KBPS, sourceKbps)),
+    lowQuality: wantedKbps < LOW_QUALITY_VIDEO_KBPS,
+  }
+}
+
 export interface VideoCompressorSettings {
   preset: VideoCompressionPreset
   muteAudio: boolean
@@ -71,6 +116,8 @@ export interface VideoCompressionResult {
   outputSize: number
   elapsedMs: number
   completedAt: number
+  /** Size budget of the preset this result was made with (decimal bytes), if any. */
+  targetBytes?: number
 }
 
 export type EngineLoadState = 'idle' | 'loading' | 'ready' | 'error'

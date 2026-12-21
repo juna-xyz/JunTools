@@ -9,6 +9,7 @@ import {
   Download,
   FileArchive,
   FileText,
+  IdCard,
   Image as ImageIcon,
   Loader2,
   Plus,
@@ -26,6 +27,7 @@ import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { PresetChips, type PresetChipOption } from '../../components/ui/PresetChips'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import {
   AUTO_CAPTURE_COOLDOWN_MS,
@@ -90,6 +92,15 @@ const PAPER_SIZE_OPTIONS: ReadonlyArray<{
   { id: 'free', shortId: 'Bebas', shortEn: 'Free' },
 ]
 
+type ScanPresetId = 'ktp' | 'a4' | 'f4'
+
+// One tap = paper ratio + Magic filter; the manual paper/filter controls stay available and just deselect the chip
+const SCAN_PRESET_PAPER: Record<ScanPresetId, DocPaperSizePreset> = {
+  ktp: 'id-card',
+  a4: 'a4',
+  f4: 'f4',
+}
+
 const IMAGE_EXPORT_FORMATS: readonly DocExportImageFormat[] = ['jpg', 'png', 'webp']
 
 export default function DocScannerPage() {
@@ -98,6 +109,8 @@ export default function DocScannerPage() {
   const {
     captureMode,
     setCaptureMode,
+    defaultFilter,
+    setDefaultFilter,
     paperSizePreset,
     setPaperSizePreset,
     setPagePaperSize,
@@ -185,6 +198,39 @@ export default function DocScannerPage() {
     includeTimestamp: autoTimestamp,
     timestampDate: previewDate,
   })
+  const scanPresetOptions: readonly PresetChipOption<ScanPresetId>[] = [
+    {
+      id: 'ktp',
+      label: pick('Scan KTP / Kartu', 'ID card scan'),
+      hint: pick('Rasio KTP · Magic', 'ID ratio · Magic'),
+      icon: IdCard,
+    },
+    {
+      id: 'a4',
+      label: pick('Dokumen A4', 'A4 document'),
+      hint: 'Auto-crop · Magic',
+      icon: FileText,
+    },
+    {
+      id: 'f4',
+      label: pick('Dokumen F4 / Folio', 'F4 / Folio document'),
+      hint: 'Auto-crop · Magic',
+      icon: FileText,
+    },
+  ]
+  // Chips mirror what NEW captures will use; null as soon as paper or filter is changed by hand
+  const activeScanPreset =
+    defaultFilter === 'magic'
+      ? ((Object.keys(SCAN_PRESET_PAPER) as ScanPresetId[]).find(
+          (id) => SCAN_PRESET_PAPER[id] === paperSizePreset,
+        ) ?? null)
+      : null
+  const applyScanPreset = (id: ScanPresetId) => {
+    setDefaultFilter('magic')
+    // Same path as the paper-size buttons: re-renders the open page and sets the default for new captures
+    if (activePage) setPagePaperSize(activePage.id, SCAN_PRESET_PAPER[id])
+    else setPaperSizePreset(SCAN_PRESET_PAPER[id])
+  }
   const livePolygonPts = liveQuad
     ? liveQuad.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(' ')
     : ''
@@ -505,6 +551,15 @@ export default function DocScannerPage() {
                   )
                 })}
               </div>
+
+              <PresetChips
+                options={scanPresetOptions}
+                activeId={activeScanPreset}
+                onSelect={applyScanPreset}
+                disabled={isBusy}
+                testId="doc-scan-preset-chips"
+                className="w-full"
+              />
             </div>
 
             <div

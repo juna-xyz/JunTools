@@ -4,7 +4,10 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Landmark,
   Loader2,
+  MessageCircle,
+  Briefcase,
   SlidersHorizontal,
   Trash2,
   X,
@@ -15,6 +18,7 @@ import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { PresetChips, type PresetChipOption } from '../../components/ui/PresetChips'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
@@ -25,8 +29,16 @@ import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
+import { SizeLimitControl, TargetMissNote, TargetResultLine } from './components/SizeLimitControl'
 import { useImageCompressor } from './hooks/useImageCompressor'
-import type { CompressorFormatStrategy, CompressorPreset } from './types'
+import {
+  COMPRESSOR_QUICK_PRESETS,
+  formatSizeLimit,
+  matchCompressorQuickPreset,
+  type CompressorFormatStrategy,
+  type CompressorPreset,
+  type CompressorQuickPresetId,
+} from './types'
 
 const FORMAT_STRATEGY_OPTIONS: ReadonlyArray<{ value: CompressorFormatStrategy; label: string }> = [
   { value: 'auto', label: 'Auto' },
@@ -36,7 +48,9 @@ const FORMAT_STRATEGY_OPTIONS: ReadonlyArray<{ value: CompressorFormatStrategy; 
 
 const CUSTOM_WIDTH_PRESETS: ReadonlyArray<{ value: number | null; label: string }> = [
   { value: null, label: 'Original' },
+  { value: 2000, label: '2000px' },
   { value: 1920, label: '1920px' },
+  { value: 1600, label: '1600px' },
   { value: 1400, label: '1400px' },
   { value: 1080, label: '1080px' },
 ]
@@ -129,12 +143,36 @@ export default function ImageCompressorPage() {
   const hasMixedAutoExts = Boolean(
     isBatch && settings.formatStrategy === 'auto' && batchExts && batchExts.size > 1,
   )
-  const presetLabel =
+  const quickPresetOptions: ReadonlyArray<PresetChipOption<CompressorQuickPresetId>> = [
+    {
+      id: 'wa',
+      label: pick('Kirim WA', 'Send via WhatsApp'),
+      hint: pick('Maks 1600px · ringan', 'Max 1600px · light'),
+      icon: MessageCircle,
+    },
+    {
+      id: 'hrd',
+      label: pick('Email / Portal HRD', 'Job portal / email'),
+      hint: pick('< 500 KB · tajam', '< 500 KB · sharp'),
+      icon: Briefcase,
+    },
+    {
+      id: 'cpns',
+      label: pick('Portal CPNS / Kampus', 'Gov / campus portal'),
+      hint: pick('< 300 KB · JPG', '< 300 KB · JPG'),
+      icon: Landmark,
+    },
+  ]
+  const activeQuickPreset = matchCompressorQuickPreset(settings)
+  const baseLabel =
     settings.preset === 'balanced'
       ? 'Balanced'
       : settings.preset === 'lms-small'
         ? 'LMS-Ready'
         : `Custom (${settings.customQuality}%)`
+  const presetLabel =
+    (quickPresetOptions.find((opt) => opt.id === activeQuickPreset)?.label ?? baseLabel) +
+    (settings.targetBytes !== null ? ` · < ${formatSizeLimit(settings.targetBytes)}` : '')
 
   return (
     <div className={`space-y-6 ${hasItems ? 'pb-24 md:pb-0' : ''}`}>
@@ -283,6 +321,13 @@ export default function ImageCompressorPage() {
                     </span>
                   )}
                 </p>
+                {settings.targetBytes !== null && (
+                  <TargetResultLine
+                    limitBytes={settings.targetBytes}
+                    total={completedItems.length}
+                    missed={totals.missedTargetCount}
+                  />
+                )}
               </div>
 
               <button
@@ -415,6 +460,9 @@ export default function ImageCompressorPage() {
                           </div>
 
                           {item.error && <p className="text-[11px] text-red-400">{item.error}</p>}
+                          {item.output?.metTarget === false && settings.targetBytes !== null && (
+                            <TargetMissNote limitBytes={settings.targetBytes} />
+                          )}
                         </div>
                       </div>
 
@@ -463,6 +511,16 @@ export default function ImageCompressorPage() {
                     {pick('Pengaturan Kompresi', 'Compression Settings')}
                   </h2>
                   <span className="font-mono text-[11px] text-[#71717A]">{presetLabel}</span>
+                </div>
+
+                <div className="border-b border-white/[0.08] p-3.5 lg:p-4">
+                  <PresetChips
+                    testId="compressor-quick-presets"
+                    options={quickPresetOptions}
+                    activeId={activeQuickPreset}
+                    disabled={isCompressing}
+                    onSelect={(id) => updateSettings({ ...COMPRESSOR_QUICK_PRESETS[id] })}
+                  />
                 </div>
 
                 <button
@@ -595,6 +653,16 @@ export default function ImageCompressorPage() {
                     </div>
                   )}
 
+                  <SizeLimitControl
+                    value={settings.targetBytes}
+                    disabled={isCompressing}
+                    onChange={(targetBytes) => updateSettings({ targetBytes, minQuality: undefined })}
+                    hint={pick(
+                      'Kualitas turun dulu, baru piksel. Mode Auto simpan ke JPG (latar transparan jadi putih).',
+                      'Quality drops first, then pixels. Auto mode saves as JPG (transparency becomes white).',
+                    )}
+                  />
+
                   {/* Format Strategy */}
                   <fieldset disabled={isCompressing} className="space-y-1.5">
                     <legend className="text-[11px] font-medium text-[#A1A1AA]">
@@ -697,7 +765,11 @@ export default function ImageCompressorPage() {
             summary={`${items.length} ${pick('gambar', 'images')} · ${formatBytes(totals.inputBytes)}`}
             subsummary={
               completedItems.length > 0
-                ? `${totals.savingsPercent > 0 ? `-${totals.savingsPercent}% · ` : ''}${formatBytes(totals.completedOutputBytes)}`
+                ? `${totals.savingsPercent > 0 ? `-${totals.savingsPercent}% · ` : ''}${formatBytes(totals.completedOutputBytes)}${
+                    totals.missedTargetCount > 0
+                      ? pick(` · ${totals.missedTargetCount} lewat batas`, ` · ${totals.missedTargetCount} over limit`)
+                      : ''
+                  }`
                 : presetLabel
             }
             actionLabel={

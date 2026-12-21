@@ -1,9 +1,9 @@
 import { Loader2 } from 'lucide-react'
-import { Suspense, type ReactNode } from 'react'
+import { Suspense, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ErrorBoundary } from './components/layout/ErrorBoundary'
 import { Layout } from './components/layout/Layout'
-import { useT } from './core/preferences'
+import { recordRecentTool, useT } from './core/preferences'
 import { getActiveTools } from './core/registry'
 import { LandingPage } from './pages/LandingPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -16,6 +16,14 @@ function RouteLoadingFallback() {
       <p className="font-mono text-xs">{pick('Memuat utilitas…', 'Loading utility…')}</p>
     </div>
   )
+}
+
+/** Feeds the landing page "Terakhir dipakai" strip (tool ids only, stored locally). */
+function RecordRecentTool({ toolId }: { toolId: string }) {
+  useEffect(() => {
+    recordRecentTool(toolId)
+  }, [toolId])
+  return null
 }
 
 function ToolRouteBoundary({ children }: { children: ReactNode }) {
@@ -57,6 +65,7 @@ export function App() {
                   path={tool.route}
                   element={
                     <ToolRouteBoundary>
+                      <RecordRecentTool toolId={tool.id} />
                       <ToolComponent />
                     </ToolRouteBoundary>
                   }

@@ -1,12 +1,13 @@
 <div align="center">
 
-# JunTools `v2.8`
+# JunTools `v3.0`
 
 **Ekosistem utilitas web *privacy-first* (*zero-bloat*, 60fps, PWA offline-ready, *zero fake metrics*)**<br/>
-Bagian dari **`junspace.dev`** (`tools.junspace.dev`) · **4 Sub-Suite · 14 Utilitas Aktif · 100% Client-Side**
+Bagian dari **`junspace.dev`** (`tools.junspace.dev` menyusul) · **4 Sub-Suite · 18 Utilitas Aktif · 100% Client-Side**<br/>
+v3.0 difokuskan untuk pemakaian harian masyarakat Indonesia: PDF, foto, KTP & video langsung di HP — gratis, tanpa upload, tanpa daftar.
 
-[![Release](https://img.shields.io/badge/Release-v2.8-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
-[![Suites](https://img.shields.io/badge/Suites-4_Sub--Suites_(14_Tools)-38BDF8?style=flat-square)](#-4-sub-suite--14-utilitas-aktif)
+[![Release](https://img.shields.io/badge/Release-v3.0-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
+[![Suites](https://img.shields.io/badge/Suites-4_Sub--Suites_(18_Tools)-38BDF8?style=flat-square)](#-4-sub-suite--18-utilitas-aktif)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25_Client--Side-34D399?style=flat-square)](#-kenapa-juntools)
 [![Live App](https://img.shields.io/badge/Live-juntools.vercel.app-000000?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app/)
 [![Isolation](https://img.shields.io/badge/Vercel-COOP_%2F_COEP_Isolated-000000?style=flat-square&logo=vercel&logoColor=white)](#-arsitektur-keamanan--engineering)
@@ -19,13 +20,13 @@ Bagian dari **`junspace.dev`** (`tools.junspace.dev`) · **4 Sub-Suite · 14 Uti
 [![ONNX Runtime](https://img.shields.io/badge/AI-ONNX_Runtime_Web-005CED?style=flat-square)](https://onnxruntime.ai/)
 [![PWA](https://img.shields.io/badge/PWA-Offline_Ready-34D399?style=flat-square)](#-dukungan-lintas-platform--ergonomi)
 
-**[🚀 Buka Live App (juntools.vercel.app)](https://juntools.vercel.app/)** · *(rencana custom domain: `tools.junspace.dev`)* · **[📋 Changelog v2.8](#-riwayat-rilis-changelog)**
+**[🚀 Buka Live App (juntools.vercel.app)](https://juntools.vercel.app/)** · *(custom domain `tools.junspace.dev` menyusul)* · **[📋 Changelog v3.0](#-riwayat-rilis-changelog)**
 
 </div>
 
 ---
 
-**JunTools** adalah ekosistem utilitas harian untuk dokumen PDF, pemindai kamera AI Hybrid, arsip ZIP, konversi & kompresi media, *AI Super Resolution* 3-level, serta diagnostik jaringan yang dibangun dengan prinsip ***functional minimalism*** (Dark Mode solid `#0A0A0C` & Light Mode kertas hangat `#ECEAE3`, antarmuka dwibahasa **`ID` / `EN`**) dan **kejujuran teknis penuh** (*zero fake/mocked hardware, AI, or network metrics*).
+**JunTools** adalah ekosistem utilitas harian untuk dokumen PDF (kompres, tanda tangan, watermark), pemindai kamera AI Hybrid, pas foto & cetak KTP, arsip ZIP, konversi & kompresi media, *AI Super Resolution* 3-level, serta diagnostik jaringan yang dibangun dengan prinsip ***functional minimalism*** (Dark Mode solid `#0A0A0C` & Light Mode kertas hangat `#ECEAE3`, antarmuka dwibahasa **`ID` / `EN`**) dan **kejujuran teknis penuh** (*zero fake/mocked hardware, AI, or network metrics*).
 
 Seluruh pemrosesan dokumen, pemindaian kamera, arsip, gambar, video, dan AI Super Resolution (**JunFiles**, **JunPicts / JunVids**, & **JunSR**) berjalan **100% lokal di browser** tanpa pernah mengunggah file ke server mana pun. Suite diagnostik jaringan (**JunNet**) hanya menghubungi endpoint pengujian publik secara langsung setelah persetujuan eksplisit Anda — tanpa backend perantara dan tanpa telemetri.
 
@@ -34,34 +35,41 @@ Seluruh pemrosesan dokumen, pemindaian kamera, arsip, gambar, video, dan AI Supe
 ## 💡 Kenapa JunTools?
 
 - **100% Lokal & Tanpa Unggah File**: PDF, foto dokumen AI ONNX, arsip ZIP, gambar HEIC, video MP4, hingga inferensi model ONNX berjalan di perangkat Anda via Web Workers, WebAssembly (`SharedArrayBuffer` multi-threaded), Canvas, dan WebGPU/WASM.
-- **Auto-Timestamp Tanggal & Jam (`YYYY-MM-DD_HH-mm`) + Custom Filename**: Seluruh 14 utilitas mencatat stempel waktu selesai (`Selesai · ...` / `Completed · ...`), sementara seluruh utilitas penghasil file/skrip menyisipkan tanggal & jam otomatis (dapat di-toggle **`Auto Tanggal & Jam`** yang persisten di `localStorage`) serta mengunci ekstensi (`.pdf`, `.zip`, `.mp4`, `.png`, `.jpg`, `.webp`, `.ps1`, `.sh`, `.mobileconfig`).
+- **Auto-Timestamp Tanggal & Jam (`YYYY-MM-DD_HH-mm`) + Custom Filename**: Seluruh 18 utilitas mencatat stempel waktu selesai (`Selesai · ...` / `Completed · ...`), sementara seluruh utilitas penghasil file/skrip menyisipkan tanggal & jam otomatis (dapat di-toggle **`Auto Tanggal & Jam`** yang persisten di `localStorage`) serta mengunci ekstensi (`.pdf`, `.zip`, `.mp4`, `.png`, `.jpg`, `.webp`, `.ps1`, `.sh`, `.mobileconfig`).
 - **Foto Dokumen AI Hybrid + Ukuran Kertas Presisi (`/doc-scanner`)**: Menggabungkan model AI **`DocAligner LCNet-100` ONNX** (*on-demand* 4,77 MB via WebGPU/WASM, ter-cache lokal) + segmentasi jarak warna border & 4-line Hough clustering untuk membedakan kertas dari meja terang, **auto-snap ke rasio fisik A4 / F4 / Letter / Kartu ID (KTP)** dalam toleransi `±8,5%`, **fine-deskew horizontal garis teks `±6°`**, jeda ganti kertas **3,8 detik**, serta peringatan duplikat **>2×** (tahan rotasi 180°).
 - **3 Level `JunSR` Nyata Tanpa *AI Slop***: L1 *Fast DSP* instan (`0 KB`), L2 *Balanced AI* (`espcn-x3.onnx`), hingga L3 *High-Detail AI + Deblur* (`realesr-general-x4v3.onnx`) dengan restorasi detail frekuensi terpisah teredam gradien (*zero halo, zero waxy skin*).
 - **Zero Fake Metrics (`JunNet`)**: Uji kecepatan & DoH nyata ke endpoint publik (Cloudflare Speed / RFC 8484 DoH) dengan statistik **Average / Max / Min** jujur serta generator skrip OS anti-command-injection.
 - **Mobile-First & PWA Ringan**: Tap target `≥ 44×44px`, *Sticky Mobile Action Bar*, input `16px` anti-zoom iOS, *Screen Wake Lock*, `Web Share API`, dan *Service Worker* tanpa menimbun file WASM/ONNX raksasa di precache awal.
+- **Preset "Sekali Klik" Tanpa Mengorbankan Kontrol Manual (v3.0)**: Tombol preset untuk tugas umum (*Kirim WA*, *Lamaran*, *Cetak Tajam*, *Scan KTP*) hanya mengisi pengaturan; semua slider dan pilihan manual tetap bisa diubah.
 
 ---
 
-## ✨ 4 Sub-Suite & 14 Utilitas Aktif
+## ✨ 4 Sub-Suite & 18 Utilitas Aktif
 
-### 1. `JunFiles` — Dokumen & Arsip (6 Tools · 100% Lokal)
+### 1. `JunFiles` — Dokumen & Arsip (10 Tools · 100% Lokal)
 
 | # | Utilitas | Rute | Kemampuan Utama |
 | :---: | :--- | :--- | :--- |
-| **1** | **Image to PDF** | `/jpg-to-pdf` | *(Posisi #1 JunFiles)* Gabungkan **JPG, PNG, WebP, & HEIC/HEIF (iPhone)** menjadi 1 PDF. Drag-and-drop reorder (`@dnd-kit/react`), rotasi 90°, EXIF auto-fix, ukuran `A4`/`Letter`/`Fit`, orientasi `Auto`/`Portrait`/`Landscape`, margin `0`/`10`/`20mm`, preset `Original`/`Seimbang`/`Kecil (LMS-Ready)`, paste `⌘V`/`Ctrl+V`, **ubah nama `.pdf` terkunci + auto-timestamp (`FilenameInput`)**, & Web Share. |
-| **2** | **Foto Dokumen** | `/doc-scanner` | Pemindai dokumen kamera real-time via `getUserMedia` + fallback upload JPG/PNG/WebP/HEIC. Ditenagai mesin **Hybrid AI ONNX (`DocAligner LCNet-100`, Apache-2.0)** + CV multi-strategi (*border-color perceptual RGB distance*, 4-line Hough clustering, & *11-point IRLS sub-pixel edge snap* yang diulang di resolusi tinggi `640 → 1600 px` untuk sudut presisi sub-piksel). Hasil **HD hingga A4 300 DPI (`3508 px` desktop / `2800 px` mobile)** dari stream kamera **4K**. Dilengkapi **pemilihan ukuran kertas presisi (`Auto`, `A4`, `F4 / Folio`, `Letter`, `Kartu ID / KTP`, `Bebas`)** dengan auto-snap proyeksi `±8,5%` & dimensi halaman PDF fisik, **fine-deskew `±6°` yang dipanggang ke satu kali resample bicubic** (tanpa blur rotasi tambahan), jeda *auto-capture* **3,8 detik** dengan countdown live, **peringatan duplikat >2×** berbasis *perceptual 64-bit dHash*, filter *Original / Magic Enhance / Grayscale / B&W Crisp (Sauvola + anti-speckle)*, **Web Share API**, serta ekspor bernama kustom + auto-timestamp ke **PDF**, **JPG**, **PNG**, **WebP**, & **ZIP**. |
+| **1** | **Image to PDF** | `/jpg-to-pdf` | *(Posisi #1 JunFiles)* Gabungkan **JPG, PNG, WebP, & HEIC/HEIF (iPhone)** menjadi 1 PDF. Drag-and-drop reorder (`@dnd-kit/react`), rotasi 90°, EXIF auto-fix, ukuran `A4`/`F4 / Folio (215 × 330 mm)`/`Letter`/`Fit`, orientasi `Auto`/`Portrait`/`Landscape`, margin `0`/`10`/`20mm`, preset `Original`/`Seimbang`/`Kecil (LMS-Ready)`, **Preset Sekali Klik** (*Lampiran Lamaran* A4 seimbang, *Cetak Tajam A4*, *Cetak Tajam F4*), paste `⌘V`/`Ctrl+V`, **ubah nama `.pdf` terkunci + auto-timestamp (`FilenameInput`)**, & Web Share. |
+| **2** | **Foto Dokumen** | `/doc-scanner` | Pemindai dokumen kamera real-time via `getUserMedia` + fallback upload JPG/PNG/WebP/HEIC. Ditenagai mesin **Hybrid AI ONNX (`DocAligner LCNet-100`, Apache-2.0)** + CV multi-strategi (*border-color perceptual RGB distance*, 4-line Hough clustering, & *11-point IRLS sub-pixel edge snap* yang diulang di resolusi tinggi `640 → 1600 px` untuk sudut presisi sub-piksel). Hasil **HD hingga A4 300 DPI (`3508 px` desktop / `2800 px` mobile)** dari stream kamera **4K**. Dilengkapi **pemilihan ukuran kertas presisi (`Auto`, `A4`, `F4 / Folio`, `Letter`, `Kartu ID / KTP`, `Bebas`)** dengan auto-snap proyeksi `±8,5%` & dimensi halaman PDF fisik, **fine-deskew `±6°` yang dipanggang ke satu kali resample bicubic** (tanpa blur rotasi tambahan), jeda *auto-capture* **3,8 detik** dengan countdown live, **peringatan duplikat >2×** berbasis *perceptual 64-bit dHash*, filter *Original / Magic Enhance / Grayscale / B&W Crisp (Sauvola + anti-speckle)*, **Web Share API**, serta ekspor bernama kustom + auto-timestamp ke **PDF**, **JPG**, **PNG**, **WebP**, & **ZIP**. **Preset Sekali Klik** (*Scan KTP / Kartu*, *Dokumen A4*, *Dokumen F4 / Folio*) mengatur ukuran kertas & filter *Magic* sekaligus, tanpa menghapus kontrol manual. |
 | **3** | **Merge PDF** | `/merge-pdf` | Upload multi-PDF dengan validasi `%PDF-` dan info jumlah halaman via Web Worker, susun urutan drag-and-drop atau *Sort A–Z / Z–A*, **ubah nama `.pdf` terkunci (`FilenameInput`)** dengan sinkronisasi live ke Download & Web Share, lalu gabungkan 100% lokal. |
 | **4** | **Split & Extract PDF** | `/split-pdf` | 2 mode fleksibel: **Extract Range** (`1-3, 5, 8-10` dengan validasi real-time + pintasan ganjil/genap) → 1 PDF baru, atau **Split All Pages** memecah tiap halaman ke 1 arsip `.zip`. Keduanya mendukung **custom filename (`FilenameInput`)** dengan penomoran otomatis (`stem-halaman-01.pdf`) di mode Split All. |
 | **5** | **PDF to Image** | `/pdf-to-image` | Render halaman PDF menjadi **JPG** atau **PNG** via `pdfjs-dist` (`isEvalSupported: false`). Mendukung semua halaman atau rentang kustom, skala `1x Cepat`, `2x Tajam`, `3x Tinggi`, **custom basename output (`FilenameInput`)** yang tetap sinkron meski diubah setelah render, cleanup kanvas per halaman, Web Share per halaman, & **Download All (.zip)**. |
 | **6** | **ZIP Compressor** | `/zip-compressor` | Kemas & kompres **segala jenis file maupun folder bersarang** menjadi satu `.zip` via streaming `fflate` di Web Worker. 3 preset DEFLATE (**Cepat L1**, **Seimbang / Smart**, **Maksimal L9**), filter otomatis file sistem (`.DS_Store`, `._*`, `Thumbs.db`, `__MACOSX`), proteksi anti-Zip-Slip, normalisasi Unicode macOS (NFD → NFC), deduplikasi path, **custom `.zip` filename (`FilenameInput`)**, & `StickyMobileBar` download sync. |
+| **7** | **Kompres PDF** | `/compress-pdf` | 2 mode: **Teks Tetap Tajam** (re-encode foto JPEG di dalam PDF, buang objek tak terpakai & metadata editor, object streams `pdf-lib`; teks tetap bisa dicari) dan **Target Ukuran Ketat** (`< 300 KB / 500 KB / 1 MB / 2 MB`, atau custom KB/MB: coba mode tajam dulu; kalau belum muat → rasterisasi adaptif `pdfjs-dist` + Canvas JPEG dengan pencarian biner tangga DPI/kualitas + verifikasi ukuran nyata). Dilengkapi tombol **Batal**, perbandingan **sebelum/sesudah**, dan catatan jujur saat teks berubah jadi gambar atau target terlalu ekstrem. |
+| **8** | **Tanda Tangan PDF** | `/sign-pdf` | Tanda tangan dengan gambar jari/mouse (**Undo/Hapus**), **foto tanda tangan di kertas** (latar terang dihapus otomatis, adaptif bayangan), atau **ketik nama** (3 gaya huruf tangan). **Drag & resize** di halaman (juga via keyboard), tempel di **semua halaman** (paraf), opsional **cap tanggal**, embed `pdf-lib` dengan koreksi rotasi halaman & CropBox. Ini tanda tangan visual, bukan tanda tangan elektronik tersertifikasi (PSrE/BSrE). |
+| **9** | **Watermark KTP & Dokumen** | `/watermark-doc` | Foto (JPG, PNG, WebP, HEIC) & **PDF multi-halaman**. Preset sekali klik *Verifikasi / Lamaran Kerja / Salinan* + teks custom + tanggal otomatis; pola **diagonal berulang** atau **tengah**; opasitas, ukuran, warna, & kemiringan; **pratinjau instan**; opsi **Kunci permanen** (watermark digabung ke piksel halaman agar tidak bisa dihapus di editor PDF). |
+| **10** | **Pas Foto & Cetak KTP** | `/id-photo-sheet` | Crop rasio terkunci **2×3 / 3×4 / 4×6 cm** (geser, pinch/scroll zoom, putar 90°), isi otomatis kertas **A4 / F4 / 4R** (orientasi terbaik) + garis potong. Mode **KTP bolak-balik** skala fisik 1:1 (`85,6 × 53,98 mm`, 300 DPI, sudut membulat) di A4/F4. **Ganti latar polos** Merah `#DB1514` / Biru `#0090FF` / Putih via flood-fill + color-key (tanpa model AI) dengan slider toleransi. Unduh **PDF** ukuran kertas pas (cetak skala 100%) atau **JPG**. |
+
+*Helper bersama: `src/core/pdf-stamp.ts` (Tanda Tangan & Watermark), `src/core/pdf-render.ts`, `src/core/pdf-compress.ts`, `src/core/id-photo-layout.ts`.*
 
 ### 2. `JunPicts / JunVids` — Gambar & Video (3 Tools · 100% Lokal)
 
 | Utilitas | Rute | Kemampuan Utama |
 | :--- | :--- | :--- |
-| **Image Converter** | `/image-converter` | Konversi **HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG, & PNG** ke **JPG**, **PNG**, atau **WebP**. Kontrol kualitas (`50%–100%`), *resize* (`Original`, `1920px`, `1280px`), pengisian latar `#FFFFFF` otomatis untuk JPG, paste `⌘V`/`Ctrl+V`, **ubah nama output kustom (`FilenameInput`)** untuk file tunggal maupun batch ZIP bernomor otomatis (`stem-01.<ext>`), Web Share sinkron, & **Download All (.zip)**. |
-| **Image Compressor** | `/image-compressor` | Kompresi batch **JPG, PNG, WebP, & HEIC** di Web Worker dengan 3 preset (`Balanced`, `LMS-Ready / Small`, `Custom Quality & Max Width`), strategi format `Auto / JPG / WebP`, metrik penghematan ukuran per file & total, paste `⌘V`/`Ctrl+V`, **custom filename single/batch ZIP (`FilenameInput`)**, Web Share sinkron, & **Download All (.zip)**. |
-| **Video Compressor** | `/video-compressor` | Kompresi video **MP4, MOV, WebM, & MKV** ke MP4 (H.264) via **multi-threaded `@ffmpeg/core-mt`** (aktif saat `self.crossOriginIsolated === true` & `SharedArrayBuffer` tersedia) dengan **runtime fallback otomatis ke single-threaded `@ffmpeg/core`**. Preset `Ringan (WA/LMS 720p)`, `Seimbang (1080p)`, `Ekstra Kecil (480p)`, **Mute Audio**, **custom `.mp4` filename (`FilenameInput`)** yang langsung memperbarui nama Download & Share bahkan setelah kompresi selesai, batal proses aman per-run, & cleanup virtual FS otomatis. |
+| **Image Converter** | `/image-converter` | Konversi **HEIC, HEIF, WebP, AVIF, BMP, GIF, JPG, & PNG** ke **JPG**, **PNG**, atau **WebP**. Kontrol kualitas (`50%–100%`), *resize* (`Original`, `1920px`, `1600px`, `1280px`), pengisian latar `#FFFFFF` otomatis untuk JPG, paste `⌘V`/`Ctrl+V`, **ubah nama output kustom (`FilenameInput`)** untuk file tunggal maupun batch ZIP bernomor otomatis (`stem-01.<ext>`), Web Share sinkron, & **Download All (.zip)**. **Preset Sekali Klik**: *Kirim WA* (maks 1600px), *Email / Portal HRD* (< 500 KB, tajam), *Portal CPNS / Kampus* (< 300 KB JPG), plus **Batas ukuran per foto** manual (`< 1 MB / 500 / 300 / 200 KB`) lewat pencarian target nyata (kualitas dulu, lalu ukuran piksel) dengan catatan jujur bila foto tidak bisa mencapai batas. |
+| **Image Compressor** | `/image-compressor` | Kompresi batch **JPG, PNG, WebP, & HEIC** di Web Worker dengan 3 preset (`Balanced`, `LMS-Ready / Small`, `Custom Quality & Max Width`), strategi format `Auto / JPG / WebP`, metrik penghematan ukuran per file & total, paste `⌘V`/`Ctrl+V`, **custom filename single/batch ZIP (`FilenameInput`)**, Web Share sinkron, & **Download All (.zip)**. **Preset Sekali Klik**: *Kirim WA* (maks 1600px), *Email / Portal HRD* (< 500 KB, tajam), *Portal CPNS / Kampus* (< 300 KB JPG), plus **Batas ukuran per foto** manual (`< 1 MB / 500 / 300 / 200 KB`) lewat pencarian target nyata (kualitas dulu, lalu ukuran piksel) dengan catatan jujur bila foto tidak bisa mencapai batas. |
+| **Video Compressor** | `/video-compressor` | Kompresi video **MP4, MOV, WebM, & MKV** ke MP4 (H.264) via **multi-threaded `@ffmpeg/core-mt`** (aktif saat `self.crossOriginIsolated === true` & `SharedArrayBuffer` tersedia) dengan **runtime fallback otomatis ke single-threaded `@ffmpeg/core`**. Preset `Ringan (LMS / Chat)`, `Seimbang (1080p)`, `Ekstra Kecil (480p)`, **Preset Sekali Klik** (*Status / Chat WA* < 16 MB 720p dengan bitrate dihitung dari durasi, *Hemat Memori HP* 720p, *Jernih 1080p*), **Mute Audio**, **custom `.mp4` filename (`FilenameInput`)** yang langsung memperbarui nama Download & Share bahkan setelah kompresi selesai, batal proses aman per-run, & cleanup virtual FS otomatis. |
 
 ### 3. `JunSR` — AI & DSP Super Resolution (2 Tools · 3 Level Nyata, 100% Lokal)
 
@@ -77,6 +85,15 @@ Seluruh pemrosesan dokumen, pemindaian kamera, arsip, gambar, video, dan AI Supe
 | **Real Speedtest & DoH** | `/net-speedtest` | Uji nyata **Ping (median RTT, 20 sampel)**, **Jitter**, **Download**, dan **Upload** (`14 detik/fase`, irisan `250 ms` untuk streaming download, membuang sampel TCP *slow-start* awal saat `≥ 4` sampel) menampilkan **Average (hero utama)** bersama **Max** & **Min**, grafik SVG real-time + garis rata-rata, dan **DoH Latency Benchmark** (RFC 8484 CORS; resolver terbatas COEP ditandai badge **`CORS Terbatas`** + popover **`Info`**). |
 | **Network Optimizer** | `/net-optimizer` | Catatan jujur batas *browser sandbox*, tombol 1-klik **Preset Optimal** (profil OS/perangkat, lingkungan, regulasi Wi-Fi region, serta hasil benchmark DoH/speedtest nyata), **Power User Manual Tuner**, dan **Generator Skrip OS Nyata** (`.ps1` Windows, `.sh` macOS/Linux, Private DNS Android, `.mobileconfig` iOS) dengan **validasi ketat anti-command-injection, XML 1.0 escaping, & `FilenameInput` mode `cliSafe` (`[A-Za-z0-9_-]`)** untuk nama skrip kustom. |
 | **CIDR & Privacy Inspector** | `/net-inspector` | Kalkulator subnet/CIDR IPv4 real-time (network, broadcast, rentang host, usable/total alamat, subnet/wildcard mask, `/31`, `/32`, layout bit biner 32-bit) + **Client Connection & Privacy Inspector** (HTTPS/Secure Context, Network Information API, Client Hints, opt-in kandidat lokal **WebRTC mDNS** 0 STUN, dan opt-in trace TLS/HTTP). |
+
+---
+
+## 🏠 Beranda & Kemudahan Harian
+
+- **Beranda Baru (`/`)**: hero santai 1–2 kalimat, pencarian instan, chip use-case (*Lamaran Kerja*, *Kirim WA*, *Cetak KTP / Pas Foto*, *Perjelas Foto*), dan grid **6 tool terpopuler** yang langsung terlihat di layar pertama.
+- **Quick Access — Favorit & Terakhir Dipakai**: tekan ikon bintang untuk menyematkan tool ke *Favorit* (maks 6, `juntools.pinnedTools`). *Terakhir Dipakai* (maks 6, `juntools.recentTools`) terisi otomatis dan bisa dihapus. Strip Pin & Recent hanya tampil jika ada isinya. Yang disimpan hanya ID tool di `localStorage`; isi file tidak pernah disimpan.
+- **FAQ Privasi (accordion, 4 poin)**: apakah file di-upload ke server, kenapa bisa dipakai offline, aman untuk KTP & dokumen pribadi, dan benar-benar gratis tanpa watermark atau batas.
+- **Banner Install PWA ringan**: di Android/Chrome memakai prompt pemasangan native (`beforeinstallprompt`); di iOS Safari muncul tips cara menambahkan ke Layar Utama. Tombol tutup bersifat permanen (`localStorage` `juntools.pwaInstallDismissed`).
 
 ---
 
@@ -97,7 +114,16 @@ JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama und
    - Mengaktifkan `self.crossOriginIsolated === true` untuk **`SharedArrayBuffer`**, **`@ffmpeg/core-mt` multi-threaded**, dan **WASM threads/SIMD `onnxruntime-web`** (dengan fallback otomatis *single-thread*).
 4. **Manajemen Memori, Worker Concurrency & Lazy Bundle (`vite.config.ts`)**:
    - Zeroing dimensi `<canvas>` / `OffscreenCanvas` pada jalur `finally`/error, `ImageBitmap.close()`, pelepasan sesi ORT saat dibatalkan, `cancelledJobIds` Set & `activeRunIdRef` anti-stale-race di Web Workers / FFmpeg WASM, pembersihan virtual FS FFmpeg, `cameraRequestIdRef` guard untuk `getUserMedia`, serta jeda aman **30 detik** sebelum `URL.revokeObjectURL` agar unduhan iOS Safari tidak terputus.
-   - Seluruh 14 utilitas di-code-split via `React.lazy` di `src/core/registry.ts`; model AI (`/models/*.onnx`), runtime WASM (`/ort/*.wasm`, `@ffmpeg/*`, `heic-to`, `pdf.worker`), dan endpoint lintas-origin `JunNet` dikecualikan dari *precache* utama PWA (`vite-plugin-pwa`).
+   - Seluruh 18 utilitas di-code-split via `React.lazy` di `src/core/registry.ts`; model AI (`/models/*.onnx`), runtime WASM (`/ort/*.wasm`, `@ffmpeg/*`, `heic-to`, `pdf.worker`), dan endpoint lintas-origin `JunNet` dikecualikan dari *precache* utama PWA (`vite-plugin-pwa`).
+5. **SEO & Kesiapan Promosi (`index.html`, `public/`)**:
+   - `<link rel="canonical">` ke `https://juntools.vercel.app/`, meta Open Graph & Twitter Card (gambar `public/og-image.png` 1200×630), serta JSON-LD `WebApplication` statis di `index.html`. JSON-LD berupa blok data `application/ld+json` yang tidak dieksekusi, sehingga tidak perlu melonggarkan CSP.
+   - `public/robots.txt` dan `public/sitemap.xml` (19 URL: beranda + 18 utilitas).
+6. **Reliabilitas HP Spek Rendah (`src/core/ort-guard.ts`)**: guard bersama kini dipakai `ai-doc-engine.ts` (Foto Dokumen) dan `ai-sr-engine.ts` (JunSR):
+   - Adapter WebGPU software (SwiftShader / llvmpipe / WARP / fallback) ditolak, lalu langsung memakai WASM.
+   - Timeout inisialisasi sesi WebGPU **10 detik** dan `session.run()` **15 detik**.
+   - Latch `webgpuDisabled`: setelah WebGPU gagal, sesi berikutnya tidak mencobanya lagi.
+   - Fallback otomatis di tengah proses ke WASM multi-thread (`wasm-mt`, saat `crossOriginIsolated`) atau single-thread (`wasm-st`); tile yang gagal diulang di WASM.
+   - Isolasi bundle tidak berubah: model `.onnx` & `ort-wasm` tetap *lazy-load*, tidak masuk precache `dist/sw.js`, dan tidak ada di `dist/assets/index-*.js`.
 
 ---
 
@@ -122,15 +148,19 @@ JunTools/
 ├── public/
 │   ├── favicon.svg
 │   ├── icons/                         # Ikon PWA (192, 512, maskable, apple-touch-icon)
+│   ├── og-image.png                   # Gambar Open Graph / Twitter Card 1200×630
+│   ├── robots.txt                     # Aturan crawler & rujukan sitemap
+│   ├── sitemap.xml                    # Sitemap 19 URL (beranda + 18 utilitas)
 │   └── models/                        # Model AI ONNX on-demand (espcn-x3.onnx, realesr-general-x4v3.onnx, docaligner-lcnet100.onnx + NOTICE.txt)
 ├── src/
 │   ├── components/
 │   │   ├── layout/                    # Navbar (Dark/Light, ID/EN), Footer komunitas, Layout, PreferencesProvider, ToolHeader, PrivacyBadge
-│   │   └── ui/                        # FilenameInput (+ Auto-Timestamp), CompletedTimestampBadge, Dropzone, GlassCard, ProgressBar, ShareFileButton, StickyMobileBar, WakeLockNotice
+│   │   ├── pdf/                       # PdfPageCanvas, pdf-error.ts, use-output-name.ts (dipakai Kompres, Tanda Tangan & Watermark PDF)
+│   │   └── ui/                        # FilenameInput (+ Auto-Timestamp), CompletedTimestampBadge, Dropzone, GlassCard, ProgressBar, ShareFileButton, StickyMobileBar, WakeLockNotice, PresetChips (Sekali Klik), InstallPwaBanner
 │   ├── core/
-│   │   ├── registry.ts                # Registry 4 Sub-Suite & 14 tool aktif (React.lazy)
-│   │   ├── preferences.ts             # State, konstanta & usePreferences/useT/useAutoTimestamp hooks (theme, locale, auto-timestamp)
-│   │   ├── i18n.ts                    # Kamus ID/EN lengkap untuk seluruh suite & 14 utilitas
+│   │   ├── registry.ts                # Registry 4 Sub-Suite & 18 tool aktif (React.lazy)
+│   │   ├── preferences.ts             # State, konstanta & usePreferences/useT/useAutoTimestamp hooks (theme, locale, auto-timestamp, pinnedTools & recentTools)
+│   │   ├── i18n.ts                    # Kamus ID/EN lengkap untuk seluruh suite & 18 utilitas
 │   │   ├── filename.ts                # Sanitasi nama file ketat + auto-timestamp _YYYY-MM-DD_HH-mm anti-duplikasi & batas 200 B UTF-8
 │   │   ├── doc-scanner/               # Engine Foto Dokumen (ai-doc-engine.ts DocAligner ONNX + vision.ts Border-Color/Hough/Deskew/Paper + export.ts)
 │   │   ├── ffmpeg-engine.ts           # Loader bersama @ffmpeg/core-mt + fallback runtime @ffmpeg/core
@@ -145,9 +175,16 @@ JunTools/
 │   │   ├── useWakeLock.ts             # Screen Wake Lock API hook
 │   │   ├── memory.ts                  # ObjectUrlRegistry & downscaled thumbnail
 │   │   ├── download.ts                # Delegasi sanitasi nama file, iOS-safe 30s revoke, & Web Share API
-│   │   └── format.ts                  # Format byte, stempel tanggal/jam (_YYYY-MM-DD_HH-mm & lokal), & komparasi ukuran ID/EN
+│   │   ├── format.ts                  # Format byte, stempel tanggal/jam (_YYYY-MM-DD_HH-mm & lokal), & komparasi ukuran ID/EN
+│   │   ├── pdf-render.ts              # Render halaman PDF via pdfjs-dist untuk Kompres, Tanda Tangan & Watermark
+│   │   ├── pdf-compress.ts            # Kompres PDF: mode Teks Tetap Tajam & Target Ukuran Ketat (pencarian biner + Canvas JPEG)
+│   │   ├── pdf-stamp.ts               # Helper bersama Tanda Tangan & Watermark (embed pdf-lib, koreksi rotasi & CropBox)
+│   │   ├── id-photo-layout.ts         # Layout kertas A4 / F4 / 4R, KTP 85,6 × 53,98 mm @300 DPI, & garis potong
+│   │   ├── image-input.ts             # Normalisasi input gambar (JPG, PNG, WebP, HEIC) untuk tool-tool baru
+│   │   ├── ort-guard.ts               # Guard WebGPU (tolak software adapter, timeout sesi & run, latch webgpuDisabled) bersama ONNX engines
+│   │   └── target-size.ts             # Pencarian biner target ukuran (kualitas lalu dimensi) untuk Batas ukuran per foto
 │   ├── pages/
-│   │   ├── LandingPage.tsx            # Katalog 4 sub-suite dengan tab switcher & instant search (/)
+│   │   ├── LandingPage.tsx            # Beranda: hero santai, pencarian instan, chip use-case, Quick Access Pin & Recent, grid tool terpopuler, FAQ Privasi (/)
 │   │   └── NotFoundPage.tsx
 │   ├── tools/
 │   │   ├── jpg-to-pdf/                # JunFiles (#1) — Image to PDF
@@ -156,6 +193,10 @@ JunTools/
 │   │   ├── split-pdf/                 # JunFiles (#4) — Split & Extract PDF (Range + Split All ZIP)
 │   │   ├── pdf-to-image/              # JunFiles (#5) — PDF to Image (Batch + ZIP)
 │   │   ├── zip-compressor/            # JunFiles (#6) — Universal ZIP Compressor
+│   │   ├── compress-pdf/              # JunFiles (#7) — Kompres PDF (Teks Tetap Tajam & Target Ukuran Ketat)
+│   │   ├── sign-pdf/                  # JunFiles (#8) — Tanda Tangan PDF (SignPdfPage, SignaturePad, PlacementBox, placement.ts)
+│   │   ├── watermark-doc/             # JunFiles (#9) — Watermark KTP & Dokumen (foto & PDF multi-halaman)
+│   │   ├── id-photo-sheet/            # JunFiles (#10) — Pas Foto & Cetak KTP (IdPhotoSheetPage, CropFrame, crop.ts)
 │   │   ├── image-converter/           # JunPicts / JunVids — Image Converter
 │   │   ├── image-compressor/          # JunPicts / JunVids — Image Compressor
 │   │   ├── video-compressor/          # JunPicts / JunVids — Video Compressor (MT + fallback)
@@ -177,6 +218,17 @@ JunTools/
 ---
 
 ## 📋 Riwayat Rilis (Changelog)
+
+### `v3.0` — JunFiles Harian: Kompres & Tanda Tangan PDF, Watermark KTP, Pas Foto & KTP Siap Cetak + Preset Sekali Klik & Beranda Baru
+- **4 Tool Baru di `JunFiles` (14 → 18 tool aktif)**, semua lazy-loaded dengan Dark/Light, `ID`/`EN`, dan tap target `≥ 44×44px`:
+  - **Kompres PDF (`/compress-pdf`)**: mode *Teks Tetap Tajam* dan *Target Ukuran Ketat* (`< 300 KB / 500 KB / 1 MB / 2 MB` atau custom), tombol Batal, perbandingan sebelum/sesudah, serta catatan jujur saat mode raster dipakai.
+  - **Tanda Tangan PDF (`/sign-pdf`)**: gambar, foto tanda tangan di kertas, atau ketik nama; drag & resize di halaman; opsi cap tanggal. Helper bersama `src/core/pdf-stamp.ts`.
+  - **Watermark KTP & Dokumen (`/watermark-doc`)**: foto & PDF multi-halaman, preset *Verifikasi / Lamaran Kerja / Salinan*, pola diagonal atau tengah, serta pratinjau instan.
+  - **Pas Foto & Cetak KTP (`/id-photo-sheet`)**: crop `2×3 / 3×4 / 4×6 cm` di kertas A4 / F4 / 4R, mode KTP bolak-balik 1:1 (300 DPI), dan ganti latar polos Merah / Biru / Putih tanpa model AI.
+- **Preset "Sekali Klik"** (tidak menghapus kontrol manual): *Image Compressor* & *Image Converter* (*Kirim WA*, *Email / Portal HRD*, *Portal CPNS / Kampus*) dengan **Batas ukuran per foto** manual; *Video Compressor* (*Status / Chat WA*, *Hemat Memori HP*, *Jernih 1080p*; label `Ringan` kini `Ringan (LMS / Chat)`); *Image to PDF* (*Lampiran Lamaran*, *Cetak Tajam A4*, *Cetak Tajam F4*) dengan ukuran halaman **F4 / Folio** baru; *Foto Dokumen* (*Scan KTP / Kartu*, *Dokumen A4*, *Dokumen F4 / Folio*).
+- **Beranda Baru & Quick Access**: hero santai, pencarian instan, chip use-case, grid tool terpopuler di layar pertama, *Favorit* (pin, maks 6, `juntools.pinnedTools`) & *Terakhir Dipakai* (maks 6, `juntools.recentTools`), FAQ Privasi 4 poin, serta banner `InstallPwaBanner` (dismiss permanen).
+- **Kesiapan Promosi**: canonical, Open Graph & Twitter Card, JSON-LD `WebApplication` statis di `index.html`, `public/og-image.png` (1200×630), `public/robots.txt`, dan `public/sitemap.xml` (19 URL).
+- **Reliabilitas HP Spek Rendah**: `src/core/ort-guard.ts` dipakai bersama oleh `ai-doc-engine.ts` dan `ai-sr-engine.ts`. Software WebGPU ditolak, timeout sesi `10 detik` dan `session.run()` `15 detik`, latch `webgpuDisabled`, serta fallback otomatis ke `wasm-mt` / `wasm-st`. Model `.onnx` & `ort-wasm` tetap lazy-load.
 
 ### `v2.8` — Foto Dokumen Lebih Lurus, Lebih HD & Efek Lebih Bersih + Audit `vision.ts` / `image-sr-dsp.ts`
 Diukur dengan harness objektif (halaman A4 sintetis diproyeksikan kamera pinhole nyata: miring, bayangan, blur, noise; 12 MP, 48 MP, frame 1080p, landscape, & fotokopi miring):

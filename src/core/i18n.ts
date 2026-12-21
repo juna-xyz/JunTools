@@ -23,7 +23,7 @@ const SUITE_TRANSLATIONS_ID: Record<ToolSuiteId, SuiteTranslation> = {
     name: 'JunFiles',
     tagline: 'Dokumen & Arsip',
     description:
-      'Susun gambar ke PDF, scan dokumen proyeksi & deteksi duplikat, gabungkan, pisahkan, ekspor halaman PDF, & kemas ZIP dengan ubah nama file sebelum unduh 100% lokal.',
+      'Gambar ke PDF, scan dokumen, kompres & tanda tangani PDF, watermark KTP, pas foto & KTP siap cetak, gabung/pisah PDF, dan ZIP — 100% lokal.',
     privacyNote: '100% Lokal — nol unggah file',
   },
   junpicts: {
@@ -54,7 +54,7 @@ const SUITE_TRANSLATIONS_EN: Record<ToolSuiteId, SuiteTranslation> = {
     name: 'JunFiles',
     tagline: 'Documents & Archives',
     description:
-      'Combine images to PDF, scan paper with projective deskew & duplicate alert, merge, split, export PDF pages, and bundle ZIP with custom filenames before download 100% locally.',
+      'Images to PDF, document scanning, compress & sign PDFs, ID watermarks, print-ready ID photos & cards, merge/split PDFs, and ZIP — 100% local.',
     privacyNote: '100% Local — zero file uploads',
   },
   junpicts: {
@@ -81,6 +81,46 @@ const SUITE_TRANSLATIONS_EN: Record<ToolSuiteId, SuiteTranslation> = {
 }
 
 const TOOL_TRANSLATIONS_ID: Record<string, ToolTranslation> = {
+  'compress-pdf': {
+    name: 'Kompres PDF',
+    shortName: 'Kompres PDF',
+    category: 'PDF',
+    tagline: 'Kecilkan PDF sampai pas batas upload (300 KB, 500 KB, 1 MB) atau rapikan tanpa mengubah teks.',
+    description:
+      'Dua mode: Teks Tetap Tajam (kompres foto di dalam PDF, teks tetap bisa dicari) dan Target Ukuran Ketat (pas di bawah batas upload), lengkap dengan tombol Batal & perbandingan sebelum/sesudah.',
+    highlights: ['< 300 KB / 500 KB / 1 MB', 'Teks Tetap Tajam', '100% Lokal'],
+    keywords: ['kompres', 'perkecil', 'kecilkan', 'ukuran', 'batas upload', 'cpns', 'lamaran', 'kb', 'mb'],
+  },
+  'sign-pdf': {
+    name: 'Tanda Tangan PDF',
+    shortName: 'Tanda Tangan PDF',
+    category: 'PDF',
+    tagline: 'Tanda tangani PDF langsung di HP: gambar, foto tanda tangan, atau ketik nama — tanpa upload.',
+    description:
+      'Gambar dengan jari/mouse, foto tanda tangan di kertas (latar dihapus otomatis), atau ketik nama. Geser & atur ukurannya di halaman, tambah tanggal, lalu simpan PDF.',
+    highlights: ['Gambar / Foto / Ketik', 'Geser & Ubah Ukuran', 'Cap Tanggal'],
+    keywords: ['tanda tangan', 'ttd', 'paraf', 'teken', 'surat', 'formulir', 'kontrak'],
+  },
+  'watermark-doc': {
+    name: 'Watermark KTP & Dokumen',
+    shortName: 'Watermark KTP',
+    category: 'Dokumen',
+    tagline: 'Beri tulisan "HANYA UNTUK VERIFIKASI" di foto KTP atau PDF supaya tidak disalahgunakan.',
+    description:
+      'Preset sekali klik (Verifikasi, Lamaran Kerja, Salinan), pola diagonal atau tengah, atur transparansi, ukuran, warna & sudut dengan pratinjau instan — bisa dikunci permanen.',
+    highlights: ['Foto & PDF', 'Preset Sekali Klik', 'Kunci Permanen'],
+    keywords: ['watermark', 'tanda air', 'ktp', 'kk', 'verifikasi', 'salinan', 'pinjol', 'penipuan', 'privasi'],
+  },
+  'id-photo-sheet': {
+    name: 'Pas Foto & Cetak KTP',
+    shortName: 'Pas Foto & KTP',
+    category: 'Dokumen',
+    tagline: 'Susun pas foto 2×3, 3×4, 4×6 atau KTP bolak-balik di A4/F4 siap cetak dengan ukuran asli.',
+    description:
+      'Crop rasio terkunci, ganti latar polos merah/biru/putih, isi kertas A4, F4, atau 4R otomatis dengan garis potong, plus KTP depan-belakang skala 1:1 300 DPI.',
+    highlights: ['2×3 / 3×4 / 4×6', 'Latar Merah / Biru', 'KTP 1:1 A4/F4'],
+    keywords: ['pas foto', 'pasfoto', 'cetak foto', 'fotokopi ktp', 'latar merah', 'latar biru', '3x4', '2x3', '4x6'],
+  },
   'jpg-to-pdf': {
     name: 'Image to PDF',
     shortName: 'Image to PDF',
@@ -242,6 +282,46 @@ const TOOL_TRANSLATIONS_ID: Record<string, ToolTranslation> = {
 }
 
 const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
+  'compress-pdf': {
+    name: 'Compress PDF',
+    shortName: 'Compress PDF',
+    category: 'PDF',
+    tagline: 'Shrink a PDF to fit upload limits (300 KB, 500 KB, 1 MB) or tidy it without touching the text.',
+    description:
+      'Two modes: Sharp Text (recompresses embedded photos, text stays searchable) and Strict Size Target (fits under an upload limit), with Cancel and a before/after comparison.',
+    highlights: ['< 300 KB / 500 KB / 1 MB', 'Sharp Text Mode', '100% Local'],
+    keywords: ['compress', 'shrink', 'reduce', 'size', 'upload limit', 'kb', 'mb', 'pdf'],
+  },
+  'sign-pdf': {
+    name: 'Sign PDF',
+    shortName: 'Sign PDF',
+    category: 'PDF',
+    tagline: 'Sign PDFs right on your phone: draw, photograph your signature, or type your name — no upload.',
+    description:
+      'Draw with a finger or mouse, snap your signature on paper (background removed automatically), or type it. Drag & resize it on the page, add the date, then save the PDF.',
+    highlights: ['Draw / Photo / Type', 'Drag & Resize', 'Date Stamp'],
+    keywords: ['sign', 'signature', 'esign', 'initials', 'form', 'contract', 'letter'],
+  },
+  'watermark-doc': {
+    name: 'ID & Document Watermark',
+    shortName: 'ID Watermark',
+    category: 'Document',
+    tagline: 'Stamp "FOR VERIFICATION ONLY" on ID photos or PDFs so copies can’t be misused.',
+    description:
+      'One-tap presets (Verification, Job Application, Copy), diagonal or centred pattern, adjustable opacity, size, colour & angle with instant preview — optionally locked in permanently.',
+    highlights: ['Photos & PDFs', 'One-Tap Presets', 'Permanent Lock'],
+    keywords: ['watermark', 'id card', 'identity', 'verification', 'copy', 'privacy', 'stamp', 'fraud'],
+  },
+  'id-photo-sheet': {
+    name: 'ID Photo & ID Card Print',
+    shortName: 'ID Photo & Card',
+    category: 'Document',
+    tagline: 'Lay out 2×3, 3×4, 4×6 cm photos or a two-sided ID card on A4/F4 at true print size.',
+    description:
+      'Fixed-ratio crop, plain red/blue/white backdrop swap, auto-filled A4, F4 or 4R sheets with cut lines, plus front-and-back ID cards at 1:1 scale, 300 DPI.',
+    highlights: ['2×3 / 3×4 / 4×6', 'Red / Blue Backdrop', 'ID Card 1:1 A4/F4'],
+    keywords: ['id photo', 'passport photo', 'photo print', 'id card', 'print', 'backdrop', 'red background', 'blue background'],
+  },
   'jpg-to-pdf': {
     name: 'Image to PDF',
     shortName: 'Image to PDF',

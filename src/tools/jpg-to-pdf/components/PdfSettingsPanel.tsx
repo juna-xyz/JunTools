@@ -1,6 +1,7 @@
-import { ChevronDown, ChevronUp, Loader2, SlidersHorizontal, X } from 'lucide-react'
+import { Briefcase, ChevronDown, ChevronUp, Loader2, Printer, SlidersHorizontal, X } from 'lucide-react'
 import { useState } from 'react'
 import { FilenameInput } from '../../../components/ui/FilenameInput'
+import { PresetChips, type PresetChipOption } from '../../../components/ui/PresetChips'
 import { getDefaultPdfFileName } from '../../../core/download'
 import { extractBaseName } from '../../../core/filename'
 import { useT } from '../../../core/preferences'
@@ -33,6 +34,12 @@ const PAGE_SIZE_OPTIONS: ReadonlyArray<{
 }> = [
   { value: 'a4', label: 'A4', titleId: 'A4 (210 × 297 mm)', titleEn: 'A4 (210 × 297 mm)' },
   {
+    value: 'f4',
+    label: 'F4',
+    titleId: 'F4 / Folio (215 × 330 mm)',
+    titleEn: 'F4 / Folio (215 × 330 mm)',
+  },
+  {
     value: 'letter',
     label: 'Letter',
     titleId: 'Letter (8.5 × 11 in)',
@@ -40,6 +47,30 @@ const PAGE_SIZE_OPTIONS: ReadonlyArray<{
   },
   { value: 'fit', label: 'Fit', titleId: 'Sesuai Gambar', titleEn: 'Fit to Image' },
 ]
+
+type QuickPresetId = 'lamaran' | 'cetak-a4' | 'cetak-f4'
+
+const QUICK_PRESETS: Record<QuickPresetId, PdfConversionSettings> = {
+  lamaran: { pageSize: 'a4', orientation: 'auto', margin: 'thin', compression: 'balanced' },
+  'cetak-a4': { pageSize: 'a4', orientation: 'auto', margin: 'thin', compression: 'original' },
+  'cetak-f4': { pageSize: 'f4', orientation: 'auto', margin: 'thin', compression: 'original' },
+}
+
+/** Which quick preset the current manual controls still match (`null` once the user tweaked them). */
+function matchQuickPreset(settings: PdfConversionSettings): QuickPresetId | null {
+  const ids = Object.keys(QUICK_PRESETS) as QuickPresetId[]
+  return (
+    ids.find((id) => {
+      const p = QUICK_PRESETS[id]
+      return (
+        settings.pageSize === p.pageSize &&
+        settings.orientation === p.orientation &&
+        settings.margin === p.margin &&
+        settings.compression === p.compression
+      )
+    }) ?? null
+  )
+}
 
 const ORIENTATION_OPTIONS: ReadonlyArray<{ value: OrientationOption; label: string }> = [
   { value: 'auto', label: 'Auto' },
@@ -90,7 +121,13 @@ const COMPRESSION_OPTIONS: ReadonlyArray<{
 
 function getSettingsSummary(settings: PdfConversionSettings, locale: 'id' | 'en'): string {
   const sizeLabel =
-    settings.pageSize === 'a4' ? 'A4' : settings.pageSize === 'letter' ? 'Letter' : 'Fit'
+    settings.pageSize === 'a4'
+      ? 'A4'
+      : settings.pageSize === 'f4'
+        ? 'F4'
+        : settings.pageSize === 'letter'
+          ? 'Letter'
+          : 'Fit'
   const orientLabel =
     settings.pageSize === 'fit'
       ? locale === 'en'
@@ -134,6 +171,26 @@ export function PdfSettingsPanel({
     defaultBaseName || extractBaseName(getDefaultPdfFileName(), 'pdf') || 'juntools-pdf'
   const isFitToImage = settings.pageSize === 'fit'
   const controlsDisabled = disabled || isConverting
+  const quickPresetOptions: ReadonlyArray<PresetChipOption<QuickPresetId>> = [
+    {
+      id: 'lamaran',
+      label: pick('Lampiran Lamaran', 'Job application'),
+      hint: pick('A4 · ringan & rapi', 'A4 · light & tidy'),
+      icon: Briefcase,
+    },
+    {
+      id: 'cetak-a4',
+      label: pick('Cetak Tajam A4', 'Sharp print A4'),
+      hint: pick('A4 · kualitas asli', 'A4 · original quality'),
+      icon: Printer,
+    },
+    {
+      id: 'cetak-f4',
+      label: pick('Cetak Tajam F4', 'Sharp print F4'),
+      hint: pick('F4 / Folio · kualitas asli', 'F4 / Folio · original quality'),
+      icon: Printer,
+    },
+  ]
 
   return (
     <aside
@@ -149,6 +206,16 @@ export function PdfSettingsPanel({
           <span className="font-mono text-[11px] text-[#71717A]">
             {fileCount} {pick('hal.', fileCount === 1 ? 'pg' : 'pgs')}
           </span>
+        </div>
+
+        <div className="border-b border-white/[0.08] p-3.5 lg:p-4">
+          <PresetChips
+            testId="pdf-quick-presets"
+            options={quickPresetOptions}
+            activeId={matchQuickPreset(settings)}
+            disabled={controlsDisabled}
+            onSelect={(id) => onUpdateSettings({ ...QUICK_PRESETS[id] })}
+          />
         </div>
 
         {/* Mobile Collapsible Header */}
@@ -192,7 +259,7 @@ export function PdfSettingsPanel({
             <legend className="text-[11px] font-medium text-[#A1A1AA]">
               {pick('Ukuran Halaman', 'Page Size')}
             </legend>
-            <div className="grid grid-cols-3 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
+            <div className="grid grid-cols-4 rounded-md border border-white/[0.08] bg-[#0A0A0C] p-0.5">
               {PAGE_SIZE_OPTIONS.map((option) => {
                 const active = settings.pageSize === option.value
                 return (

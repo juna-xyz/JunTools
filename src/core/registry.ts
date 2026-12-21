@@ -19,6 +19,10 @@ export type ToolIconId =
   | 'activity'
   | 'sliders'
   | 'network'
+  | 'file-down'
+  | 'signature'
+  | 'stamp'
+  | 'id-card'
 
 export interface ToolSuiteMeta {
   id: ToolSuiteId
@@ -34,7 +38,7 @@ export const TOOL_SUITES: readonly ToolSuiteMeta[] = [
     name: 'JunFiles',
     tagline: 'Dokumen & Arsip',
     description:
-      'Susun gambar ke PDF, foto/scan dokumen, gabungkan, pisahkan, ekspor halaman PDF, dan kemas file/folder ke ZIP 100% lokal.',
+      'Susun gambar ke PDF, scan dokumen, kompres & tanda tangani PDF, watermark KTP, cetak pas foto, gabung/pisah PDF, dan ZIP — 100% lokal.',
     privacyNote: '100% Lokal — nol unggah file',
   },
   {
@@ -86,7 +90,7 @@ export interface ToolRegistryEntry {
 /**
  * Central Tool Registry for JunTools v2 (`juna-xyz/JunTools`).
  *
- * All 14 active utilities across 4 sub-suites (`JunFiles`, `JunPicts / JunVids`, `JunSR`,
+ * All 18 active utilities across 4 sub-suites (`JunFiles`, `JunPicts / JunVids`, `JunSR`,
  * `JunNet`) are route-level code-split with `React.lazy`, keeping heavy runtimes (`pdf-lib`,
  * `pdfjs-dist`, `heic-to`, `fflate`, `@ffmpeg/ffmpeg`, `onnxruntime-web`, JunSR DSP worker)
  * and JunNet diagnostics strictly isolated in async chunks.
@@ -126,6 +130,74 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     highlights: ['Auto / Manual Crop', 'Unlimited Halaman', 'PDF / JPG / PNG / WebP / ZIP'],
     keywords: ['scan', 'scanner', 'foto dokumen', 'dokumen', 'kamera', 'camera', 'deskew', 'perspektif', 'camscanner', 'pdf'],
     component: lazy(() => import('../tools/doc-scanner/DocScannerPage')),
+  },
+  {
+    id: 'compress-pdf',
+    name: 'Kompres PDF',
+    shortName: 'Kompres PDF',
+    route: '/compress-pdf',
+    suite: 'junfiles',
+    category: 'PDF',
+    status: 'active',
+    phase: 'Fase 5',
+    icon: 'file-down',
+    tagline: 'Kecilkan PDF sampai pas batas upload (300 KB, 500 KB, 1 MB) atau rapikan tanpa mengubah teks.',
+    description:
+      'Dua mode: Teks Tetap Tajam (kompres foto di dalam PDF, teks tetap bisa dicari) dan Target Ukuran Ketat (pas di bawah batas upload), lengkap dengan tombol Batal & perbandingan sebelum/sesudah.',
+    highlights: ['< 300 KB / 500 KB / 1 MB', 'Teks Tetap Tajam', '100% Lokal'],
+    keywords: ['kompres', 'compress', 'pdf', 'perkecil', 'kecilkan', 'ukuran', 'kb', 'mb', 'upload', 'cpns', 'lamaran', 'shrink', 'reduce'],
+    component: lazy(() => import('../tools/compress-pdf/CompressPdfPage')),
+  },
+  {
+    id: 'sign-pdf',
+    name: 'Tanda Tangan PDF',
+    shortName: 'Tanda Tangan PDF',
+    route: '/sign-pdf',
+    suite: 'junfiles',
+    category: 'PDF',
+    status: 'active',
+    phase: 'Fase 5',
+    icon: 'signature',
+    tagline: 'Tanda tangani PDF langsung di HP: gambar, foto tanda tangan, atau ketik nama — tanpa upload.',
+    description:
+      'Gambar dengan jari/mouse, foto tanda tangan di kertas (latar dihapus otomatis), atau ketik nama. Geser & atur ukurannya di halaman, tambah tanggal, lalu simpan PDF.',
+    highlights: ['Gambar / Foto / Ketik', 'Geser & Ubah Ukuran', 'Cap Tanggal'],
+    keywords: ['tanda tangan', 'ttd', 'sign', 'signature', 'paraf', 'pdf', 'esign', 'tandatangan', 'teken'],
+    component: lazy(() => import('../tools/sign-pdf/SignPdfPage')),
+  },
+  {
+    id: 'watermark-doc',
+    name: 'Watermark KTP & Dokumen',
+    shortName: 'Watermark KTP',
+    route: '/watermark-doc',
+    suite: 'junfiles',
+    category: 'Dokumen',
+    status: 'active',
+    phase: 'Fase 5',
+    icon: 'stamp',
+    tagline: 'Beri tulisan "HANYA UNTUK VERIFIKASI" di foto KTP atau PDF supaya tidak disalahgunakan.',
+    description:
+      'Preset sekali klik (Verifikasi, Lamaran Kerja, Salinan), pola diagonal atau tengah, atur transparansi, ukuran, warna & sudut dengan pratinjau instan — bisa dikunci permanen.',
+    highlights: ['Foto & PDF', 'Preset Sekali Klik', 'Kunci Permanen'],
+    keywords: ['watermark', 'ktp', 'kk', 'tanda air', 'verifikasi', 'salinan', 'lamaran', 'privasi', 'identitas', 'stamp'],
+    component: lazy(() => import('../tools/watermark-doc/WatermarkDocPage')),
+  },
+  {
+    id: 'id-photo-sheet',
+    name: 'Pas Foto & Cetak KTP',
+    shortName: 'Pas Foto & KTP',
+    route: '/id-photo-sheet',
+    suite: 'junfiles',
+    category: 'Dokumen',
+    status: 'active',
+    phase: 'Fase 5',
+    icon: 'id-card',
+    tagline: 'Susun pas foto 2×3, 3×4, 4×6 atau KTP bolak-balik di A4/F4 siap cetak dengan ukuran asli.',
+    description:
+      'Crop rasio terkunci, ganti latar polos merah/biru/putih, isi kertas A4, F4, atau 4R otomatis dengan garis potong, plus KTP depan-belakang skala 1:1 300 DPI.',
+    highlights: ['2×3 / 3×4 / 4×6', 'Latar Merah / Biru', 'KTP 1:1 A4/F4'],
+    keywords: ['pas foto', 'pasfoto', 'foto', 'ktp', 'cetak', 'print', 'a4', 'f4', '4r', '3x4', '2x3', '4x6', 'latar merah', 'latar biru', 'background', 'id photo'],
+    component: lazy(() => import('../tools/id-photo-sheet/IdPhotoSheetPage')),
   },
   {
     id: 'merge-pdf',

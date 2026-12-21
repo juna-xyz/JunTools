@@ -55,6 +55,64 @@ export function readStoredAutoTimestamp(): boolean {
   }
 }
 
+// ── Quick Access: pinned & recently opened tools (ids only, never file data) ──────────
+export const PINNED_TOOLS_STORAGE_KEY = 'juntools.pinnedTools'
+export const RECENT_TOOLS_STORAGE_KEY = 'juntools.recentTools'
+export const MAX_PINNED_TOOLS = 6
+export const MAX_RECENT_TOOLS = 6
+
+const TOOL_ID_PATTERN = /^[a-z0-9-]{1,40}$/
+
+/** Parses a stored id list defensively: wrong shape, junk or duplicates are dropped. */
+function readToolIdList(key: string, max: number): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    const ids: string[] = []
+    for (const value of parsed) {
+      if (typeof value === 'string' && TOOL_ID_PATTERN.test(value) && !ids.includes(value)) {
+        ids.push(value)
+        if (ids.length >= max) break
+      }
+    }
+    return ids
+  } catch {
+    return []
+  }
+}
+
+function writeToolIdList(key: string, ids: readonly string[]): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(ids))
+  } catch {
+    // Ignore storage failures in restricted browsing modes
+  }
+}
+
+export function readPinnedTools(): string[] {
+  return readToolIdList(PINNED_TOOLS_STORAGE_KEY, MAX_PINNED_TOOLS)
+}
+
+export function writePinnedTools(ids: readonly string[]): void {
+  writeToolIdList(PINNED_TOOLS_STORAGE_KEY, ids.slice(0, MAX_PINNED_TOOLS))
+}
+
+export function readRecentTools(): string[] {
+  return readToolIdList(RECENT_TOOLS_STORAGE_KEY, MAX_RECENT_TOOLS)
+}
+
+/** Moves `toolId` to the front of the recent list (most recent first, capped). */
+export function recordRecentTool(toolId: string): void {
+  if (!TOOL_ID_PATTERN.test(toolId)) return
+  const next = [toolId, ...readRecentTools().filter((id) => id !== toolId)]
+  writeToolIdList(RECENT_TOOLS_STORAGE_KEY, next.slice(0, MAX_RECENT_TOOLS))
+}
+
+export function clearRecentTools(): void {
+  writeToolIdList(RECENT_TOOLS_STORAGE_KEY, [])
+}
+
 export function applyThemeToDocument(theme: ThemeMode): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement

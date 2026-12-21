@@ -44,8 +44,11 @@ function createId(): string {
 function chooseOutputMime(
   sourceMime: string,
   strategy: CompressorFormatStrategy,
+  targetBytes: number | null,
 ): OutputImageMime {
   if (strategy !== 'auto') return strategy
+  // Size limits come from upload forms, which almost always want a plain JPG
+  if (targetBytes !== null) return 'image/jpeg'
   if (sourceMime === 'image/png' || sourceMime === 'image/webp' || sourceMime === 'image/avif') {
     return 'image/webp'
   }
@@ -303,8 +306,7 @@ export function useImageCompressor() {
     async (
       jobId: string,
       tasks: ImageProcessTaskItem[],
-      quality: number,
-      maxDimension: number | null,
+      params: ReturnType<typeof resolveCompressorParams>,
     ) => {
       try {
         for (let i = 0; i < tasks.length; i += 1) {
@@ -318,8 +320,8 @@ export function useImageCompressor() {
           try {
             const encoded = await encodeImageOnMainThread(task.file, {
               outputMime: task.outputMime,
-              quality,
-              maxDimension,
+              ...params,
+              isCancelled: () => !isMountedRef.current || activeJobIdRef.current !== jobId,
             })
             if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
             const ext = mimeToExt(encoded.mime)
@@ -336,6 +338,7 @@ export function useImageCompressor() {
                         size: encoded.blob.size,
                         width: encoded.width,
                         height: encoded.height,
+                        metTarget: encoded.metTarget,
                       },
                     }
                   : item,
@@ -382,7 +385,7 @@ export function useImageCompressor() {
       id: item.id,
       file: item.file,
       fileName: item.name,
-      outputMime: chooseOutputMime(item.sourceMime, settings.formatStrategy),
+      outputMime: chooseOutputMime(item.sourceMime, settings.formatStrategy, resolved.targetBytes),
     }))
 
     setProgress({ current: 0, total: tasks.length, fileName: '' })
@@ -391,7 +394,7 @@ export function useImageCompressor() {
       !canUseImageWorker() || items.some((item) => item.needsMainThreadFallback)
 
     if (shouldUseMainThread) {
-      void runMainThreadBatch(jobId, tasks, resolved.quality, resolved.maxDimension)
+      void runMainThreadBatch(jobId, tasks, resolved)
       return
     }
 
@@ -402,7 +405,7 @@ export function useImageCompressor() {
         { type: 'module' },
       )
     } catch {
-      void runMainThreadBatch(jobId, tasks, resolved.quality, resolved.maxDimension)
+      void runMainThreadBatch(jobId, tasks, resolved)
       return
     }
     workerRef.current = worker
@@ -437,6 +440,7 @@ export function useImageCompressor() {
                     size: blob.size,
                     width: msg.outputWidth,
                     height: msg.outputHeight,
+                    metTarget: msg.metTarget,
                   },
                 }
               : item,
@@ -483,7 +487,7 @@ export function useImageCompressor() {
         workerRef.current.terminate()
         workerRef.current = null
       }
-      void runMainThreadBatch(jobId, tasks, resolved.quality, resolved.maxDimension)
+      void runMainThreadBatch(jobId, tasks, resolved)
     }
 
     const request: ImageProcessWorkerRequest = {
@@ -493,6 +497,8 @@ export function useImageCompressor() {
       options: {
         quality: resolved.quality,
         maxDimension: resolved.maxDimension,
+        targetBytes: resolved.targetBytes,
+        minQuality: resolved.minQuality,
       },
     }
     worker.postMessage(request)
@@ -513,9 +519,9 @@ export function useImageCompressor() {
       if (item.output) {
         return mimeToExt(item.output.mime)
       }
-      return mimeToExt(chooseOutputMime(item.sourceMime, settings.formatStrategy))
+      return mimeToExt(chooseOutputMime(item.sourceMime, settings.formatStrategy, settings.targetBytes))
     },
-    [settings.formatStrategy],
+    [settings.formatStrategy, settings.targetBytes],
   )
 
   const getOutputFileName = useCallback(
@@ -583,6 +589,7 @@ export function useImageCompressor() {
       (sum, item) => sum + (item.output?.size ?? 0),
       0,
     )
+    const missedTargetCount = completedItems.filter((item) => item.output?.metTarget === false).length
     const savedBytes = Math.max(0, completedInputBytes - completedOutputBytes)
     const savingsPercent =
       completedInputBytes > 0
@@ -594,6 +601,7 @@ export function useImageCompressor() {
       completedOutputBytes,
       savedBytes,
       savingsPercent,
+      missedTargetCount,
     }
   }, [completedItems, items])
 
