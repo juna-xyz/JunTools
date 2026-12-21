@@ -59,6 +59,36 @@ export function isFfmpegLoaded(): boolean {
   return Boolean(cachedInstance && cachedInstance.loaded)
 }
 
+/**
+ * Adds explicit thread caps to an FFmpeg command for `@ffmpeg/core-mt`.
+ *
+ * The multi-thread core pre-spawns a fixed pool of 32 pthread workers and cannot grow it while
+ * `exec()` blocks its worker. FFmpeg 5.1's "auto" counts (decoder: cores + 1, every filter graph:
+ * cores + 1, x264: 1.5 × cores) exhaust that pool from about 8 logical cores, so the encode hangs
+ * at 0% on most phones and PCs. x264's lookahead thread pool also traps with
+ * "function signature mismatch" in this wasm build (veryfast and slower presets), so it is kept
+ * at one thread. Worst case with these caps is about 19 threads, leaving headroom in the pool.
+ * Single-thread mode returns the arguments unchanged.
+ */
+export function withThreadBudget(args: readonly string[]): string[] {
+  if (currentRuntimeInfo.mode !== 'multi-thread') return [...args]
+  const cores = Math.max(1, Math.floor(globalThis.navigator?.hardwareConcurrency || 4))
+  const decode = String(Math.min(4, cores))
+  const encode = String(Math.min(6, cores))
+  const usesX264 = args.includes('libx264')
+  const budgeted = ['-filter_threads', String(Math.min(4, cores))]
+  args.forEach((arg, index) => {
+    if (arg === '-i') budgeted.push('-threads', decode)
+    // The output path is always last: encoder options must precede it
+    if (index === args.length - 1) {
+      budgeted.push('-threads', encode)
+      if (usesX264) budgeted.push('-x264-params', 'lookahead-threads=1')
+    }
+    budgeted.push(arg)
+  })
+  return budgeted
+}
+
 function safeTerminate(instance: FFmpeg | null): void {
   if (!instance) return
   try {
