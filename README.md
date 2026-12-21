@@ -111,6 +111,7 @@ JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama und
    - Menolak secara eksplisit payload markup/skrip berbahaya (`<svg>`, `<!doctype>`, `<html`, `<script>`, `<?xml`, `javascript:`) meski disamarkan dengan ekstensi atau MIME gambar/PDF/video.
 3. **Isolasi `COOP`/`COEP` & Kebijakan Keamanan HTTP (`vercel.json`)**:
    - Header produksi di seluruh rute Vercel: `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy` ketat (`object-src 'none'`, `frame-src 'none'`, `frame-ancestors 'none'`, `'wasm-unsafe-eval'`), `Strict-Transport-Security` (HSTS 2 tahun), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, dan `Permissions-Policy: camera=(self), microphone=(), usb=(), payment=(), geolocation=(self)`.
+   - **Tanpa permintaan pihak ketiga (v3.0.2)**: font Inter, JetBrains Mono, dan font tanda tangan di-host sendiri (`src/assets/fonts`, SIL OFL 1.1), sehingga CSP `style-src`, `font-src`, dan `connect-src` hanya mengizinkan `'self'` plus endpoint `JunNet` yang dipakai setelah persetujuan pengguna.
    - Mengaktifkan `self.crossOriginIsolated === true` untuk **`SharedArrayBuffer`**, **`@ffmpeg/core-mt` multi-threaded**, dan **WASM threads/SIMD `onnxruntime-web`** (dengan fallback otomatis *single-thread*).
 4. **Manajemen Memori, Worker Concurrency & Lazy Bundle (`vite.config.ts`)**:
    - Zeroing dimensi `<canvas>` / `OffscreenCanvas` pada jalur `finally`/error, `ImageBitmap.close()`, pelepasan sesi ORT saat dibatalkan, `cancelledJobIds` Set & `activeRunIdRef` anti-stale-race di Web Workers / FFmpeg WASM, pembersihan virtual FS FFmpeg, `cameraRequestIdRef` guard untuk `getUserMedia`, serta jeda aman **30 detik** sebelum `URL.revokeObjectURL` agar unduhan iOS Safari tidak terputus.
@@ -218,6 +219,13 @@ JunTools/
 ---
 
 ## 📋 Riwayat Rilis (Changelog)
+
+### `v3.0.2` — Font Di-host Sendiri (Tanpa Google Fonts) & Ekspor WebP Foto Dokumen Aman di Safari
+
+- **Tanpa permintaan pihak ketiga**: Inter, JetBrains Mono, dan tiga font tanda tangan (Caveat, Dancing Script, Great Vibes) kini di-host sendiri sebagai subset WOFF2 latin/latin-ext (`src/assets/fonts`, SIL OFL 1.1). Google Fonts dihapus dari `index.html` dan dari CSP (`style-src`, `font-src`, `connect-src`). Font UI ikut *precache* PWA, jadi tampilan tetap utuh saat offline; font tanda tangan hanya dimuat saat Tanda Tangan PDF dipakai. Teks JetBrains Mono ketebalan 600 kini dirender asli dari *variable font*, bukan tebal tiruan browser.
+- **Ekspor WebP di Foto Dokumen aman di Safari**: Safari tidak bisa meng-encode WebP dan diam-diam menghasilkan PNG berukuran besar berlabel `.webp`. Kini ekspor otomatis jatuh ke JPEG dengan ekstensi `.jpg` yang benar, baik per halaman maupun ZIP.
+- Audit statis API rawan di Safari pada seluruh `src/` (*iterator helpers*, `Promise.withResolvers`, `AbortSignal.any`, canvas `filter`, dll.): tidak ada temuan lain; baseline tetap Safari 16.4+ (syarat Tailwind v4).
+- Diverifikasi: 19 rute tanpa satu pun permintaan pihak ketiga dan tanpa pelanggaran CSP, `crossOriginIsolated` tetap `true`, FAQ privasi diperbarui.
 
 ### `v3.0.1` — Video Compressor & Video Upscaler Tidak Lagi Macet di 0%
 

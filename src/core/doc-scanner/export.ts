@@ -26,19 +26,31 @@ export async function canvasToImageBlob(
   mime: 'image/jpeg' | 'image/png' | 'image/webp',
   quality: number = 0.88,
 ): Promise<Blob> {
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('Gagal mengkodekan halaman scan menjadi gambar.'))
-          return
-        }
-        resolve(blob)
-      },
-      mime,
-      mime === 'image/png' ? undefined : quality,
-    )
-  })
+  const encode = (type: string, typeQuality: number | undefined) =>
+    new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(new Error('Gagal mengkodekan halaman scan menjadi gambar.'))
+            return
+          }
+          resolve(blob)
+        },
+        type,
+        typeQuality,
+      )
+    })
+  const blob = await encode(mime, mime === 'image/png' ? undefined : quality)
+  // Safari cannot encode WebP and silently returns a (much larger) PNG: use JPEG instead
+  if (mime === 'image/webp' && blob.type !== 'image/webp') {
+    return encode('image/jpeg', quality)
+  }
+  return blob
+}
+
+/** The extension that matches what the browser actually encoded (WebP may have become JPEG). */
+function encodedFormat(blob: Blob, requested: DocExportFormat): DocExportFormat {
+  return requested === 'webp' && blob.type !== 'image/webp' ? 'jpg' : requested
 }
 
 async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
@@ -193,13 +205,14 @@ export async function exportDocPageAsImage(
   options?: DocExportOptions,
 ): Promise<DocExportOutput> {
   const blob = await encodePageBlobAsFormat(page, format)
+  const extension = encodedFormat(blob, format)
   const fileName =
     pageNumber !== undefined
       ? formatBatchFilename(
           baseName || 'scan-dokumen',
           pageNumber,
           Math.max(pageNumber, 1),
-          format,
+          extension,
           {
             fallbackBase: 'scan-dokumen',
             suffixLabel: 'page',
@@ -207,7 +220,7 @@ export async function exportDocPageAsImage(
             timestampDate: options?.timestampDate,
           },
         )
-      : sanitizeFilename(baseName || 'scan-dokumen', format, {
+      : sanitizeFilename(baseName || 'scan-dokumen', extension, {
           fallbackBase: 'scan-dokumen',
           includeTimestamp: options?.includeTimestamp,
           timestampDate: options?.timestampDate,
@@ -237,7 +250,7 @@ export async function exportDocPagesAsZip(
     const imgBlob = await encodePageBlobAsFormat(pages[i], format)
     const raw = new Uint8Array(await imgBlob.arrayBuffer())
     entries.push({
-      name: formatBatchFilename(safeBase, i + 1, pages.length, format, {
+      name: formatBatchFilename(safeBase, i + 1, pages.length, encodedFormat(imgBlob, format), {
         fallbackBase: 'scan-dokumen',
         suffixLabel: 'page',
         includeTimestamp: options?.includeTimestamp,

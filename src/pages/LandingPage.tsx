@@ -209,8 +209,8 @@ const FAQ_ITEMS: ReadonlyArray<{
   {
     q: ['Apakah file saya di-upload ke server?', 'Are my files uploaded to a server?'],
     a: [
-      'Tidak. PDF, foto, video, sampai AI-nya diproses di browser perangkatmu sendiri, dan JunTools tidak punya server penyimpan file. Internet hanya dipakai untuk memuat halaman, font tampilan (Google Fonts), model AI saat pertama dipakai, dan tool JunNet (speedtest & DNS) setelah kamu setuju — isi filemu tidak pernah ikut terkirim.',
-      'No. PDFs, photos, videos and even the AI run inside your own browser, and JunTools has no file-storage server. The internet is only used to load the page, its fonts (Google Fonts), AI models on first use, and the JunNet tools (speedtest & DNS) after you agree — your file contents are never sent.',
+      'Tidak. PDF, foto, video, sampai AI-nya diproses di browser perangkatmu sendiri, dan JunTools tidak punya server penyimpan file. Internet hanya dipakai untuk memuat halaman, font, dan model AI dari situs JunTools sendiri, serta tool JunNet (speedtest & DNS) setelah kamu setuju. Tidak ada layanan pihak ketiga lain, dan isi filemu tidak pernah ikut terkirim.',
+      'No. PDFs, photos, videos and even the AI run inside your own browser, and JunTools has no file-storage server. The internet is only used to load the page, fonts and AI models from the JunTools site itself, plus the JunNet tools (speedtest & DNS) after you agree. There are no other third-party services, and your file contents are never sent.',
     ],
   },
   {

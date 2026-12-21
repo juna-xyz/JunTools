@@ -1,4 +1,10 @@
 import { degrees } from 'pdf-lib'
+import caveatLatinExtUrl from '../assets/fonts/caveat-latin-ext.woff2?url'
+import caveatLatinUrl from '../assets/fonts/caveat-latin.woff2?url'
+import dancingLatinExtUrl from '../assets/fonts/dancing-script-latin-ext.woff2?url'
+import dancingLatinUrl from '../assets/fonts/dancing-script-latin.woff2?url'
+import vibesLatinExtUrl from '../assets/fonts/great-vibes-latin-ext.woff2?url'
+import vibesLatinUrl from '../assets/fonts/great-vibes-latin.woff2?url'
 import { clampCanvasDimensions } from './limits'
 import {
   canvasToBlob,
@@ -432,31 +438,31 @@ export function extractInkFromPhoto(
 }
 
 export const SIGNATURE_FONTS = [
-  { id: 'caveat', label: 'Santai', family: 'Caveat', weight: 600 },
-  { id: 'dancing', label: 'Rapi', family: 'Dancing Script', weight: 600 },
-  { id: 'vibes', label: 'Elegan', family: 'Great Vibes', weight: 400 },
+  { id: 'caveat', label: 'Santai', family: 'Caveat', weight: 600, latin: caveatLatinUrl, latinExt: caveatLatinExtUrl },
+  { id: 'dancing', label: 'Rapi', family: 'Dancing Script', weight: 600, latin: dancingLatinUrl, latinExt: dancingLatinExtUrl },
+  { id: 'vibes', label: 'Elegan', family: 'Great Vibes', weight: 400, latin: vibesLatinUrl, latinExt: vibesLatinExtUrl },
 ] as const
 
 export type SignatureFontId = (typeof SIGNATURE_FONTS)[number]['id']
 
-let signatureFontsRequested = false
+// Same subsets as the UI fonts in index.css: latin-ext only downloads when a name needs it
+const LATIN_RANGE =
+  'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD'
+const LATIN_EXT_RANGE =
+  'U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF'
 
-/** Lazily adds the handwriting faces (Google Fonts is already allowed by CSP/COEP for Inter). */
+let signatureFontsRegistered = false
+
+/** Lazily registers the self-hosted handwriting faces (SIL OFL, see assets/fonts/OFL.txt) and waits for them. */
 export async function loadSignatureFonts(): Promise<void> {
-  if (typeof document === 'undefined') return
-  if (!signatureFontsRequested) {
-    signatureFontsRequested = true
-    const link = document.createElement('link')
-    link.rel = 'stylesheet'
-    link.crossOrigin = 'anonymous'
-    link.href =
-      'https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Dancing+Script:wght@600&family=Great+Vibes&display=swap'
-    document.head.appendChild(link)
-    await new Promise<void>((resolve) => {
-      link.addEventListener('load', () => resolve(), { once: true })
-      link.addEventListener('error', () => resolve(), { once: true })
-      setTimeout(resolve, 4000)
-    })
+  if (typeof document === 'undefined' || !document.fonts || typeof FontFace === 'undefined') return
+  if (!signatureFontsRegistered) {
+    signatureFontsRegistered = true
+    for (const font of SIGNATURE_FONTS) {
+      const descriptors = { weight: String(font.weight), style: 'normal', display: 'swap' } as const
+      document.fonts.add(new FontFace(font.family, `url("${font.latinExt}") format('woff2')`, { ...descriptors, unicodeRange: LATIN_EXT_RANGE }))
+      document.fonts.add(new FontFace(font.family, `url("${font.latin}") format('woff2')`, { ...descriptors, unicodeRange: LATIN_RANGE }))
+    }
   }
   await Promise.all(SIGNATURE_FONTS.map((f) => ensureCanvasFont(`${f.weight} 64px '${f.family}'`)))
 }
