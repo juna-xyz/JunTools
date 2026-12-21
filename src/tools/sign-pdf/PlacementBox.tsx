@@ -89,6 +89,12 @@ export function PlacementBox({
     onChange(fitRect(next, pageAspect, imageAspect))
   }
 
+  // Corner controls normally straddle the corner; flush against a page edge they tuck inside so they stay tappable
+  const nearRight = rect.x + rect.width > 0.96
+  const nearTop = rect.y < 0.04
+  const nearBottom = rect.y + rect.height > 0.96
+  const outset = (inside: boolean) => (inside ? 0 : -22)
+
   return (
     <div
       ref={boxRef}
@@ -115,7 +121,8 @@ export function PlacementBox({
         aria-label={removeLabel}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={onRemove}
-        className="absolute -top-[22px] -right-[22px] inline-flex h-11 w-11 items-center justify-center"
+        style={{ top: outset(nearTop), right: outset(nearRight) }}
+        className="absolute inline-flex h-11 w-11 items-center justify-center"
       >
         <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#0284C7] text-white shadow">
           <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
@@ -128,7 +135,8 @@ export function PlacementBox({
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={end}
-        className="absolute -right-[22px] -bottom-[22px] inline-flex h-11 w-11 cursor-nwse-resize touch-none items-center justify-center"
+        style={{ right: outset(nearRight), bottom: outset(nearBottom) }}
+        className="absolute inline-flex h-11 w-11 cursor-nwse-resize touch-none items-center justify-center"
       >
         <span className="h-4 w-4 rounded-[3px] border-2 border-white bg-[#0284C7] shadow" />
       </span>

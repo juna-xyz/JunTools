@@ -111,7 +111,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Atur urutan halaman dengan drag-and-drop, putar gambar, atur margin & ukuran kertas (A4, Letter, Fit), serta kompres untuk LMS.',
     highlights: ['JPG/PNG/WebP/HEIC', 'EXIF Auto-Fix', 'Preset LMS-Ready'],
-    keywords: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf', 'converter'],
+    keywords: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf', 'converter', 'foto', 'gambar', 'photo', 'image', 'foto ke pdf', 'gambar ke pdf', 'jpg ke pdf', 'images to pdf', 'lamaran', 'tugas'],
     component: lazy(() => import('../tools/jpg-to-pdf/JpgToPdfPage')),
   },
   {
@@ -128,7 +128,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Deteksi tepi kertas real-time, auto-capture, koreksi perspektif 4 sudut draggable, filter (Magic/Grayscale/B&W), serta ekspor ke PDF, JPG, PNG, WebP, dan ZIP.',
     highlights: ['Auto / Manual Crop', 'Unlimited Halaman', 'PDF / JPG / PNG / WebP / ZIP'],
-    keywords: ['scan', 'scanner', 'foto dokumen', 'dokumen', 'kamera', 'camera', 'deskew', 'perspektif', 'camscanner', 'pdf'],
+    keywords: ['scan', 'scanner', 'foto dokumen', 'dokumen', 'kamera', 'camera', 'deskew', 'perspektif', 'camscanner', 'pdf', 'ktp', 'kartu', 'a4', 'f4', 'scan ktp'],
     component: lazy(() => import('../tools/doc-scanner/DocScannerPage')),
   },
   {
@@ -145,7 +145,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Dua mode: Teks Tetap Tajam (kompres foto di dalam PDF, teks tetap bisa dicari) dan Target Ukuran Ketat (pas di bawah batas upload), lengkap dengan tombol Batal & perbandingan sebelum/sesudah.',
     highlights: ['< 300 KB / 500 KB / 1 MB', 'Teks Tetap Tajam', '100% Lokal'],
-    keywords: ['kompres', 'compress', 'pdf', 'perkecil', 'kecilkan', 'ukuran', 'kb', 'mb', 'upload', 'cpns', 'lamaran', 'shrink', 'reduce'],
+    keywords: ['kompres', 'compress', 'pdf', 'perkecil', 'kecilkan', 'ukuran', 'kb', 'mb', 'upload', 'cpns', 'lamaran', 'shrink', 'reduce', 'ukuran file', 'file size', 'perkecil pdf', 'kecilkan pdf', 'pdf kecil'],
     component: lazy(() => import('../tools/compress-pdf/CompressPdfPage')),
   },
   {
@@ -213,7 +213,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Susun ulang dokumen makalah, lampiran, atau slide kuliah lalu gabungkan menjadi satu file PDF langsung di browser.',
     highlights: ['Drag & Drop', 'Info Halaman', '100% Lokal'],
-    keywords: ['merge', 'gabung', 'pdf', 'combine'],
+    keywords: ['merge', 'gabung', 'pdf', 'combine', 'gabungkan', 'satukan', 'gabung pdf'],
     component: lazy(() => import('../tools/merge-pdf/MergePdfPage')),
   },
   {
@@ -230,7 +230,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Validasi rentang halaman real-time untuk menghasilkan PDF baru atau memisahkan tiap halaman otomatis dalam satu ZIP.',
     highlights: ['Rentang Kustom', 'Split All (.zip)', 'Zero Upload'],
-    keywords: ['split', 'pisah', 'extract', 'pdf', 'zip'],
+    keywords: ['split', 'pisah', 'extract', 'pdf', 'zip', 'potong', 'pisahkan', 'ambil halaman'],
     component: lazy(() => import('../tools/split-pdf/SplitPdfPage')),
   },
   {
@@ -247,7 +247,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Pilih semua halaman atau rentang tertentu, atur skala 1x/2x/3x, lalu unduh satuan atau sekaligus dalam satu arsip ZIP.',
     highlights: ['1x / 2x / 3x', 'JPG & PNG', 'Download .zip'],
-    keywords: ['pdf', 'image', 'jpg', 'png', 'render', 'ekspor'],
+    keywords: ['pdf', 'image', 'jpg', 'png', 'render', 'ekspor', 'pdf ke jpg', 'pdf ke gambar', 'gambar', 'foto'],
     component: lazy(() => import('../tools/pdf-to-image/PdfToImagePage')),
   },
   {
@@ -283,7 +283,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Dukungan foto iPhone (HEIC/HEIF), kontrol kualitas 50–100%, resize otomatis, dan unduh batch dalam satu arsip ZIP.',
     highlights: ['HEIC/WebP/AVIF', 'Quality & Resize', 'Download .zip'],
-    keywords: ['heic', 'heif', 'webp', 'avif', 'bmp', 'gif', 'png', 'jpg', 'convert'],
+    keywords: ['heic', 'heif', 'webp', 'avif', 'bmp', 'gif', 'png', 'jpg', 'convert', 'foto', 'gambar', 'photo', 'image', 'ubah format', 'resize', 'resize image', 'ubah ukuran', 'iphone', 'wa', 'whatsapp'],
     component: lazy(() => import('../tools/image-converter/ImageConverterPage')),
   },
   {
@@ -300,7 +300,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Pantau persentase penghematan ukuran per file maupun total batch lalu unduh sekaligus sebagai arsip ZIP.',
     highlights: ['Batch Worker', 'LMS-Ready', 'Download .zip'],
-    keywords: ['compress', 'kompres', 'jpg', 'png', 'webp', 'heic'],
+    keywords: ['compress', 'kompres', 'jpg', 'png', 'webp', 'heic', 'foto', 'gambar', 'photo', 'image', 'kompres foto', 'perkecil foto', 'kecilkan foto', 'compress photo', 'ukuran file', 'file size', 'resize', 'kb', 'wa', 'whatsapp', 'kirim wa', 'cpns', 'hrd', 'lamaran', 'shrink'],
     component: lazy(() => import('../tools/image-compressor/ImageCompressorPage')),
   },
   {
@@ -317,7 +317,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Preset praktis Ringan (720p WA/LMS), Seimbang (1080p), & Ekstra Kecil (480p) plus opsi mute audio 100% di browser.',
     highlights: ['FFmpeg WASM', '720p / 480p / 1080p', '100% Lokal'],
-    keywords: ['video', 'compress', 'kompres', 'mp4', 'mov', 'webm', 'mkv', 'ffmpeg'],
+    keywords: ['video', 'compress', 'kompres', 'mp4', 'mov', 'webm', 'mkv', 'ffmpeg', 'wa', 'whatsapp', 'status wa', 'kirim wa', 'perkecil video', 'kecilkan video', 'ukuran file', 'file size', 'jernih', '720p', '1080p'],
     component: lazy(() => import('../tools/video-compressor/VideoCompressorPage')),
   },
 
@@ -336,7 +336,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       '3 level lokal: L1 Fast DSP (0 KB), L2 Balanced AI (ESPCN 3x Neural SR), dan L3 High-Detail AI + Deblur (tiled Real-ESRGAN Compact v3) dengan Cache API & slider Before/After.',
     highlights: ['L1 DSP / L2 & L3 AI', 'On-Demand ONNX', 'Before / After'],
-    keywords: ['upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'esrgan', 'espcn', 'sr', 'junsr', '4k', 'gambar'],
+    keywords: ['upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'esrgan', 'espcn', 'sr', 'junsr', '4k', 'gambar', 'foto', 'photo', 'image', 'jernih', 'perjelas', 'perbesar', 'hd', 'blur', 'buram', 'pecah', 'sharpen', 'enhance'],
     component: lazy(() => import('../tools/sr-image/ImageUpscalerPage')),
   },
   {
@@ -353,7 +353,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     description:
       'Multi-threaded FFmpeg WASM berpadu ONNX Runtime Web (WebGPU/WASM): L1 Fast DSP, L2 Balanced AI (ESPCN 3x), dan L3 High-Detail AI + Deblur (Real-ESRGAN v3) plus guardrail ukuran/durasi.',
     highlights: ['3 Level Nyata', 'On-Demand AI + FFmpeg', 'Before / After'],
-    keywords: ['video', 'upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'ffmpeg', '4k', 'hd', 'junsr'],
+    keywords: ['video', 'upscale', 'super resolution', 'ai', 'onnx', 'deblur', 'ffmpeg', '4k', 'hd', 'junsr', 'jernih', 'perjelas', 'buram', 'blur', 'enhance', 'sharpen'],
     component: lazy(() => import('../tools/sr-video/VideoUpscalerPage')),
   },
 

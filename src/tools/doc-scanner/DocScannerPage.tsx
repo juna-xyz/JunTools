@@ -540,7 +540,7 @@ export default function DocScannerPage() {
                           setPaperSizePreset(opt.id)
                         }
                       }}
-                      className={`inline-flex min-h-[44px] items-center rounded border px-2 font-mono text-[11px] font-medium transition-colors disabled:opacity-40 sm:min-h-[30px] ${
+                      className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded border px-2 font-mono text-[11px] font-medium transition-colors disabled:opacity-40 sm:min-h-[30px] sm:min-w-0 ${
                         active
                           ? 'border-[#38BDF8]/50 bg-[#17191F] text-[#38BDF8]'
                           : 'border-white/[0.08] bg-[#111216] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F4F5]'
@@ -855,7 +855,7 @@ export default function DocScannerPage() {
                     disabled={isBusy}
                     onClick={() => deletePage(activePage.id)}
                     aria-label={pick('Hapus halaman aktif', 'Delete active page')}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:min-h-[32px]"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#17191F] px-3 text-xs font-medium text-[#A1A1AA] hover:border-red-500/30 hover:text-red-400 disabled:opacity-40 sm:min-h-[32px] sm:min-w-0"
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                     <span className="sr-only sm:not-sr-only">{pick('Hapus', 'Delete')}</span>

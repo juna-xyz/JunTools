@@ -1,4 +1,6 @@
 import { Loader2, X } from 'lucide-react'
+import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useT } from '../../core/preferences'
 
 interface StickyMobileBarProps {
@@ -31,7 +33,13 @@ export function StickyMobileBar({
   const { pick } = useT()
   const resolvedLoadingLabel = loadingLabel ?? pick('Memproses…', 'Processing…')
 
-  return (
+  useEffect(() => {
+    document.body.classList.add('has-sticky-mobile-bar')
+    return () => document.body.classList.remove('has-sticky-mobile-bar')
+  }, [])
+
+  // Portal to <body>: inside <main> (its own z-10 stacking context) the later footer painted over the bar
+  return createPortal(
     <div
       data-testid={testId}
       className="sticky-mobile-bar fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.12] bg-[#0A0A0C]/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(0,0,0,0.65)] backdrop-blur-sm md:hidden"
@@ -75,6 +83,7 @@ export function StickyMobileBar({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

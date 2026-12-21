@@ -5,7 +5,7 @@ import { isAbortError, PdfToolError } from '../../core/pdf-render'
 type Pick = (id: string, en: string) => string
 
 /** Plain-language, bilingual message for PDF/image tool failures; `null` for a user cancel. */
-export function toolErrorMessage(err: unknown, pick: Pick, maxBytes?: number): string | null {
+export function toolErrorMessage(err: unknown, pick: Pick, maxBytes?: number, acceptsPdf = false): string | null {
   if (isAbortError(err)) return null
   if (err instanceof PdfToolError) {
     switch (err.code) {
@@ -26,12 +26,10 @@ export function toolErrorMessage(err: unknown, pick: Pick, maxBytes?: number): s
     }
   }
   if (err instanceof ImageDecodeError) {
-    return err.code === 'UNSUPPORTED_FORMAT'
-      ? pick(
-          'Format tidak didukung. Pakai JPG, PNG, WebP, HEIC, atau PDF.',
-          'Unsupported format. Use JPG, PNG, WebP, HEIC, or PDF.',
-        )
-      : err.message
+    if (err.code !== 'UNSUPPORTED_FORMAT') return err.message
+    return acceptsPdf
+      ? pick('Format tidak didukung. Pakai JPG, PNG, WebP, HEIC, atau PDF.', 'Unsupported format. Use JPG, PNG, WebP, HEIC, or PDF.')
+      : pick('Format tidak didukung. Pakai foto JPG, PNG, WebP, atau HEIC.', 'Unsupported format. Use a JPG, PNG, WebP, or HEIC photo.')
   }
   return pick(
     'Ada yang gagal saat memproses file. Coba lagi, atau pakai file yang lebih kecil.',

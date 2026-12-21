@@ -2,7 +2,7 @@ import { Share, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { detectInAppBrowser } from '../../core/in-app-browser'
-import { useT } from '../../core/preferences'
+import { readRecentTools, useT } from '../../core/preferences'
 
 const DISMISS_STORAGE_KEY = 'juntools.pwaInstallDismissed'
 const IOS_TIP_DELAY_MS = 2500
@@ -104,7 +104,8 @@ export function InstallPwaBanner() {
     setBlocked(true)
   }
 
-  if (blocked || pathname !== '/' || (!installEvent && !showIosTip)) return null
+  // Only offer installing to people who already used a tool once — never on the very first visit
+  if (blocked || pathname !== '/' || (!installEvent && !showIosTip) || readRecentTools().length === 0) return null
 
   return (
     <div

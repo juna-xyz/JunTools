@@ -90,6 +90,28 @@ type Pick = (id: string, en: string) => string
 
 const ACTIVE_TOOL_IDS = new Set(getActiveTools().map((tool) => tool.id))
 
+/** Filler words people type ("jpg ke pdf", "foto jadi pdf", "image to pdf") that shouldn't have to match. */
+const SEARCH_STOP_WORDS = new Set(['ke', 'jadi', 'dan', 'di', 'untuk', 'buat', 'yang', 'mau', 'cara', 'to', 'and', 'the', 'a', 'an', 'for', 'into', 'of', 'how'])
+
+/** Name hits outrank keyword hits, which outrank tagline hits; every term must hit somewhere. */
+function scoreTool(tool: LocalizedTool, terms: readonly string[]): number {
+  const fields = [
+    { text: `${tool.name} ${tool.shortName}`.toLowerCase(), weight: 3 },
+    { text: tool.keywords.join(' | ').toLowerCase(), weight: 2 },
+    { text: `${tool.tagline} ${tool.categoryLabel}`.toLowerCase(), weight: 1 },
+  ]
+  let score = 0
+  for (const term of terms) {
+    // Short terms ("wa", "ai") must be a whole word, or "wa" would match "watermark"
+    const hits = (text: string) =>
+      term.length <= 2 ? text.split(/[^a-z0-9]+/).includes(term) : text.includes(term)
+    const best = fields.find((field) => hits(field.text))
+    if (!best) return 0
+    score += best.weight
+  }
+  return score
+}
+
 function handleTactileMouseMove(event: MouseEvent<HTMLElement>) {
   const rect = event.currentTarget.getBoundingClientRect()
   event.currentTarget.style.setProperty('--mouse-x', `${event.clientX - rect.left}px`)
@@ -187,8 +209,8 @@ const FAQ_ITEMS: ReadonlyArray<{
   {
     q: ['Apakah file saya di-upload ke server?', 'Are my files uploaded to a server?'],
     a: [
-      'Tidak. PDF, foto, video, sampai AI-nya diproses di browser perangkatmu sendiri. JunTools tidak punya server penyimpan file. Yang terhubung ke internet hanya tool JunNet (speedtest & DNS), itu pun setelah kamu setuju.',
-      'No. PDFs, photos, videos and even the AI run inside your own browser. JunTools has no file-storage server. Only the JunNet tools (speedtest & DNS) reach the internet, and only after you agree.',
+      'Tidak. PDF, foto, video, sampai AI-nya diproses di browser perangkatmu sendiri, dan JunTools tidak punya server penyimpan file. Internet hanya dipakai untuk memuat halaman, font tampilan (Google Fonts), model AI saat pertama dipakai, dan tool JunNet (speedtest & DNS) setelah kamu setuju — isi filemu tidak pernah ikut terkirim.',
+      'No. PDFs, photos, videos and even the AI run inside your own browser, and JunTools has no file-storage server. The internet is only used to load the page, its fonts (Google Fonts), AI models on first use, and the JunNet tools (speedtest & DNS) after you agree — your file contents are never sent.',
     ],
   },
   {
@@ -243,6 +265,12 @@ export function LandingPage() {
   }, [])
 
   useEffect(() => {
+    if (!pinNotice) return
+    const timer = setTimeout(() => setPinNotice(null), 3500)
+    return () => clearTimeout(timer)
+  }, [pinNotice])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
         const target = event.target as HTMLElement | null
@@ -293,11 +321,14 @@ export function LandingPage() {
   const normalizedQuery = searchQuery.trim().toLowerCase()
   const searchResults = useMemo(() => {
     if (!normalizedQuery) return []
-    const terms = normalizedQuery.split(/\s+/)
-    return [...localizedById.values()].filter((tool) => {
-      const haystack = `${tool.name} ${tool.shortName} ${tool.tagline} ${tool.categoryLabel} ${tool.keywords.join(' ')}`.toLowerCase()
-      return terms.every((term) => haystack.includes(term))
-    })
+    const words = normalizedQuery.split(/\s+/)
+    const meaningful = words.filter((word) => !SEARCH_STOP_WORDS.has(word))
+    const terms = meaningful.length > 0 ? meaningful : words
+    return [...localizedById.values()]
+      .map((tool) => ({ tool, score: scoreTool(tool, terms) }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((entry) => entry.tool)
   }, [localizedById, normalizedQuery])
 
   const useCaseLabels: Record<UseCaseId, string> = {
@@ -440,11 +471,6 @@ export function LandingPage() {
             )}
           </div>
         )}
-        {pinNotice && (
-          <p role="status" className="text-xs text-amber-300">
-            {pinNotice}
-          </p>
-        )}
 
         {normalizedQuery ? (
           <div className="space-y-3" aria-live="polite">
@@ -526,6 +552,14 @@ export function LandingPage() {
           </div>
         </section>
       )}
+
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex justify-center">
+        {pinNotice && (
+          <p data-testid="pin-notice" className="surface-elevated animate-enter-up rounded-lg px-4 py-3 text-xs font-medium text-amber-300 shadow-lg">
+            {pinNotice}
+          </p>
+        )}
+      </div>
 
       <section aria-labelledby="faq-title" className="space-y-3">
         <h2 id="faq-title" className="text-lg font-semibold tracking-tight text-zinc-50">{pick('Soal privasi, singkatnya', 'Privacy, in short')}</h2>

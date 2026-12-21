@@ -15,7 +15,7 @@ import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { downloadGenericBlob } from '../../core/download'
 import { extractBaseName } from '../../core/filename'
-import { formatBytes } from '../../core/format'
+import { formatBytes, formatTargetSize } from '../../core/format'
 import {
   compressPdf,
   MAX_COMPRESS_INPUT_BYTES,
@@ -476,7 +476,7 @@ export default function CompressPdfPage() {
                 ? `${formatBytes(result.inputBytes)} → ${formatBytes(result.outputBytes)}`
                 : `${pdf.pageCount} ${pick('hal.', 'pg')} · ${formatBytes(pdf.size)}`
             }
-            subsummary={mode === 'sharp' ? pick('Teks Tetap Tajam', 'Sharp Text') : targetBytes ? `< ${formatBytes(targetBytes)}` : pick('Target belum valid', 'Invalid target')}
+            subsummary={mode === 'sharp' ? pick('Teks Tetap Tajam', 'Sharp Text') : targetBytes ? `< ${formatTargetSize(targetBytes)}` : pick('Target belum valid', 'Invalid target')}
             actionLabel={result && !isStale && result.method !== 'original' ? pick('Unduh PDF', 'Download PDF') : pick('Kompres', 'Compress')}
             onAction={result && !isStale && result.method !== 'original' ? download : () => void run()}
             disabled={result && !isStale && result.method !== 'original' ? false : !canRun}
@@ -536,8 +536,8 @@ function ResultNotes({
     notes.push({
       tone: 'bad',
       text: pick(
-        `Belum bisa di bawah ${formatBytes(result.targetBytes)} — ini hasil terkecil yang masih terbaca. Coba target lebih longgar atau pecah PDF-nya.`,
-        `Couldn’t get under ${formatBytes(result.targetBytes)} — this is the smallest readable result. Try a looser target or split the PDF.`,
+        `Belum bisa di bawah ${formatTargetSize(result.targetBytes)} — ini hasil terkecil yang masih terbaca. Coba target lebih longgar atau pecah PDF-nya.`,
+        `Couldn’t get under ${formatTargetSize(result.targetBytes)} — this is the smallest readable result. Try a looser target or split the PDF.`,
       ),
       action: 'split',
     })

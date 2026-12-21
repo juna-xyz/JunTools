@@ -92,3 +92,12 @@ export function compareByteSizes(
     summary: locale === 'en' ? `+${ratio}% vs total input` : `+${ratio}% dari total input`,
   }
 }
+
+/** Decimal label for size *targets* built with `kbToBytes` (300000 → "300 KB", 1500000 → "1.5 MB"). */
+export function formatTargetSize(bytes: number): string {
+  if (bytes >= 1_000_000) {
+    const mb = bytes / 1_000_000
+    return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`
+  }
+  return `${Math.round(bytes / 1000)} KB`
+}

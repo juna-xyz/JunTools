@@ -129,7 +129,8 @@ export function ensureWatermarkFont(): Promise<void> {
 }
 
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean)
+  // ASCII whitespace only: a no-break space (e.g. before "·") must keep its neighbours together
+  const words = text.split(/[ \t\n]+/).filter(Boolean)
   const lines: string[] = []
   let current = ''
   for (const word of words) {

@@ -577,7 +577,7 @@ export default function SignPdfPage() {
               )}
 
               {tab !== 'draw' && previewUrl && (
-                <div data-theme-preserve="dark" className="checker-preview flex h-28 items-center justify-center rounded-md border border-white/[0.10] p-3">
+                <div data-theme-preserve="dark" className="flex h-28 items-center justify-center rounded-md border border-white/[0.10] bg-white p-3">
                   <img src={previewUrl} alt={pick('Pratinjau tanda tangan', 'Signature preview')} className="max-h-full max-w-full object-contain" />
                 </div>
               )}

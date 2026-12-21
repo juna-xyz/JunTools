@@ -131,7 +131,9 @@ export default function WatermarkDocPage() {
   const { locale, pick } = useT()
   const [input, setInput] = useState<Input | null>(null)
   const [pageIndex, setPageIndex] = useState(0)
-  const [text, setText] = useState<string>(() => pick('HANYA UNTUK VERIFIKASI', 'FOR VERIFICATION ONLY'))
+  // A chosen preset is stored by id so its text follows the ID/EN switch; typing makes it custom
+  const [presetId, setPresetId] = useState<PresetId | null>('verify')
+  const [customText, setCustomText] = useState('')
   const [today] = useState(() => new Date())
   const [addDate, setAddDate] = useState(true)
   const [pattern, setPattern] = useState<WatermarkPattern>('diagonal')
@@ -176,13 +178,14 @@ export default function WatermarkDocPage() {
       ] satisfies ReadonlyArray<{ id: PresetId; label: string; hint: string; icon: typeof Copy }>,
     [pick],
   )
-  const activePreset = presets.find((p) => p.hint === text.trim())?.id ?? null
+  const text = presetId ? (presets.find((p) => p.id === presetId)?.hint ?? '') : customText
 
   const dateLabel = useMemo(
     () => new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(today),
     [locale, today],
   )
-  const finalText = addDate && text.trim() ? `${text.trim()} · ${dateLabel}` : text.trim()
+  // No-break space keeps the "·" glued to the text when the centred pattern wraps
+  const finalText = addDate && text.trim() ? `${text.trim()}\u00A0· ${dateLabel}` : text.trim()
 
   const style = useMemo<WatermarkStyle>(
     () => ({ text: finalText, pattern, opacity, sizePct, color, angle }),
@@ -225,7 +228,7 @@ export default function WatermarkDocPage() {
         setResult(null)
         setBaseName('')
       } catch (err) {
-        setError(toolErrorMessage(err, pick, MAX_WATERMARK_PDF_BYTES))
+        setError(toolErrorMessage(err, pick, MAX_WATERMARK_PDF_BYTES, true))
       } finally {
         setBusy(null)
       }
@@ -427,8 +430,8 @@ export default function WatermarkDocPage() {
                 label={pick('Tulisan cepat', 'Quick text')}
                 testId="watermark-presets"
                 options={presets.map(({ id, label, icon }) => ({ id, label, icon }))}
-                activeId={activePreset}
-                onSelect={(id) => setText(presets.find((p) => p.id === id)?.hint ?? '')}
+                activeId={presetId}
+                onSelect={setPresetId}
                 disabled={busy === 'saving'}
               />
 
@@ -439,7 +442,10 @@ export default function WatermarkDocPage() {
                   type="text"
                   value={text}
                   maxLength={80}
-                  onChange={(e) => setText(e.target.value)}
+                  onChange={(e) => {
+                    setPresetId(null)
+                    setCustomText(e.target.value)
+                  }}
                   placeholder={pick('Contoh: KHUSUS PENDAFTARAN BANK ABC', 'e.g. ONLY FOR ABC BANK SIGN-UP')}
                   className="min-h-[44px] w-full rounded-md border border-white/[0.08] bg-[#0A0A0C] px-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[#38BDF8] focus:outline-none sm:min-h-[36px]"
                 />
