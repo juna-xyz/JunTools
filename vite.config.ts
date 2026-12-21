@@ -136,7 +136,7 @@ export default defineConfig({
       },
       workbox: {
         // Precache only lightweight app shell, CSS, icons, and core JS — NEVER giant WASM/AI models
-        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         globIgnores: [
           '**/*.wasm',
           '**/*.onnx',
@@ -150,6 +150,10 @@ export default defineConfig({
           '**/pdf.worker.min-*.mjs',
           // Social-preview image is for link crawlers only
           'og-image.png',
+          // Handwriting faces are only needed by Tanda Tangan PDF: cached on first use instead
+          '**/caveat-*.woff2',
+          '**/dancing-script-*.woff2',
+          '**/great-vibes-*.woff2',
         ],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
@@ -177,28 +181,13 @@ export default defineConfig({
             },
           },
           {
-            // Google Fonts stylesheets (strict CORS 200 only so COEP: require-corp is respected)
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'StaleWhileRevalidate',
-            options: {
-              cacheName: 'juntools-google-fonts-css-v2',
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
-              },
-              cacheableResponse: {
-                statuses: [200],
-              },
-            },
-          },
-          {
-            // Google Fonts webfont binaries (strict CORS 200 only)
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+            // Self-hosted handwriting fonts (hashed, immutable) once Tanda Tangan PDF has used them
+            urlPattern: /\/assets\/(?:caveat|dancing-script|great-vibes)-.+\.woff2$/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'juntools-google-fonts-bin-v2',
+              cacheName: 'juntools-fonts-v1',
               expiration: {
-                maxEntries: 20,
+                maxEntries: 12,
                 maxAgeSeconds: 60 * 60 * 24 * 365,
               },
               cacheableResponse: {

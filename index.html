@@ -11,7 +11,7 @@
     <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data: https://fonts.googleapis.com https://fonts.gstatic.com https://speed.cloudflare.com https://cloudflare-dns.com https://security.cloudflare-dns.com https://dns.google https://dns.quad9.net https://dns.adguard-dns.com; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data: https://speed.cloudflare.com https://cloudflare-dns.com https://security.cloudflare-dns.com https://dns.google https://dns.quad9.net https://dns.adguard-dns.com; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <meta
       name="description"
@@ -55,7 +55,7 @@
         "browserRequirements": "Requires JavaScript and a modern browser (Chrome, Safari, Firefox, Edge).",
         "inLanguage": ["id", "en"],
         "isAccessibleForFree": true,
-        "softwareVersion": "3.0.1",
+        "softwareVersion": "3.0.2",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -80,13 +80,7 @@
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin="anonymous" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-      crossorigin="anonymous"
-    />
+    <link rel="preload" href="/src/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
     <title>JunTools v3.0 — Urus PDF, Foto, KTP &amp; Video di HP (Gratis, Tanpa Upload)</title>
   </head>
   <body class="bg-[#0A0A0C] text-[#F4F4F5] antialiased selection:bg-[#38BDF8]/25 selection:text-[#F4F4F5]">
