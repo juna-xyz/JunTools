@@ -226,6 +226,7 @@ JunTools/
 - **Ekspor WebP di Foto Dokumen aman di Safari**: Safari tidak bisa meng-encode WebP dan diam-diam menghasilkan PNG berukuran besar berlabel `.webp`. Kini ekspor otomatis jatuh ke JPEG dengan ekstensi `.jpg` yang benar, baik per halaman maupun ZIP.
 - Audit statis API rawan di Safari pada seluruh `src/` (*iterator helpers*, `Promise.withResolvers`, `AbortSignal.any`, canvas `filter`, dll.): tidak ada temuan lain; baseline tetap Safari 16.4+ (syarat Tailwind v4).
 - Diverifikasi: 19 rute tanpa satu pun permintaan pihak ketiga dan tanpa pelanggaran CSP, `crossOriginIsolated` tetap `true`, FAQ privasi diperbarui.
+- **Diuji juga di engine Safari (WebKit)**: WebKitGTK 2.54 *headless*, baik dengan `SharedArrayBuffer` aktif seperti Safari maupun tanpa SAB (jalur *fallback single-thread*). Sweep 19 rute × desktop/mobile × dark/light **76/76 bersih** di build lokal dan situs live. Delapan alur lolos tanpa error: Kompres PDF (target 300 KB → 242.876 B), Tanda Tangan (font tulisan tangan), Watermark, Pas Foto 3×4 latar merah, Image Compressor CPNS (296.262 B), Image to PDF Lamaran, Foto Dokumen, dan Video Compressor (FFmpeg multi-thread & single-thread).
 
 ### `v3.0.1` — Video Compressor & Video Upscaler Tidak Lagi Macet di 0%
 
