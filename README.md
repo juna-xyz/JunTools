@@ -219,6 +219,12 @@ JunTools/
 
 ## 📋 Riwayat Rilis (Changelog)
 
+### `v3.0.1` — Video Compressor & Video Upscaler Tidak Lagi Macet di 0%
+
+- **Kompres video & SR Video kembali jalan di HP octa-core dan PC/laptop modern**: `@ffmpeg/core-mt` hanya menyiapkan 32 *thread* WebAssembly, sedangkan jumlah *thread* otomatis FFmpeg 5.1 (decoder, filter, dan x264) melampauinya di perangkat ≥ 8 core, sehingga proses berhenti di 0% tanpa pesan. Semua perintah FFmpeg kini lewat `withThreadBudget()` (`src/core/ffmpeg-engine.ts`): decoder & filter maks. 4 *thread*, encoder maks. 6 (±19 dari 32).
+- **Preset `veryfast` tidak lagi crash** (*Status / Chat WA*, *Jernih 1080p*, mux AI Video Upscaler): *lookahead thread pool* x264 memicu `RuntimeError: function signature mismatch` di build WASM ini, jadi kini dikunci `lookahead-threads=1`.
+- Diverifikasi di Chromium 16-core (desktop & mobile `390×844`): klip 1080p 10 detik selesai 2–11 detik di keempat preset, klip 30 detik 33,8 MB → 9,99 MB lewat preset WA (< 16 MB), Video Upscaler Level 1 & Level 2 AI menghasilkan MP4 valid, 0 error konsol.
+
 ### `v3.0` — JunFiles Harian: Kompres & Tanda Tangan PDF, Watermark KTP, Pas Foto & KTP Siap Cetak + Preset Sekali Klik & Beranda Baru
 - **4 Tool Baru di `JunFiles` (14 → 18 tool aktif)**, semua lazy-loaded dengan Dark/Light, `ID`/`EN`, dan tap target `≥ 44×44px`:
   - **Kompres PDF (`/compress-pdf`)**: mode *Teks Tetap Tajam* dan *Target Ukuran Ketat* (`< 300 KB / 500 KB / 1 MB / 2 MB` atau custom), tombol Batal, perbandingan sebelum/sesudah, serta catatan jujur saat mode raster dipakai.

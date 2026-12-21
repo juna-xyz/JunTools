@@ -15,6 +15,7 @@ import {
   getFfmpegRuntimeInfo,
   isFfmpegLoaded,
   terminateFfmpegInstance,
+  withThreadBudget,
   type FfmpegRuntimeInfo,
 } from '../../../core/ffmpeg-engine'
 import {
@@ -362,7 +363,7 @@ export function useVideoCompressor() {
       args.push(outputPath)
 
       setStatusLabel(`Mengompresi (${spec.label})…`)
-      const exitCode = await ffmpeg.exec(args)
+      const exitCode = await ffmpeg.exec(withThreadBudget(args))
 
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
         return

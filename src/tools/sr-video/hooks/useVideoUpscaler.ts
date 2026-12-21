@@ -7,6 +7,7 @@ import {
   getFfmpegRuntimeInfo,
   isFfmpegLoaded,
   terminateFfmpegInstance,
+  withThreadBudget,
   type FfmpegRuntimeInfo,
 } from '../../../core/ffmpeg-engine'
 import { validateVideoFile } from '../../../core/file-validator'
@@ -559,7 +560,7 @@ export function useVideoUpscaler() {
             : `Mengekstrak frame video (${aiFps} fps)…`,
         )
 
-        const extractExit = await ffmpeg.exec([
+        const extractExit = await ffmpeg.exec(withThreadBudget([
           '-y',
           '-i',
           inputPath,
@@ -568,7 +569,7 @@ export function useVideoUpscaler() {
           '-frames:v',
           String(maxFrames + 1),
           'ai_in_%04d.png',
-        ])
+        ]))
 
         if (
           cancelledRef.current ||
@@ -815,7 +816,7 @@ export function useVideoUpscaler() {
         ffmpeg.on('progress', muxProgress)
         let muxExit = 1
         try {
-          muxExit = await ffmpeg.exec(buildAiMuxArgs(useTemporalSmoothing))
+          muxExit = await ffmpeg.exec(withThreadBudget(buildAiMuxArgs(useTemporalSmoothing)))
           if (
             muxExit !== 0 &&
             useTemporalSmoothing &&
@@ -830,7 +831,7 @@ export function useVideoUpscaler() {
                 ? 'Retrying H.264 encode without temporal smoothing…'
                 : 'Mengulang encode MP4 tanpa filter temporal…',
             )
-            muxExit = await ffmpeg.exec(buildAiMuxArgs(false))
+            muxExit = await ffmpeg.exec(withThreadBudget(buildAiMuxArgs(false)))
           }
         } finally {
           ffmpeg.off('progress', muxProgress)
@@ -955,7 +956,7 @@ export function useVideoUpscaler() {
           ? `Running ${spec.badge}: ${spec.nameEn}…`
           : `Menjalankan ${spec.badge}: ${spec.name}…`,
       )
-      let exitCode = await ffmpeg.exec(buildL1Args(filterChain))
+      let exitCode = await ffmpeg.exec(withThreadBudget(buildL1Args(filterChain)))
 
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
         return
@@ -972,7 +973,7 @@ export function useVideoUpscaler() {
             ? `Retrying ${spec.badge} with compatibility filter…`
             : `Mengulang ${spec.badge} dengan filter kompatibilitas…`,
         )
-        exitCode = await ffmpeg.exec(buildL1Args(fallbackFilterChain))
+        exitCode = await ffmpeg.exec(withThreadBudget(buildL1Args(fallbackFilterChain)))
       }
 
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
