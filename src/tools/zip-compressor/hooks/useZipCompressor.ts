@@ -4,6 +4,8 @@ import {
   getDefaultStampedFileName,
 } from '../../../core/download'
 import { extractBaseName, sanitizeFilename } from '../../../core/filename'
+import { isPhoneScreen } from '../../../core/limits'
+import { getActiveLocale, tr } from '../../../core/locale'
 import { isSystemJunkFile } from '../../../core/platform'
 import { useAutoTimestamp } from '../../../core/preferences'
 import { sanitizeZipRelativePath } from '../../../core/zip'
@@ -12,7 +14,11 @@ import type {
   ZipWorkerRequest,
   ZipWorkerResponse,
 } from '../../../workers/zip-archive.types'
-import type { DroppedFileEntry } from '../folder-drop'
+import {
+  extractEntriesFromDataTransfer,
+  extractEntriesFromFileList,
+  type DropScanResult,
+} from '../folder-drop'
 import {
   ZIP_SOFT_WARNING_DESKTOP_BYTES,
   ZIP_SOFT_WARNING_MOBILE_BYTES,
@@ -26,11 +32,6 @@ function createId(): string {
     return crypto.randomUUID()
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-function detectMobileViewport(): boolean {
-  if (typeof window === 'undefined') return false
-  return window.matchMedia('(max-width: 767px)').matches
 }
 
 function getDefaultZipBaseName(): string {
@@ -51,24 +52,23 @@ export function useZipCompressor() {
   const [progress, setProgress] = useState<ZipProgressState | null>(null)
   const [result, setResult] = useState<ZipArchiveResult | null>(null)
   const [workerError, setWorkerError] = useState<string | null>(null)
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
+  /** Paths left out of the last add; an empty list means it brought nothing at all. */
+  const [addNotice, setAddNotice] = useState<string[] | null>(null)
+  const [activeScans, setActiveScans] = useState(0)
+  const isScanning = activeScans > 0
 
   const workerRef = useRef<Worker | null>(null)
   const activeJobIdRef = useRef<string | null>(null)
   const isMountedRef = useRef(true)
+  const scanControllerRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     isMountedRef.current = true
-    const mediaQuery = window.matchMedia('(max-width: 767px)')
-    const handleChange = (event: MediaQueryListEvent) => {
-      setIsMobileViewport(event.matches)
-    }
-    mediaQuery.addEventListener('change', handleChange)
-
     return () => {
       isMountedRef.current = false
       activeJobIdRef.current = null
-      mediaQuery.removeEventListener('change', handleChange)
+      scanControllerRef.current?.abort()
+      scanControllerRef.current = null
       if (workerRef.current) {
         workerRef.current.terminate()
         workerRef.current = null
@@ -99,7 +99,12 @@ export function useZipCompressor() {
     [activeItems],
   )
 
-  const softWarningThreshold = isMobileViewport
+  const activeFileCount = useMemo(
+    () => activeItems.filter((item) => item.file !== null).length,
+    [activeItems],
+  )
+
+  const softWarningThreshold = isPhoneScreen()
     ? ZIP_SOFT_WARNING_MOBILE_BYTES
     : ZIP_SOFT_WARNING_DESKTOP_BYTES
   const showSoftWarning = totalActiveBytes > softWarningThreshold
@@ -119,19 +124,19 @@ export function useZipCompressor() {
     [autoTimestamp, defaultBaseName, outputFileName, timestampDate],
   )
 
-  const addEntries = useCallback((entries: readonly DroppedFileEntry[]) => {
+  const addScanResult = useCallback(({ entries, unreadable }: DropScanResult) => {
+    setAddNotice(entries.length === 0 || unreadable.length > 0 ? unreadable : null)
     if (entries.length === 0) return
 
-    const nextItems: ZipQueueItem[] = entries.map((entry) => {
-      const normalizedRel = (entry.relativePath || entry.file.name || 'file').normalize('NFC')
-      const displayPath = sanitizeZipRelativePath(normalizedRel)
+    const nextItems: ZipQueueItem[] = entries.map(({ file, relativePath }) => {
+      const displayPath = sanitizeZipRelativePath(relativePath)
       return {
         id: createId(),
-        file: entry.file,
-        name: (entry.file.name || 'file').normalize('NFC'),
-        relativePath: normalizedRel,
-        size: Math.max(0, entry.file.size),
-        isSystemJunk: isSystemJunkFile(normalizedRel) || isSystemJunkFile(displayPath),
+        file,
+        relativePath,
+        displayPath,
+        size: file?.size ?? 0,
+        isSystemJunk: isSystemJunkFile(relativePath) || isSystemJunkFile(displayPath),
       }
     })
 
@@ -140,17 +145,48 @@ export function useZipCompressor() {
     setWorkerError(null)
   }, [])
 
+  const addPickedFiles = useCallback(
+    (files: FileList) => {
+      addScanResult({ entries: extractEntriesFromFileList(files), unreadable: [] })
+    },
+    [addScanResult],
+  )
+
+  const addDropped = useCallback(
+    async (dataTransfer: DataTransfer) => {
+      scanControllerRef.current ??= new AbortController()
+      const { signal } = scanControllerRef.current
+      setActiveScans((count) => count + 1)
+      try {
+        const scan = await extractEntriesFromDataTransfer(dataTransfer, signal)
+        // Cleared while the folder was still being read: these files are no longer wanted
+        if (!signal.aborted) {
+          addScanResult(scan)
+        }
+      } finally {
+        if (isMountedRef.current) {
+          setActiveScans((count) => count - 1)
+        }
+      }
+    },
+    [addScanResult],
+  )
+
   const removeItem = useCallback((id: string) => {
     setRawItems((prev) => prev.filter((item) => item.id !== id))
     setResult(null)
+    setWorkerError(null)
   }, [])
 
   const clearAll = useCallback(() => {
     terminateWorker()
+    scanControllerRef.current?.abort()
+    scanControllerRef.current = null
     setRawItems([])
     setResult(null)
     setProgress(null)
     setWorkerError(null)
+    setAddNotice(null)
     setIsCompressing(false)
     setOutputFileName(getDefaultZipBaseName())
   }, [terminateWorker])
@@ -158,11 +194,13 @@ export function useZipCompressor() {
   const updatePreset = useCallback((nextPreset: ZipCompressionPreset) => {
     setPreset(nextPreset)
     setResult(null)
+    setWorkerError(null)
   }, [])
 
   const toggleIgnoreSystemFiles = useCallback((checked: boolean) => {
     setIgnoreSystemFiles(checked)
     setResult(null)
+    setWorkerError(null)
   }, [])
 
   const cancelCompression = useCallback(() => {
@@ -177,7 +215,7 @@ export function useZipCompressor() {
   }, [terminateWorker])
 
   const startCompression = useCallback(() => {
-    if (activeItems.length === 0 || isCompressing) return
+    if (activeItems.length === 0 || isCompressing || isScanning) return
 
     terminateWorker()
     setWorkerError(null)
@@ -190,9 +228,9 @@ export function useZipCompressor() {
     setProgress({
       stage: 'reading',
       current: 0,
-      total: activeItems.length,
+      total: activeFileCount,
       percent: 1,
-      fileName: activeItems[0]?.name || '',
+      fileName: activeItems[0]?.displayPath ?? '',
     })
 
     const worker = new Worker(
@@ -218,15 +256,13 @@ export function useZipCompressor() {
       }
 
       if (msg.type === 'complete') {
-        const blob = new Blob([msg.zipBuffer], { type: 'application/zip' })
         setResult({
-          blob,
+          blob: msg.zipBlob,
           includedCount: msg.includedCount,
+          folderCount: msg.folderCount,
           originalBytes: msg.originalBytes,
-          zipBytes: msg.zipBytes,
+          zipBytes: msg.zipBlob.size,
           skippedFiles: msg.skippedFiles,
-          entryNames: msg.entryNames,
-          preset,
           completedAt: Date.now(),
         })
         setIsCompressing(false)
@@ -250,27 +286,31 @@ export function useZipCompressor() {
       }
     }
 
-    worker.onerror = (err) => {
-      if (!isMountedRef.current) return
-      setWorkerError(err.message || 'Gagal menjalankan Web Worker kompresi ZIP.')
+    const handleWorkerFailure = () => {
+      if (!isMountedRef.current || workerRef.current !== worker) return
+      setWorkerError(
+        tr(
+          'Proses ZIP gagal dijalankan. Muat ulang halaman lalu coba lagi.',
+          'The ZIP process could not run. Reload the page and try again.',
+        ),
+      )
       setIsCompressing(false)
       setProgress(null)
       terminateWorker()
     }
+    worker.onerror = handleWorkerFailure
+    worker.onmessageerror = handleWorkerFailure
 
     const request: ZipWorkerRequest = {
       type: 'compress',
       jobId,
       preset,
-      items: activeItems.map((item) => ({
-        id: item.id,
-        file: item.file,
-        relativePath: item.relativePath,
-      })),
+      locale: getActiveLocale(),
+      items: activeItems.map(({ file, relativePath, size }) => ({ file, relativePath, size })),
     }
 
     worker.postMessage(request)
-  }, [activeItems, isCompressing, preset, terminateWorker])
+  }, [activeFileCount, activeItems, isCompressing, isScanning, preset, terminateWorker])
 
   const downloadResult = useCallback(() => {
     if (!result) return
@@ -280,6 +320,7 @@ export function useZipCompressor() {
   return {
     rawItems,
     activeItems,
+    activeFileCount,
     ignoredSystemCount,
     totalActiveBytes,
     preset,
@@ -288,13 +329,16 @@ export function useZipCompressor() {
     defaultBaseName,
     safeOutputFileName,
     isCompressing,
+    isScanning,
     progress,
     result,
     workerError,
+    addNotice,
     showSoftWarning,
     softWarningThreshold,
     setOutputFileName,
-    addEntries,
+    addPickedFiles,
+    addDropped,
     removeItem,
     clearAll,
     updatePreset,

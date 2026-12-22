@@ -105,6 +105,24 @@ function firstFreeSegment(name: string, isTaken: (candidate: string) => boolean)
   return numbered(free)
 }
 
+/** Reserves every folder of a path in `used`, renaming one whose name a file already took. */
+function reserveFolders(dirs: readonly string[], used: Set<string>): string {
+  let prefix = ''
+  for (const dir of dirs) {
+    prefix += `${firstFreeSegment(dir, (name) => used.has(toCollisionKey(prefix + name)))}/`
+    used.add(toCollisionKey(prefix))
+  }
+  return prefix
+}
+
+/** The entry path of an empty folder (`docs/new/`), or `''` when nothing usable is left of its name. */
+export function reserveZipFolderPath(rawPath: string, used: Set<string>): string {
+  return reserveFolders(
+    splitSafePathSegments(rawPath).map((dir) => sanitizeZipSegment(dir, 'folder')),
+    used,
+  )
+}
+
 /**
  * Resolves duplicate entry paths inside a ZIP archive cleanly:
  * `report.pdf` → `report (1).pdf` → `report (2).pdf` (preserving subfolder prefix).
@@ -120,13 +138,7 @@ export function deduplicateZipPath(
     preserveSubfolders ? sanitizeZipRelativePath(rawPath) : sanitizeZipEntryName(rawPath)
   ).split('/')
   const fileSegment = segments.pop() ?? 'file'
-
-  let prefix = ''
-  for (const dir of segments) {
-    prefix += `${firstFreeSegment(dir, (name) => used.has(toCollisionKey(prefix + name)))}/`
-    used.add(toCollisionKey(prefix))
-  }
-
+  const prefix = reserveFolders(segments, used)
   const path =
     prefix +
     firstFreeSegment(fileSegment, (name) => {
