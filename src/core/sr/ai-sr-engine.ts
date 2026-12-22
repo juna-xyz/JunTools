@@ -6,6 +6,7 @@ import {
 } from './image-sr-dsp'
 import { matchesSha256 } from '../integrity'
 import { canRequestWebGpu, hasHardwareWebGpuAdapter, withTimeout } from '../ort-guard'
+import { detectWasmThreadCount, loadOrt } from '../ort-runtime'
 
 export type AiSrModelId = 'espcn-x3' | 'realesr-general-x4v3'
 export type AiExecutionBackend = 'webgpu' | 'wasm-mt' | 'wasm-st'
@@ -112,7 +113,6 @@ export interface RunAiSrResult {
   fromCache: boolean
 }
 
-type OrtModule = typeof import('onnxruntime-web')
 type OrtSession = import('onnxruntime-web').InferenceSession
 
 interface CachedSessionEntry {
@@ -120,7 +120,6 @@ interface CachedSessionEntry {
   backend: AiExecutionBackend
 }
 
-let ortModulePromise: Promise<OrtModule> | null = null
 const sessionCache = new Map<AiSrModelId, Promise<CachedSessionEntry>>()
 /** Latched after any WebGPU init/run failure or timeout: later sessions go straight to WASM. */
 let webgpuDisabled = false
@@ -140,31 +139,6 @@ function hasAlphaTransparency(rgba: Uint8ClampedArray): boolean {
     if (rgba[i] < 255) return true
   }
   return false
-}
-
-function detectWasmThreadCount(): number {
-  const isolated = typeof self !== 'undefined' && self.crossOriginIsolated === true
-  const hasSab = typeof SharedArrayBuffer !== 'undefined' && typeof Atomics !== 'undefined'
-  if (!isolated || !hasSab) return 1
-  const hw =
-    typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number'
-      ? navigator.hardwareConcurrency
-      : 2
-  return Math.min(4, Math.max(2, hw))
-}
-
-async function getOrtModule(): Promise<OrtModule> {
-  if (!ortModulePromise) {
-    ortModulePromise = import('onnxruntime-web').then((ort) => {
-      ort.env.wasm.wasmPaths = '/ort/'
-      ort.env.wasm.proxy = false
-      ort.env.wasm.simd = true
-      ort.env.wasm.numThreads = detectWasmThreadCount()
-      ort.env.logLevel = 'error'
-      return ort
-    })
-  }
-  return ortModulePromise
 }
 
 export async function getAiModelCacheStatus(): Promise<Record<AiSrModelId, boolean>> {
@@ -374,7 +348,7 @@ async function getOrCreateSession(
   })
 
   const createPromise = (async (): Promise<CachedSessionEntry> => {
-    const ort = await getOrtModule()
+    const ort = await loadOrt()
     assertNotAborted(signal)
 
     const wasmThreads = detectWasmThreadCount()
@@ -531,7 +505,7 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   )
   let entry = initial.entry
   const fromCache = initial.fromCache
-  const ort = await getOrtModule()
+  const ort = await loadOrt()
   assertNotAborted(signal)
 
   const normalizedBoost: 'none' | 'balanced' | 'natural-ultra' =
