@@ -101,7 +101,7 @@ function toShareableFile(blob: Blob, safeFileName: string): File | null {
     return null
   }
   // Chromium's canShare() says yes to every type and only share() refuses it
-  if (/\bChrom(?:e|ium)\//.test(navigator.userAgent) && !CHROMIUM_SHAREABLE_NAME.test(safeFileName)) {
+  if (/Chrom(?:e|ium)\//.test(navigator.userAgent) && !CHROMIUM_SHAREABLE_NAME.test(safeFileName)) {
     return null
   }
 
