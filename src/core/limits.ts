@@ -33,6 +33,15 @@ export function isIosOrWebKitMobile(): boolean {
   return false
 }
 
+/**
+ * Phone-class device, judged by the screen's shorter side rather than the window, so that memory
+ * limits stay put when a phone is rotated or a desktop window is narrowed. Main thread only.
+ */
+export function isPhoneScreen(): boolean {
+  if (typeof window === 'undefined') return false
+  return Math.min(window.screen.width, window.screen.height) <= 767
+}
+
 export function assertSafeImageDimensions(width: number, height: number): void {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     throw new Error('Dimensi gambar tidak valid.')

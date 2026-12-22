@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
@@ -17,7 +18,7 @@ const ORT_DIST_FILES = [
 ] as const
 
 function ortWasmAssetsPlugin(): Plugin {
-  const ortDistDir = resolve(process.cwd(), 'node_modules/onnxruntime-web/dist')
+  const ortDistDir = dirname(createRequire(import.meta.url).resolve('onnxruntime-web'))
   const allowed = new Set<string>(ORT_DIST_FILES)
 
   const createOrtMiddleware = () => {
@@ -69,11 +70,9 @@ function ortWasmAssetsPlugin(): Plugin {
     writeBundle(options) {
       const outDir = options.dir ? resolve(options.dir, 'ort') : resolve(process.cwd(), 'dist/ort')
       mkdirSync(outDir, { recursive: true })
+      // A missing file throws: without it the build would succeed but every AI tool would fail
       for (const fileName of ORT_DIST_FILES) {
-        const src = resolve(ortDistDir, fileName)
-        if (existsSync(src)) {
-          copyFileSync(src, resolve(outDir, fileName))
-        }
+        copyFileSync(resolve(ortDistDir, fileName), resolve(outDir, fileName))
       }
     },
   }
