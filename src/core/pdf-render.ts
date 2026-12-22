@@ -78,6 +78,8 @@ export type PdfToolErrorCode =
   /** Opens without a password but its owner forbids changes, so pdf-lib cannot edit it. */
   | 'locked'
   | 'invalid'
+  /** Displays, but part of it cannot be parsed for editing: saving it again would lose content. */
+  | 'unsafe'
   | 'aborted'
   | 'too-large'
   | 'not-pdf'
@@ -227,17 +229,31 @@ export function findRenderGap(doc: PdfJsDocument, page: PdfJsPage): PdfToolError
     : null
 }
 
-/** Loads a PDF with pdf-lib (lazy), mapping encryption/parse failures to `PdfToolError`. */
+/**
+ * Loads a PDF with pdf-lib (lazy) for editing, mapping failures to `PdfToolError`. Pages open the file
+ * with pdf.js first, so encryption found here means the owner's restrictions, not a missing password.
+ */
 export async function loadPdfLibDocument(bytes: Uint8Array): Promise<PdfLibDocument> {
-  const { PDFDocument } = await import('pdf-lib')
+  const { PDFDocument, PDFInvalidObject } = await import('pdf-lib')
+  let doc: PdfLibDocument
   try {
-    return await PDFDocument.load(bytes, { updateMetadata: false })
+    doc = await PDFDocument.load(bytes, { updateMetadata: false })
   } catch (err) {
     if (err instanceof Error && /encrypt/i.test(`${err.name} ${err.message}`)) {
-      throw new PdfToolError('encrypted', tr('PDF dikunci kata sandi.', 'The PDF is password-protected.'))
+      throw new PdfToolError('locked', tr('PDF dikunci pemiliknya dari perubahan.', 'The PDF’s owner has locked it against changes.'))
     }
     throw new PdfToolError('invalid', tr('PDF rusak atau tidak bisa dibaca.', 'The PDF is damaged or unreadable.'))
   }
+  // An object pdf-lib cannot parse is saved verbatim, but any object inside that text would be lost
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFInvalidObject)) continue
+    const raw = new Uint8Array(object.sizeInBytes())
+    object.copyBytesInto(raw, 0)
+    if (/\d\s+\d+\s+obj\b|\/ObjStm\b/.test(new TextDecoder('latin1').decode(raw))) {
+      throw new PdfToolError('unsafe', tr('Struktur PDF rusak sebagian.', 'Part of the PDF’s structure is damaged.'))
+    }
+  }
+  return doc
 }
 
 /** Page size in PDF points as displayed (crop box with /Rotate applied). */
@@ -257,6 +273,22 @@ export function safeRenderScale(widthPt: number, heightPt: number, desiredScale:
     Math.sqrt(maxPixels / (widthPt * heightPt)),
     MAX_CANVAS_EDGE / Math.max(widthPt, heightPt),
   )
+}
+
+const A4_WIDTH_PT = 595
+const A4_AREA_PT = 595 * 842
+
+/**
+ * Render scale for a DPI chosen with A4 in mind. Smaller pages (ID cards, receipts) get as many pixels
+ * as an A4 page would, because they are viewed enlarged.
+ */
+export function scaleForDpi(widthPt: number, heightPt: number, dpi: number): number {
+  return (dpi / 72) * Math.max(1, Math.sqrt(A4_AREA_PT / (widthPt * heightPt)))
+}
+
+/** How many times wider than A4 a page is; photo apps often write one point per pixel. */
+export function oversizeFactor(widthPt: number, heightPt: number): number {
+  return Math.max(1, Math.min(widthPt, heightPt) / A4_WIDTH_PT)
 }
 
 /** Renders one page on a white canvas; the caller frees it (`canvas.width = 0`). */
@@ -319,7 +351,8 @@ export function canvasToBlob(
 }
 
 export interface RasterizePdfOptions {
-  dpi: number
+  /** Render scale for a page of this size in points (clamped to what a canvas can hold). */
+  scaleFor: (widthPt: number, heightPt: number) => number
   quality: number
   /** Draw on top of each rendered page (display orientation, canvas pixels) before encoding. */
   decorate?: (ctx: CanvasRenderingContext2D, width: number, height: number, pageIndex: number) => void
@@ -328,11 +361,11 @@ export interface RasterizePdfOptions {
 }
 
 /**
- * Re-builds a PDF where every page is one JPEG at `dpi` (same physical page size). Text becomes
- * pixels — used by "Target Ukuran Ketat" and the locked (flattened) watermark.
+ * Re-builds a PDF where every page is one JPEG (same physical page size). Text becomes pixels — used by
+ * "Target Ukuran Ketat" and the locked (flattened) watermark. Rejects rather than leave content out.
  */
 export async function rasterizePdf(doc: PdfJsDocument, options: RasterizePdfOptions): Promise<Uint8Array> {
-  const { PDFDocument } = await import('pdf-lib')
+  const { PDFDocument, PDFName, PDFNumber } = await import('pdf-lib')
   const out = await PDFDocument.create()
   out.setProducer('JunTools')
   out.setCreator('JunTools')
@@ -347,7 +380,7 @@ export async function rasterizePdf(doc: PdfJsDocument, options: RasterizePdfOpti
     options.onPage?.(pageNumber - 1, total)
     const page = await doc.getPage(pageNumber)
     const size = getDisplayedPageSize(page)
-    const canvas = await renderPdfPage(page, options.dpi / 72, options.signal)
+    const canvas = await renderPdfPage(page, options.scaleFor(size.width, size.height), options.signal)
     try {
       const gap = findRenderGap(doc, page)
       if (gap) throw gap
@@ -355,12 +388,13 @@ export async function rasterizePdf(doc: PdfJsDocument, options: RasterizePdfOpti
       if (ctx && options.decorate) options.decorate(ctx, canvas.width, canvas.height, pageNumber - 1)
       const jpeg = await canvasToBlob(canvas, 'image/jpeg', options.quality)
       const image = await out.embedJpg(new Uint8Array(await jpeg.arrayBuffer()))
-      out.addPage([size.width, size.height]).drawImage(image, {
-        x: 0,
-        y: 0,
-        width: size.width,
-        height: size.height,
-      })
+      // Page sizes stop at 14400 units; larger pages only exist with a UserUnit, so keep it
+      const unit = page.userUnit || 1
+      const width = size.width / unit
+      const height = size.height / unit
+      const outPage = out.addPage([width, height])
+      if (unit !== 1) outPage.node.set(PDFName.of('UserUnit'), PDFNumber.of(unit))
+      outPage.drawImage(image, { x: 0, y: 0, width, height })
     } finally {
       canvas.width = 0
       canvas.height = 0

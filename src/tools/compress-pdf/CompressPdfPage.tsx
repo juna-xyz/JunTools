@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle2, Download, FileText, Loader2, RotateCcw, Tria
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toolErrorMessage } from '../../components/pdf/pdf-error'
+import { SignedPdfNotice } from '../../components/pdf/SignedPdfNotice'
 import { useOutputName } from '../../components/pdf/use-output-name'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
@@ -23,7 +24,7 @@ import {
   type CompressPdfResult,
   type PhotoQuality,
 } from '../../core/pdf-compress'
-import { openPdfJsDocument, pdfBlob, readPdfFile } from '../../core/pdf-render'
+import { openPdfJsDocument, pdfBlob, PdfToolError, readPdfFile } from '../../core/pdf-render'
 import { useT } from '../../core/preferences'
 import { kbToBytes } from '../../core/target-size'
 import { useWakeLock } from '../../core/useWakeLock'
@@ -36,9 +37,10 @@ interface LoadedPdf {
   size: number
   bytes: Uint8Array
   pageCount: number
+  isSigned: boolean
 }
 
-interface FinishedResult extends CompressPdfResult {
+interface FinishedResult extends Omit<CompressPdfResult, 'bytes'> {
   blob: Blob
   completedAt: number
   mode: Mode
@@ -99,10 +101,10 @@ export default function CompressPdfPage() {
       setIsLoading(true)
       try {
         const bytes = await readPdfFile(file, MAX_COMPRESS_INPUT_BYTES)
-        const { doc, close } = await openPdfJsDocument(bytes)
+        const { doc, close, isSigned } = await openPdfJsDocument(bytes)
         const pageCount = doc.numPages
         close()
-        setPdf({ name: file.name || 'dokumen.pdf', size: file.size, bytes, pageCount })
+        setPdf({ name: file.name || 'dokumen.pdf', size: file.size, bytes, pageCount, isSigned })
         setResult(null)
         setBaseName('')
       } catch (err) {
@@ -122,7 +124,7 @@ export default function CompressPdfPage() {
     setError(null)
     setProgress({ phase: 'reading', done: 0, total: 1 })
     try {
-      const out = await compressPdf(pdf.bytes, {
+      const { bytes, ...summary } = await compressPdf(pdf.bytes, {
         mode,
         photoQuality,
         targetBytes: targetBytes ?? undefined,
@@ -130,15 +132,21 @@ export default function CompressPdfPage() {
         onProgress: setProgress,
       })
       setResult({
-        ...out,
-        blob: pdfBlob(out.bytes),
+        ...summary,
+        blob: pdfBlob(bytes),
         completedAt: Date.now(),
         mode,
         targetBytes,
         settingsKey,
       })
     } catch (err) {
-      if (!controller.signal.aborted) setError(toolErrorMessage(err, pick, MAX_COMPRESS_INPUT_BYTES))
+      const message = controller.signal.aborted ? null : toolErrorMessage(err, pick, MAX_COMPRESS_INPUT_BYTES)
+      const onlyEditingFails = err instanceof PdfToolError && (err.code === 'locked' || err.code === 'unsafe')
+      setError(
+        message && onlyEditingFails
+          ? `${message} ${pick('Mode Target Ukuran masih bisa dicoba: halamannya diubah jadi gambar.', 'Size Target mode may still work: it turns the pages into images.')}`
+          : message,
+      )
     } finally {
       if (abortRef.current === controller) abortRef.current = null
       setIsRunning(false)
@@ -191,7 +199,7 @@ export default function CompressPdfPage() {
   ]
 
   const savedPct = result && result.outputBytes < result.inputBytes
-    ? Math.round((1 - result.outputBytes / result.inputBytes) * 100)
+    ? Math.min(99, Math.round((1 - result.outputBytes / result.inputBytes) * 100))
     : 0
   const afterWidthPct = result ? Math.max(2, Math.min(100, (result.outputBytes / result.inputBytes) * 100)) : 0
 
@@ -263,6 +271,8 @@ export default function CompressPdfPage() {
               </button>
             </div>
 
+            {pdf.isSigned && <SignedPdfNotice />}
+
             {isRunning && progress && (
               <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
                 <ProgressBar
@@ -284,7 +294,9 @@ export default function CompressPdfPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-semibold text-zinc-50">
                     {result.method === 'original'
-                      ? pick('Tidak perlu dikompres', 'No compression needed')
+                      ? result.metTarget
+                        ? pick('Tidak perlu dikompres', 'No compression needed')
+                        : pick('Belum bisa dikecilkan', 'Couldn’t make it smaller')
                       : savedPct > 0
                         ? pick(`Hemat ${savedPct}%`, `Saved ${savedPct}%`)
                         : pick('Selesai', 'Done')}
@@ -501,14 +513,14 @@ function ResultNotes({
 }) {
   const notes: Array<{ tone: 'ok' | 'warn' | 'bad'; text: string; action?: 'target' | 'split' }> = []
   if (result.method === 'original') {
-    if (result.mode === 'target') {
+    if (result.metTarget) {
       notes.push({ tone: 'ok', text: pick('Ukurannya sudah di bawah target — file aslinya aman dipakai.', 'It’s already under the target — the original file is fine to use.') })
-    } else {
+    } else if (result.mode === 'sharp') {
       notes.push({
         tone: 'warn',
         text: pick(
-          'PDF ini sudah ringkas; tidak ada yang bisa dikecilkan tanpa mengubah teks jadi gambar. Coba mode Target Ukuran.',
-          'This PDF is already lean; nothing more can be shrunk without turning text into images. Try Size Target mode.',
+          'Tidak ada foto JPEG besar atau data sisa yang bisa dikecilkan di PDF ini tanpa mengubah teks jadi gambar. Coba mode Target Ukuran.',
+          'This PDF has no large JPEG photos or leftover data to shrink without turning text into images. Try Size Target mode.',
         ),
         action: 'target',
       })
@@ -523,21 +535,39 @@ function ResultNotes({
       })
     }
   }
-  if (result.method === 'raster') {
+  if (result.pagePixels) {
+    const { width, height } = result.pagePixels
     notes.push({
       tone: 'warn',
       text: pick(
-        `Supaya muat, halaman diubah jadi gambar (±${result.rasterDpi ?? 0} DPI). Teks tidak bisa dicari/disalin lagi — simpan juga file aslinya.`,
-        `To fit, pages were turned into images (~${result.rasterDpi ?? 0} DPI). Text is no longer searchable — keep your original too.`,
+        `Supaya lebih kecil, halaman diubah jadi gambar (halaman 1: ${width}×${height} px). Teks tidak bisa dicari/disalin lagi — simpan juga file aslinya.`,
+        `To get smaller, pages were turned into images (page 1: ${width}×${height} px). Text is no longer searchable — keep your original too.`,
       ),
     })
   }
   if (result.metTarget === false && result.targetBytes) {
+    if (result.rasterBlocked) {
+      notes.push({
+        tone: 'warn',
+        text: pick(
+          'Halaman tidak diubah jadi gambar karena ada gambar atau font yang tidak bisa dibaca browser; isinya akan hilang.',
+          'Pages were not turned into images because the browser can’t read an image or font in this PDF; it would be lost.',
+        ),
+      })
+    } else if (result.method !== 'raster') {
+      notes.push({
+        tone: 'warn',
+        text: pick(
+          'Kalau halamannya diubah jadi gambar, ukurannya malah lebih besar, jadi teksnya dibiarkan.',
+          'Turning the pages into images would make the file bigger, so the text was kept.',
+        ),
+      })
+    }
     notes.push({
       tone: 'bad',
       text: pick(
-        `Belum bisa di bawah ${formatTargetSize(result.targetBytes)} — ini hasil terkecil yang masih terbaca. Coba target lebih longgar atau pecah PDF-nya.`,
-        `Couldn’t get under ${formatTargetSize(result.targetBytes)} — this is the smallest readable result. Try a looser target or split the PDF.`,
+        `Belum bisa di bawah ${formatTargetSize(result.targetBytes)} — ini hasil terkecil yang bisa dibuat. Coba target lebih longgar atau pecah PDF-nya.`,
+        `Couldn’t get under ${formatTargetSize(result.targetBytes)} — this is the smallest result possible here. Try a looser target or split the PDF.`,
       ),
       action: 'split',
     })

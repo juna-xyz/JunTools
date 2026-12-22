@@ -19,6 +19,11 @@ export function toolErrorMessage(err: unknown, pick: Pick, maxBytes?: number, ac
           'PDF ini dikunci pemiliknya: bisa dibuka, tapi tidak boleh diubah. Minta versi tanpa kunci, lalu coba lagi.',
           'The owner of this PDF has locked it: it opens, but it can’t be changed. Ask for an unlocked copy, then try again.',
         )
+      case 'unsafe':
+        return pick(
+          'Struktur PDF ini rusak sebagian, jadi menyimpannya ulang bisa menghilangkan isi. Buka di aplikasi PDF, cetak ke PDF baru, lalu pakai hasilnya.',
+          'Part of this PDF’s structure is damaged, so saving it again could lose content. Open it in a PDF app, print it to a new PDF, then use that file.',
+        )
       case 'incomplete':
         return pick(
           'Ada gambar atau font di PDF ini yang tidak bisa dibaca browser. Proses dihentikan supaya tidak ada isi yang hilang.',
