@@ -1,11 +1,12 @@
 import { isMacOs } from '../platform'
+import type { LocalizedText } from './localized'
 import { getLocalTimeZone } from './region'
 
 /**
  * Local-only hardware, OS, browser, and Network Information API profiler.
  * Every value is read directly from standard Web APIs in memory — nothing is guessed or fabricated.
  * When a browser omits an API (for instance Safari/Firefox do not expose `deviceMemory` or
- * `navigator.connection`), the field is explicitly `null` so the UI displays "Tidak diekspos browser".
+ * `navigator.connection`), the field is explicitly `null` so the UI says that it is not exposed.
  */
 
 export type DetectedOs = 'windows' | 'macos' | 'linux' | 'android' | 'ios' | 'chromeos' | 'unknown'
@@ -21,10 +22,11 @@ export interface NetworkInformationSnapshot {
 
 export interface DeviceProfile {
   os: DetectedOs
-  osLabel: string
-  browser: string
+  osLabel: LocalizedText
+  /** Null when the user agent does not match a known browser. */
+  browser: string | null
   userAgent: string
-  platform: string
+  platform: string | null
   hardwareConcurrency: number | null
   deviceMemoryGb: number | null
   maxTouchPoints: number
@@ -67,19 +69,10 @@ interface NavigatorExtended extends Navigator {
   }
 }
 
-export function detectOs(userAgent?: string, platform?: string): DetectedOs {
-  const ua = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '')
-  const plat = platform ?? (typeof navigator !== 'undefined' ? navigator.platform : '')
-
+/** `maxTouchPoints` tells an iPad, which presents itself as a Mac, apart from a real Mac. */
+export function detectOs(ua: string, plat: string, maxTouchPoints: number): DetectedOs {
   if (/iPhone|iPad|iPod/i.test(ua)) return 'ios'
-  if (
-    userAgent === undefined &&
-    typeof navigator !== 'undefined' &&
-    navigator.maxTouchPoints > 1 &&
-    /Macintosh/i.test(ua)
-  ) {
-    return 'ios'
-  }
+  if (/Macintosh/i.test(ua) && maxTouchPoints > 1) return 'ios'
   if (/Android/i.test(ua)) return 'android'
   if (/CrOS/i.test(ua)) return 'chromeos'
   if (/Windows|Win32|Win64/i.test(ua) || /Win/i.test(plat)) return 'windows'
@@ -88,45 +81,46 @@ export function detectOs(userAgent?: string, platform?: string): DetectedOs {
   return 'unknown'
 }
 
-export function formatOsLabel(os: DetectedOs): string {
-  switch (os) {
-    case 'windows':
-      return 'Windows'
-    case 'macos':
-      return 'macOS'
-    case 'linux':
-      return 'Linux'
-    case 'android':
-      return 'Android'
-    case 'ios':
-      return 'iOS / iPadOS'
-    case 'chromeos':
-      return 'ChromeOS'
-    default:
-      return 'Tidak teridentifikasi'
+export function formatOsLabel(os: DetectedOs): LocalizedText {
+  const names: Record<Exclude<DetectedOs, 'unknown'>, string> = {
+    windows: 'Windows',
+    macos: 'macOS',
+    linux: 'Linux',
+    android: 'Android',
+    ios: 'iOS / iPadOS',
+    chromeos: 'ChromeOS',
   }
+  if (os === 'unknown') return { id: 'OS tidak teridentifikasi', en: 'Unidentified OS' }
+  return { id: names[os], en: names[os] }
 }
 
-export function detectBrowser(userAgent: string): string {
-  if (/Edg\//i.test(userAgent)) return 'Microsoft Edge'
-  if (/OPR\//i.test(userAgent)) return 'Opera'
-  if (/Firefox\//i.test(userAgent) || /FxiOS\//i.test(userAgent)) return 'Firefox'
-  if (/CriOS\//i.test(userAgent)) return 'Chrome (iOS)'
-  if (/Chrome\//i.test(userAgent) && !/Chromium\//i.test(userAgent)) return 'Chrome / Chromium'
-  if (/Chromium\//i.test(userAgent)) return 'Chromium'
-  if (/Safari\//i.test(userAgent)) return 'Safari'
-  return 'Browser lain'
+export function detectBrowser(userAgent: string): string | null {
+  if (/Edg(?:A|iOS)?\//.test(userAgent)) return 'Microsoft Edge'
+  if (/OPR\/|OPiOS\/|OPT\//.test(userAgent)) return 'Opera'
+  if (/SamsungBrowser\//.test(userAgent)) return 'Samsung Internet'
+  if (/Firefox\/|FxiOS\//.test(userAgent)) return 'Firefox'
+  if (/CriOS\//.test(userAgent)) return 'Chrome (iOS)'
+  if (/Chrome\/|Chromium\//.test(userAgent)) return 'Chrome / Chromium'
+  if (/Safari\//.test(userAgent)) return 'Safari'
+  return null
+}
+
+/** Browsers cap the reported value at 8 or 32 GB, so those two mean "at least". */
+export function formatDeviceMemory(gigabytes: number): string {
+  return `${gigabytes === 8 || gigabytes >= 32 ? '≥' : '~'}${gigabytes} GB RAM`
 }
 
 export function collectDeviceProfile(): DeviceProfile {
   const nav = (typeof navigator !== 'undefined' ? navigator : undefined) as NavigatorExtended | undefined
   const ua = nav?.userAgent ?? ''
   const plat = nav?.platform ?? ''
-  const os = detectOs(ua, plat)
+  const maxTouchPoints = typeof nav?.maxTouchPoints === 'number' ? nav.maxTouchPoints : 0
+  const os = detectOs(ua, plat, maxTouchPoints)
   const conn = nav?.connection ?? nav?.mozConnection ?? nav?.webkitConnection
   const uaCh = nav?.userAgentData
   const brands = uaCh?.brands
-    ?.filter((b) => !/Not[_; ]?A/i.test(b.brand))
+    // Chromium adds a random placeholder such as "Not)A;Brand"
+    ?.filter((b) => !/not.?a.?brand/i.test(b.brand))
     .map((b) => `${b.brand} ${b.version}`)
     .join(', ')
 
@@ -135,14 +129,14 @@ export function collectDeviceProfile(): DeviceProfile {
     osLabel: formatOsLabel(os),
     browser: detectBrowser(ua),
     userAgent: ua,
-    platform: plat || 'Tidak diekspos',
+    platform: plat || null,
     hardwareConcurrency:
       typeof nav?.hardwareConcurrency === 'number' && nav.hardwareConcurrency > 0
         ? nav.hardwareConcurrency
         : null,
     deviceMemoryGb:
       typeof nav?.deviceMemory === 'number' && nav.deviceMemory > 0 ? nav.deviceMemory : null,
-    maxTouchPoints: typeof nav?.maxTouchPoints === 'number' ? nav.maxTouchPoints : 0,
+    maxTouchPoints,
     isMobile: os === 'android' || os === 'ios' || Boolean(uaCh?.mobile),
     screenWidth: typeof window !== 'undefined' ? window.screen.width : 0,
     screenHeight: typeof window !== 'undefined' ? window.screen.height : 0,
