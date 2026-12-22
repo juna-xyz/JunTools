@@ -1,3 +1,5 @@
+import { tr } from './locale'
+
 /**
  * Shared "fit under N bytes" search for lossy Canvas encoders (JPEG/WebP).
  *
@@ -19,6 +21,8 @@ export interface FitBytesOptions {
   minQuality?: number
   /** Lossless formats (PNG) skip the quality search and only shrink pixels. */
   lossless?: boolean
+  /** Search the quality only and give up instead of shrinking the picture. */
+  keepPixels?: boolean
   isCancelled?: () => boolean
 }
 
@@ -39,7 +43,7 @@ function clampUnit(value: number, min: number): number {
 
 export class TargetSizeCancelledError extends Error {
   constructor() {
-    super('Proses dibatalkan.')
+    super(tr('Proses dibatalkan.', 'Process cancelled.'))
     this.name = 'AbortError'
   }
 }
@@ -89,6 +93,7 @@ export async function encodeToFitBytes(
       }
       sizeAtFloor = floor.blob.size
     }
+    if (options.keepPixels) break
 
     const shrink = Math.min(0.9, Math.sqrt(target / Math.max(1, sizeAtFloor)) * 0.92)
     const nextScale = Math.max(MIN_SCALE, scale * shrink)
@@ -97,8 +102,41 @@ export async function encodeToFitBytes(
   }
 
   const fallback = smallest as FitBytesResult | null
-  if (!fallback) throw new Error('Encoder tidak menghasilkan output.')
+  if (!fallback) throw new Error('Encoder produced no output')
   return { ...fallback, metTarget: false }
+}
+
+export interface EncodeLimits {
+  quality: number
+  targetBytes?: number | null
+  minQuality?: number
+  /** Size the result should stay under if lower quality alone can manage it (the original's size). */
+  belowBytes?: number
+  lossless?: boolean
+  isCancelled?: () => boolean
+}
+
+/** Encodes once at `quality`, or as often as it takes to respect the size limits. */
+export async function encodeWithinLimits(
+  encode: (scale: number, quality: number) => Promise<SizedEncodeResult>,
+  limits: EncodeLimits,
+): Promise<SizedEncodeResult & { metTarget?: boolean }> {
+  const { quality, targetBytes, minQuality, belowBytes, lossless, isCancelled } = limits
+  const startQuality = clampUnit(quality, 0.1)
+  const result: SizedEncodeResult & { metTarget?: boolean } =
+    typeof targetBytes === 'number' && targetBytes > 0
+      ? await encodeToFitBytes(encode, { targetBytes, startQuality, minQuality, lossless, isCancelled })
+      : await encode(1, startQuality)
+
+  if (belowBytes === undefined || lossless || result.blob.size < belowBytes) return result
+  const smaller = await encodeToFitBytes(encode, {
+    targetBytes: belowBytes - 1,
+    startQuality: Math.max(0.1, startQuality - 0.05),
+    minQuality,
+    keepPixels: true,
+    isCancelled,
+  })
+  return smaller.blob.size < belowBytes ? { ...smaller, metTarget: result.metTarget } : result
 }
 
 /** Decimal KB (1 KB = 1000 B): stricter than 1024-based limits, so either portal definition passes. */

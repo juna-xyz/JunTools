@@ -1,3 +1,5 @@
+import type { LocaleCode } from '../core/locale'
+
 export type OutputImageMime = 'image/jpeg' | 'image/png' | 'image/webp'
 
 export interface ImageProcessTaskItem {
@@ -5,6 +7,8 @@ export interface ImageProcessTaskItem {
   file: File
   fileName: string
   outputMime: OutputImageMime
+  /** Lower the quality (never the pixels) when the result would not be smaller than this. */
+  belowBytes?: number
 }
 
 export interface ImageProcessOptions {
@@ -18,12 +22,20 @@ export interface ImageProcessOptions {
   minQuality?: number
 }
 
+/** Facts about the page that a worker cannot find out by itself. */
+export interface ImageProcessPageContext {
+  locale?: LocaleCode
+  /** iPhone/iPad canvas ceiling applies (iPadOS reports itself as a Mac inside workers). */
+  iosCanvas?: boolean
+}
+
 export type ImageProcessWorkerRequest =
   | {
       type: 'process'
       jobId: string
       items: ImageProcessTaskItem[]
       options: ImageProcessOptions
+      page?: ImageProcessPageContext
     }
   | {
       type: 'cancel'

@@ -1,8 +1,14 @@
-import { classifyImageDecodeError, safeCreateImageBitmap } from '../core/bitmap-utils'
-import { assertSafeImageDimensions, clampCanvasDimensions } from '../core/limits'
-import { encodeToFitBytes } from '../core/target-size'
+import {
+  classifyImageDecodeError,
+  createEncodeError,
+  fitOutputSize,
+  safeCreateImageBitmap,
+} from '../core/bitmap-utils'
+import { setWorkerLocale, tr } from '../core/locale'
+import { encodeWithinLimits } from '../core/target-size'
 import type {
   ImageProcessOptions,
+  ImageProcessPageContext,
   ImageProcessTaskItem,
   ImageProcessWorkerRequest,
   ImageProcessWorkerResponse,
@@ -22,6 +28,7 @@ let activeJobId: string | null = null
 async function encodeSingleImage(
   item: ImageProcessTaskItem,
   options: ImageProcessOptions,
+  page: ImageProcessPageContext,
   isCancelled: () => boolean,
 ): Promise<{
   bytes: ArrayBuffer
@@ -33,38 +40,21 @@ async function encodeSingleImage(
   const bitmap = await safeCreateImageBitmap(item.file)
 
   try {
-    const srcW = bitmap.width
-    const srcH = bitmap.height
-    assertSafeImageDimensions(srcW, srcH)
-
-    const longest = Math.max(srcW, srcH)
-    const maxDim =
-      options.maxDimension !== null &&
-      Number.isFinite(options.maxDimension) &&
-      options.maxDimension > 0
-        ? options.maxDimension
-        : null
-    const scale = maxDim !== null && longest > maxDim ? maxDim / longest : 1
-
-    const rawTargetW = Math.max(1, Math.round(srcW * scale))
-    const rawTargetH = Math.max(1, Math.round(srcH * scale))
-    const { width: baseW, height: baseH } = clampCanvasDimensions(rawTargetW, rawTargetH)
-
-    const clampedQuality = Number.isFinite(options.quality)
-      ? Math.min(1, Math.max(0.1, options.quality))
-      : 0.85
+    const base = fitOutputSize(bitmap.width, bitmap.height, {
+      maxDimension: options.maxDimension,
+      outputMime: item.outputMime,
+      iosCanvas: page.iosCanvas,
+    })
     let finalMime: OutputImageMime = item.outputMime
 
     // Renders the decoded bitmap at `pixelScale` of the base size and encodes at `quality`
     const encodeAt = async (pixelScale: number, quality: number) => {
-      const targetW = Math.max(1, Math.round(baseW * pixelScale))
-      const targetH = Math.max(1, Math.round(baseH * pixelScale))
+      const targetW = Math.max(1, Math.round(base.width * pixelScale))
+      const targetH = Math.max(1, Math.round(base.height * pixelScale))
       const canvas = new OffscreenCanvas(targetW, targetH)
       try {
         const ctx = canvas.getContext('2d')
-        if (!ctx) {
-          throw new Error('Context 2D OffscreenCanvas tidak tersedia.')
-        }
+        if (!ctx) throw createEncodeError()
 
         const draw = (fillWhite: boolean) => {
           ctx.clearRect(0, 0, targetW, targetH)
@@ -79,48 +69,38 @@ async function encodeSingleImage(
         }
         draw(finalMime === 'image/jpeg')
 
-        let blob: Blob
-        if (finalMime === 'image/png') {
-          blob = await canvas.convertToBlob({ type: 'image/png' })
-        } else {
-          blob = await canvas.convertToBlob({ type: finalMime, quality })
+        try {
+          let blob = await canvas.convertToBlob({ type: finalMime, quality })
           // Fallback if browser doesn't support WebP encoding in OffscreenCanvas
           if (finalMime === 'image/webp' && blob.type !== 'image/webp') {
             finalMime = 'image/jpeg'
             draw(true)
             blob = await canvas.convertToBlob({ type: 'image/jpeg', quality })
           }
+          return { blob, width: targetW, height: targetH }
+        } catch (err) {
+          throw createEncodeError(err)
         }
-        return { blob, width: targetW, height: targetH }
       } finally {
         canvas.width = 0
         canvas.height = 0
       }
     }
 
-    const targetBytes =
-      typeof options.targetBytes === 'number' && options.targetBytes > 0 ? options.targetBytes : null
-
-    if (targetBytes === null) {
-      const single = await encodeAt(1, clampedQuality)
-      const bytes = await single.blob.arrayBuffer()
-      return { bytes, mime: finalMime, width: single.width, height: single.height }
-    }
-
-    const fitted = await encodeToFitBytes(encodeAt, {
-      targetBytes,
-      startQuality: clampedQuality,
+    const result = await encodeWithinLimits(encodeAt, {
+      quality: options.quality,
+      targetBytes: options.targetBytes,
       minQuality: options.minQuality,
+      belowBytes: item.belowBytes,
       lossless: finalMime === 'image/png',
       isCancelled,
     })
-    const bytes = await fitted.blob.arrayBuffer()
     return {
-      bytes,
+      bytes: await result.blob.arrayBuffer(),
       mime: finalMime,
-      width: fitted.width,
-      height: fitted.height,
-      metTarget: fitted.metTarget,
+      width: result.width,
+      height: result.height,
+      metTarget: result.metTarget,
     }
   } finally {
     bitmap.close()
@@ -131,6 +111,7 @@ async function handleProcess(
   jobId: string,
   items: ImageProcessTaskItem[],
   options: ImageProcessOptions,
+  page: ImageProcessPageContext,
 ): Promise<void> {
   const isCancelled = () => cancelledJobIds.has(jobId) || activeJobId !== jobId
 
@@ -139,7 +120,7 @@ async function handleProcess(
     workerScope.postMessage({
       type: 'error',
       jobId,
-      message: 'Tidak ada gambar yang diproses.',
+      message: tr('Tidak ada gambar yang diproses.', 'There are no images to process.'),
     })
     return
   }
@@ -163,7 +144,7 @@ async function handleProcess(
     })
 
     try {
-      const encoded = await encodeSingleImage(item, options, isCancelled)
+      const encoded = await encodeSingleImage(item, options, page, isCancelled)
       if (isCancelled()) {
         workerScope.postMessage({ type: 'cancelled', jobId })
         return
@@ -226,7 +207,8 @@ workerScope.onmessage = (event: MessageEvent<ImageProcessWorkerRequest>) => {
   if (msg.type === 'process') {
     activeJobId = msg.jobId
     cancelledJobIds.delete(msg.jobId)
-    handleProcess(msg.jobId, msg.items, msg.options)
+    setWorkerLocale(msg.page?.locale)
+    handleProcess(msg.jobId, msg.items, msg.options, msg.page ?? {})
       .catch((err: unknown) => {
         if (cancelledJobIds.has(msg.jobId)) {
           workerScope.postMessage({ type: 'cancelled', jobId: msg.jobId })
@@ -238,7 +220,7 @@ workerScope.onmessage = (event: MessageEvent<ImageProcessWorkerRequest>) => {
           message:
             err instanceof Error && err.message
               ? err.message
-              : 'Terjadi kesalahan saat memproses gambar.',
+              : tr('Terjadi kesalahan saat memproses gambar.', 'Something went wrong while processing the images.'),
         })
       })
       .finally(() => {
