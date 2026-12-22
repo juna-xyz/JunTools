@@ -130,6 +130,16 @@ function routePagesPlugin(): Plugin {
           this.emitFile({ type: 'asset', fileName: `${tool.route.slice(1)}/index.html`, source: page })
         }
 
+        const paths = ['/', ...registry.getActiveTools().map((tool) => tool.route)]
+        const sitemap = [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+          ...paths.map((path) => `  <url><loc>${SITE_URL}${path}</loc></url>`),
+          '</urlset>',
+          '',
+        ].join('\n')
+        this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap })
+
         let notFound = replaceOnce(html, /<title>[^<]*<\/title>/, '<title>404 — JunTools</title>')
         notFound = replaceOnce(notFound, /<link rel="canonical" href="[^"]*" \/>/, '')
         notFound = setMeta(notFound, 'name', 'robots', 'noindex')
