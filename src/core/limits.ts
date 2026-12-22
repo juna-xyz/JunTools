@@ -1,3 +1,5 @@
+import { getActiveLocale, tr } from './locale'
+
 /**
  * Shared safety ceilings to prevent browser tab crashes from decompression bombs
  * (e.g., crafted 30,000×30,000 PNGs or giant poster PDFs at 3× render scale)
@@ -44,16 +46,23 @@ export function isPhoneScreen(): boolean {
 
 export function assertSafeImageDimensions(width: number, height: number): void {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    throw new Error('Dimensi gambar tidak valid.')
+    throw new Error(tr('Dimensi gambar tidak valid.', 'Invalid image dimensions.'))
   }
   if (width > MAX_IMAGE_EDGE || height > MAX_IMAGE_EDGE) {
+    const maxEdge = MAX_IMAGE_EDGE.toLocaleString(getActiveLocale())
     throw new Error(
-      `Ukuran/resolusi gambar melebihi batas memori browser (${width}×${height} px, maks sisi ${MAX_IMAGE_EDGE.toLocaleString('id-ID')} px).`,
+      tr(
+        `Ukuran/resolusi gambar melebihi batas memori browser (${width}×${height} px, maks sisi ${maxEdge} px).`,
+        `The image exceeds the browser memory limit (${width}×${height} px, max side ${maxEdge} px).`,
+      ),
     )
   }
   if (width * height > MAX_IMAGE_PIXELS) {
     throw new Error(
-      `Ukuran/resolusi gambar melebihi batas memori browser (${width}×${height} px, maks 64 MP).`,
+      tr(
+        `Ukuran/resolusi gambar melebihi batas memori browser (${width}×${height} px, maks 64 MP).`,
+        `The image exceeds the browser memory limit (${width}×${height} px, max 64 MP).`,
+      ),
     )
   }
 }
@@ -97,7 +106,8 @@ export function clampCanvasDimensions(
 }
 
 /**
- * Clamps a PDF page render scale so canvas allocation never exceeds `MAX_PDF_RENDER_PIXELS`.
+ * Clamps a PDF page render scale so the canvas stays inside `MAX_PDF_RENDER_PIXELS`, or inside
+ * WebKit's stricter limit on iOS, where a larger canvas silently renders blank.
  */
 export function clampPdfRenderScale(
   baseWidth: number,
@@ -105,10 +115,10 @@ export function clampPdfRenderScale(
   desiredScale: number,
 ): number {
   if (baseWidth <= 0 || baseHeight <= 0) return desiredScale
-  const targetPixels = baseWidth * desiredScale * (baseHeight * desiredScale)
-  if (targetPixels <= MAX_PDF_RENDER_PIXELS) {
-    return desiredScale
-  }
-  const safeScale = Math.sqrt(MAX_PDF_RENDER_PIXELS / (baseWidth * baseHeight))
-  return Math.max(0.25, safeScale)
+  const maxPixels = isIosOrWebKitMobile() ? IOS_SAFE_CANVAS_PIXELS : MAX_PDF_RENDER_PIXELS
+  return Math.min(
+    desiredScale,
+    MAX_IMAGE_EDGE / Math.max(baseWidth, baseHeight),
+    Math.sqrt(maxPixels / (baseWidth * baseHeight)),
+  )
 }

@@ -2,7 +2,25 @@
  * Platform detection & cross-OS ergonomics helpers (macOS Finder, shortcuts, system junk filters).
  */
 
-const SYSTEM_JUNK_NAMES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini', '.spotlight-v100', '.trashes'])
+const SYSTEM_JUNK_NAMES = new Set([
+  '__macosx',
+  '.ds_store',
+  '.appledouble',
+  '.apdisk',
+  '.documentrevisions-v100',
+  '.fseventsd',
+  '.spotlight-v100',
+  '.temporaryitems',
+  '.trashes',
+  '.volumeicon.icns',
+  'icon\r', // Finder's custom folder icon really ends in a carriage return
+  'thumbs.db',
+  'ehthumbs.db',
+  'ehthumbs_vista.db',
+  'desktop.ini',
+  '$recycle.bin',
+  'system volume information',
+])
 
 /**
  * Detects desktop macOS (Safari, Chrome, Arc, Firefox on Mac) while excluding iPhone/iPad/iPod
@@ -50,17 +68,9 @@ export function getPasteShortcutLabel(): '⌘V' | 'Ctrl+V' {
  * commonly dragged from macOS Finder or Windows Explorer (`.DS_Store`, `._*`, `Thumbs.db`, `__MACOSX`).
  */
 export function isSystemJunkFile(pathOrName: string): boolean {
-  const normalized = pathOrName.replace(/\\/g, '/').trim()
-  if (!normalized) return false
-
-  const segments = normalized.split('/').filter(Boolean)
-  for (const seg of segments) {
-    const lower = seg.toLowerCase()
-    if (lower === '__macosx') return true
-    if (SYSTEM_JUNK_NAMES.has(lower)) return true
-    if (seg.startsWith('._')) return true
-  }
-  return false
+  return pathOrName
+    .split(/[/\\]/)
+    .some((segment) => segment.startsWith('._') || SYSTEM_JUNK_NAMES.has(segment.toLowerCase()))
 }
 
 /**
