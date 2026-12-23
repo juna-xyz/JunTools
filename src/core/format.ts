@@ -3,8 +3,13 @@ export function formatBytes(bytes: number): string {
     return '0 B'
   }
   const units = ['B', 'KB', 'MB', 'GB']
-  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
-  const value = bytes / 1024 ** exponent
+  let value = bytes
+  let exponent = 0
+  // From 1023.5 up the rounded number would read "1024 KB" instead of "1.00 MB"
+  while (value >= 1023.5 && exponent < units.length - 1) {
+    value /= 1024
+    exponent += 1
+  }
   const decimals = exponent === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2
   return `${value.toFixed(decimals)} ${units[exponent]}`
 }
@@ -80,10 +85,12 @@ export function compareByteSizes(
     }
   }
   if (diff < 0) {
+    // Something is always left of the file, so rounding must not claim 100%
+    const saved = Math.min(99, ratio)
     return {
-      percentChange: ratio,
+      percentChange: saved,
       direction: 'smaller',
-      summary: locale === 'en' ? `Saved ${ratio}%` : `Hemat ${ratio}% lebih kecil`,
+      summary: locale === 'en' ? `Saved ${saved}%` : `Hemat ${saved}% lebih kecil`,
     }
   }
   return {
@@ -93,11 +100,13 @@ export function compareByteSizes(
   }
 }
 
-/** Decimal label for size *targets* built with `kbToBytes` (300000 → "300 KB", 1500000 → "1.5 MB"). */
+/**
+ * Decimal label for size *targets* built with `kbToBytes` (300000 → "300 KB", 1250000 → "1.25 MB"),
+ * exact to the kilobyte because a rounded limit would promise a different size.
+ */
 export function formatTargetSize(bytes: number): string {
   if (bytes >= 1_000_000) {
-    const mb = bytes / 1_000_000
-    return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`
+    return `${Number((bytes / 1_000_000).toFixed(3))} MB`
   }
   return `${Math.round(bytes / 1000)} KB`
 }

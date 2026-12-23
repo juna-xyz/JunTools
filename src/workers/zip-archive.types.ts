@@ -1,9 +1,18 @@
+import type { LocaleCode } from '../core/locale'
+
 export type ZipCompressionPreset = 'fast' | 'smart' | 'max'
 
+// Past these limits a ZIP needs the Zip64 extension, which many unzip apps still cannot open, and
+// 4 GB is also about as much as a tab can hold (64 MiB of headroom for the headers)
+export const ZIP_MAX_TOTAL_BYTES = 4 * 1024 ** 3 - 64 * 1024 ** 2
+export const ZIP_MAX_ENTRIES = 65_535
+
 export interface ZipWorkerInputItem {
-  id: string
-  file: File
+  /** Null stands for an empty folder. */
+  file: File | null
   relativePath: string
+  /** Size when the file was added; a different length later means the file changed. */
+  size: number
 }
 
 export type ZipWorkerRequest =
@@ -12,16 +21,12 @@ export type ZipWorkerRequest =
       jobId: string
       items: ZipWorkerInputItem[]
       preset: ZipCompressionPreset
+      locale?: LocaleCode
     }
   | {
       type: 'cancel'
       jobId: string
     }
-
-export interface ZipSkippedFileReport {
-  fileName: string
-  reason: string
-}
 
 export type ZipWorkerResponse =
   | {
@@ -36,12 +41,12 @@ export type ZipWorkerResponse =
   | {
       type: 'complete'
       jobId: string
-      zipBuffer: ArrayBuffer
+      zipBlob: Blob
       includedCount: number
+      folderCount: number
       originalBytes: number
-      zipBytes: number
-      skippedFiles: ZipSkippedFileReport[]
-      entryNames: string[]
+      /** Paths of files that could not be read and are missing from the archive. */
+      skippedFiles: string[]
     }
   | {
       type: 'cancelled'

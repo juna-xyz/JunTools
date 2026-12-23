@@ -1,14 +1,21 @@
-import { deduplicateZipPath } from '../core/zip'
-import type {
-  ZipCompressionPreset,
-  ZipSkippedFileReport,
-  ZipWorkerInputItem,
-  ZipWorkerRequest,
-  ZipWorkerResponse,
+import { setWorkerLocale, tr } from '../core/locale'
+import {
+  clampZipTime,
+  deduplicateZipPath,
+  reserveZipFolderPath,
+  sanitizeZipRelativePath,
+} from '../core/zip'
+import {
+  ZIP_MAX_ENTRIES,
+  ZIP_MAX_TOTAL_BYTES,
+  type ZipCompressionPreset,
+  type ZipWorkerInputItem,
+  type ZipWorkerRequest,
+  type ZipWorkerResponse,
 } from './zip-archive.types'
 
 interface WorkerGlobal {
-  postMessage(message: ZipWorkerResponse, transfer?: Transferable[]): void
+  postMessage(message: ZipWorkerResponse): void
   onmessage: ((event: MessageEvent<ZipWorkerRequest>) => void) | null
 }
 
@@ -19,11 +26,14 @@ let activeJobId: string | null = null
 
 /** Chunk size (2 MiB) for streaming large files into fflate without exhausting mobile RAM. */
 const STREAM_CHUNK_BYTES = 2 * 1024 * 1024
+/** Finished output moves into a Blob in parts this big, so the archive is never held twice. */
+const OUTPUT_PART_BYTES = 32 * 1024 * 1024
+/** A message per file would bury the page under thousands of updates. */
+const PROGRESS_INTERVAL_MS = 80
+const DOS_DIRECTORY_ATTRIBUTE = 0x10
 
-// fflate writes classic ZIP (no Zip64): 32-bit offsets/sizes and a 16-bit entry count.
-// Past these limits the archive is silently corrupt, so refuse up front (64 MiB header headroom).
-const ZIP_MAX_TOTAL_BYTES = 4 * 1024 ** 3 - 64 * 1024 ** 2
-const ZIP_MAX_ENTRIES = 65_535
+/** An error whose message is already written for the user. */
+class ZipJobError extends Error {}
 
 /**
  * Formats that are already heavily compressed at the codec/container level.
@@ -73,27 +83,18 @@ function resolveCompressionLevel(
   preset: ZipCompressionPreset,
   entryPath: string,
 ): 0 | 1 | 6 | 9 {
-  if (preset === 'fast') return 1
   if (preset === 'max') return 9
-  const ext = extractExtension(entryPath)
-  return PRECOMPRESSED_EXTENSIONS.has(ext) ? 0 : 6
+  if (PRECOMPRESSED_EXTENSIONS.has(extractExtension(entryPath))) return 0
+  return preset === 'fast' ? 1 : 6
 }
 
-function concatChunks(chunks: readonly Uint8Array[], totalLength: number): ArrayBuffer {
-  const merged = new Uint8Array(totalLength)
-  let offset = 0
-  for (const chunk of chunks) {
-    merged.set(chunk, offset)
-    offset += chunk.byteLength
+async function readChunk(file: File, start: number, end: number): Promise<Uint8Array> {
+  const bytes = new Uint8Array(await file.slice(start, end).arrayBuffer())
+  // Firefox returns what is left of a file that shrank after it was picked, without an error
+  if (bytes.byteLength !== end - start) {
+    throw new Error('File changed after it was picked')
   }
-  return merged.buffer
-}
-
-function formatReadError(err: unknown): string {
-  if (err instanceof Error && err.message) {
-    return `File tidak dapat dibaca (${err.message}).`
-  }
-  return 'File tidak dapat dibaca atau sudah dipindahkan dari perangkat.'
+  return bytes
 }
 
 async function handleCompress(
@@ -102,259 +103,181 @@ async function handleCompress(
   preset: ZipCompressionPreset,
 ): Promise<void> {
   const isCancelled = () => cancelledJobIds.has(jobId) || activeJobId !== jobId
-
-  const totalFiles = items.length
-  if (totalFiles === 0) {
-    workerScope.postMessage({
-      type: 'error',
-      jobId,
-      message: 'Tambahkan minimal satu file untuk dikompresi ke ZIP.',
-    })
-    return
+  const throwIfCancelled = () => {
+    if (isCancelled()) {
+      throw new DOMException('Cancelled', 'AbortError')
+    }
   }
 
-  const requestedBytes = items.reduce((sum, item) => sum + Math.max(0, item.file.size), 0)
-  if (totalFiles > ZIP_MAX_ENTRIES || requestedBytes > ZIP_MAX_TOTAL_BYTES) {
-    workerScope.postMessage({
-      type: 'error',
-      jobId,
-      message: `Batas format ZIP terlampaui (maks. ${ZIP_MAX_ENTRIES.toLocaleString('id-ID')} file & ±4 GB total). Bagi file ke beberapa arsip ZIP terpisah.`,
-    })
-    return
+  const totalFiles = items.filter((item) => item.file !== null).length
+  const totalInputBytes = items.reduce((sum, item) => sum + item.size, 0)
+  if (items.length === 0) {
+    throw new ZipJobError(
+      tr(
+        'Tambahkan minimal satu file untuk dikompresi ke ZIP.',
+        'Add at least one file to compress into a ZIP.',
+      ),
+    )
+  }
+  if (items.length > ZIP_MAX_ENTRIES || totalInputBytes > ZIP_MAX_TOTAL_BYTES) {
+    throw new ZipJobError(
+      tr(
+        `Batas arsip ZIP terlampaui (maks. ${ZIP_MAX_ENTRIES.toLocaleString('id')} file & ±4 GB total). Bagi file ke beberapa arsip ZIP terpisah.`,
+        `This is more than one ZIP can hold (max ${ZIP_MAX_ENTRIES.toLocaleString('en')} files and about 4 GB in total). Split the files into several archives.`,
+      ),
+    )
   }
 
   // Dynamically import fflate streaming classes inside our dedicated Worker so UI stays 60fps
   // and fflate never spawns nested blob Workers (100% Safari/WebKit & strict CSP compatible).
-  const { Zip, ZipDeflate, ZipPassThrough } = await import('fflate')
+  const { Zip, ZipDeflate } = await import('fflate')
 
-  if (isCancelled()) {
-    workerScope.postMessage({ type: 'cancelled', jobId })
-    return
-  }
-
-  const totalInputBytes = requestedBytes
-  const outputChunks: Uint8Array[] = []
-  let outputTotalBytes = 0
-  let zipStreamError: Error | null = null
-  let resolveFinished: (() => void) | null = null
-  let rejectFinished: ((err: Error) => void) | null = null
-
-  const finishedPromise = new Promise<void>((resolve, reject) => {
-    resolveFinished = resolve
-    rejectFinished = reject
-  })
+  const outputParts: Blob[] = []
+  let pendingChunks: Uint8Array[] = []
+  let pendingBytes = 0
+  let isFinished = false
+  let streamError: Error | null = null
 
   const archive = new Zip((err, chunk, final) => {
     if (err) {
-      zipStreamError = err
-      rejectFinished?.(err)
+      streamError = err
       return
     }
-    if (chunk && chunk.byteLength > 0) {
-      outputChunks.push(chunk)
-      outputTotalBytes += chunk.byteLength
+    pendingChunks.push(chunk)
+    pendingBytes += chunk.byteLength
+    if (final || pendingBytes >= OUTPUT_PART_BYTES) {
+      outputParts.push(new Blob(pendingChunks as Uint8Array<ArrayBuffer>[]))
+      pendingChunks = []
+      pendingBytes = 0
     }
-    if (final) {
-      resolveFinished?.()
-    }
+    isFinished = final
   })
+  const throwIfStreamFailed = () => {
+    if (streamError) throw streamError
+  }
 
-  const cleanupArchive = () => {
-    try {
-      archive.terminate()
-    } catch {
-      // Ignore already-finished/terminated stream
-    }
-    outputChunks.length = 0
+  const addEntry = (path: string, level: 0 | 1 | 6 | 9, modifiedAt: number, attrs?: number) => {
+    // Level 0 rather than fflate's stored entries: a streamed ZIP writes each size after the data,
+    // and Java-based apps (many Android file managers) only accept that on DEFLATE entries
+    const entry = new ZipDeflate(path, { level })
+    entry.mtime = clampZipTime(modifiedAt)
+    entry.attrs = attrs
+    archive.add(entry)
+    throwIfStreamFailed()
+    return entry
   }
 
   const usedPaths = new Set<string>()
-  const entryNames: string[] = []
-  const skippedFiles: ZipSkippedFileReport[] = []
+  const folderPaths = new Set<string>()
+  const skippedFiles: string[] = []
+  let startedFiles = 0
   let includedCount = 0
   let includedOriginalBytes = 0
   let processedBytes = 0
+  let lastProgressAt = 0
 
-  const emitProgress = (
-    stage: 'reading' | 'compressing' | 'finalizing',
-    current: number,
-    fileName: string,
-  ) => {
-    const byteRatio =
-      totalInputBytes > 0 ? processedBytes / totalInputBytes : current / Math.max(1, totalFiles)
-    const percent =
-      stage === 'finalizing'
-        ? 99
-        : Math.min(98, Math.max(1, Math.round(byteRatio * 96)))
+  const emitProgress = (stage: 'compressing' | 'finalizing', fileName: string) => {
+    const now = performance.now()
+    if (stage !== 'finalizing' && now - lastProgressAt < PROGRESS_INTERVAL_MS) {
+      return
+    }
+    lastProgressAt = now
+    const ratio =
+      totalInputBytes > 0 ? processedBytes / totalInputBytes : startedFiles / Math.max(1, totalFiles)
     workerScope.postMessage({
       type: 'progress',
       jobId,
       stage,
-      current,
+      current: startedFiles,
       total: totalFiles,
-      percent,
+      percent: stage === 'finalizing' ? 99 : Math.min(98, Math.max(1, Math.round(ratio * 96))),
       fileName,
     })
   }
 
-  try {
-    for (let i = 0; i < totalFiles; i += 1) {
-      if (isCancelled()) {
-        cleanupArchive()
-        workerScope.postMessage({ type: 'cancelled', jobId })
-        return
+  for (const item of items) {
+    throwIfCancelled()
+
+    if (item.file === null) {
+      const folderPath = reserveZipFolderPath(item.relativePath, usedPaths)
+      if (folderPath && !folderPaths.has(folderPath)) {
+        folderPaths.add(folderPath)
+        addEntry(folderPath, 6, Date.now(), DOS_DIRECTORY_ATTRIBUTE).push(new Uint8Array(0), true)
       }
-      if (zipStreamError) {
-        throw zipStreamError
-      }
+      continue
+    }
 
-      const item = items[i]
-      const safePath = deduplicateZipPath(item.relativePath || item.file.name, usedPaths, true)
+    const label = sanitizeZipRelativePath(item.relativePath)
+    startedFiles += 1
+    emitProgress('compressing', label)
 
-      emitProgress('reading', i + 1, safePath)
+    // Read the start BEFORE adding the entry to the ZIP stream so unreadable files are cleanly
+    // skipped without ever corrupting the archive or using up a name.
+    let chunk: Uint8Array
+    try {
+      chunk = await readChunk(item.file, 0, Math.min(item.size, STREAM_CHUNK_BYTES))
+    } catch {
+      skippedFiles.push(label)
+      processedBytes += item.size
+      continue
+    }
+    throwIfCancelled()
 
-      // Probe readability BEFORE adding the entry to the ZIP stream so unreadable files
-      // are cleanly skipped without ever corrupting the archive.
-      let firstChunkBytes: Uint8Array
-      const fileSize = Math.max(0, item.file.size)
-      const firstChunkEnd = Math.min(fileSize, STREAM_CHUNK_BYTES)
+    const path = deduplicateZipPath(item.relativePath, usedPaths)
+    const entry = addEntry(path, resolveCompressionLevel(preset, path), item.file.lastModified)
+    let offset = chunk.byteLength
+    entry.push(chunk, offset >= item.size)
+    processedBytes += chunk.byteLength
 
+    while (offset < item.size) {
+      emitProgress('compressing', label)
       try {
-        if (fileSize === 0) {
-          firstChunkBytes = new Uint8Array(0)
-        } else {
-          const buf = await item.file.slice(0, firstChunkEnd).arrayBuffer()
-          firstChunkBytes = new Uint8Array(buf)
-        }
-      } catch (err) {
-        if (isCancelled()) {
-          cleanupArchive()
-          workerScope.postMessage({ type: 'cancelled', jobId })
-          return
-        }
-        skippedFiles.push({
-          fileName: safePath,
-          reason: formatReadError(err),
-        })
-        continue
+        chunk = await readChunk(item.file, offset, Math.min(item.size, offset + STREAM_CHUNK_BYTES))
+      } catch {
+        // Half of the file is in the stream already, so it can no longer be left out
+        throwIfCancelled()
+        throw new ZipJobError(
+          tr(
+            `"${label}" berubah atau terputus saat dibaca. Hapus dari antrean atau tambahkan ulang, lalu coba lagi.`,
+            `"${label}" changed or became unavailable while it was being read. Remove it or add it again, then retry.`,
+          ),
+        )
       }
-
-      if (isCancelled()) {
-        cleanupArchive()
-        workerScope.postMessage({ type: 'cancelled', jobId })
-        return
-      }
-
-      const level = resolveCompressionLevel(preset, safePath)
-      const entryStream =
-        level === 0 || fileSize === 0
-          ? new ZipPassThrough(safePath)
-          : new ZipDeflate(safePath, { level })
-
-      if (typeof item.file.lastModified === 'number' && Number.isFinite(item.file.lastModified)) {
-        entryStream.mtime = new Date(item.file.lastModified)
-      }
-
-      emitProgress('compressing', i + 1, safePath)
-      archive.add(entryStream)
-
-      if (firstChunkEnd >= fileSize) {
-        entryStream.push(firstChunkBytes, true)
-        processedBytes += firstChunkBytes.byteLength
-      } else {
-        entryStream.push(firstChunkBytes, false)
-        processedBytes += firstChunkBytes.byteLength
-        let offset = firstChunkEnd
-        while (offset < fileSize) {
-          if (isCancelled()) {
-            cleanupArchive()
-            workerScope.postMessage({ type: 'cancelled', jobId })
-            return
-          }
-          const nextEnd = Math.min(fileSize, offset + STREAM_CHUNK_BYTES)
-          let chunk: Uint8Array
-          try {
-            const buf = await item.file.slice(offset, nextEnd).arrayBuffer()
-            chunk = new Uint8Array(buf)
-          } catch (err) {
-            cleanupArchive()
-            if (isCancelled()) {
-              workerScope.postMessage({ type: 'cancelled', jobId })
-              return
-            }
-            throw new Error(`${safePath}: ${formatReadError(err)}`)
-          }
-          if (isCancelled()) {
-            cleanupArchive()
-            workerScope.postMessage({ type: 'cancelled', jobId })
-            return
-          }
-          const isLast = nextEnd >= fileSize
-          entryStream.push(chunk, isLast)
-          processedBytes += chunk.byteLength
-          offset = nextEnd
-          if (!isLast) {
-            emitProgress('compressing', i + 1, safePath)
-          }
-        }
-      }
-
-      includedCount += 1
-      includedOriginalBytes += fileSize
-      entryNames.push(safePath)
+      throwIfCancelled()
+      offset += chunk.byteLength
+      entry.push(chunk, offset >= item.size)
+      processedBytes += chunk.byteLength
     }
 
-    if (isCancelled()) {
-      cleanupArchive()
-      workerScope.postMessage({ type: 'cancelled', jobId })
-      return
-    }
-
-    if (includedCount === 0) {
-      cleanupArchive()
-      workerScope.postMessage({
-        type: 'error',
-        jobId,
-        message:
-          'Tidak ada file yang berhasil dibaca untuk dimasukkan ke arsip ZIP. Periksa izin file lalu coba lagi.',
-      })
-      return
-    }
-
-    emitProgress('finalizing', totalFiles, 'Menyusun direktori arsip ZIP…')
-    archive.end()
-    await finishedPromise
-
-    if (isCancelled()) {
-      cleanupArchive()
-      workerScope.postMessage({ type: 'cancelled', jobId })
-      return
-    }
-
-    const zipBuffer = concatChunks(outputChunks, outputTotalBytes)
-    outputChunks.length = 0
-
-    workerScope.postMessage(
-      {
-        type: 'complete',
-        jobId,
-        zipBuffer,
-        includedCount,
-        originalBytes: includedOriginalBytes,
-        zipBytes: zipBuffer.byteLength,
-        skippedFiles,
-        entryNames,
-      },
-      [zipBuffer],
-    )
-  } catch (err) {
-    cleanupArchive()
-    if (isCancelled()) {
-      workerScope.postMessage({ type: 'cancelled', jobId })
-      return
-    }
-    throw err
+    includedCount += 1
+    includedOriginalBytes += item.size
   }
+
+  if (includedCount + folderPaths.size === 0) {
+    throw new ZipJobError(
+      tr(
+        'Tidak ada file yang bisa dibaca untuk dimasukkan ke arsip ZIP. File mungkin sudah dipindah, dihapus, atau berubah. Tambahkan ulang lalu coba lagi.',
+        'None of the files could be read into the ZIP. They may have been moved, deleted or changed. Add them again and retry.',
+      ),
+    )
+  }
+
+  emitProgress('finalizing', '')
+  archive.end()
+  throwIfStreamFailed()
+  if (!isFinished) {
+    throw new Error('ZIP stream ended early')
+  }
+
+  workerScope.postMessage({
+    type: 'complete',
+    jobId,
+    zipBlob: new Blob(outputParts, { type: 'application/zip' }),
+    includedCount,
+    folderCount: folderPaths.size,
+    originalBytes: includedOriginalBytes,
+    skippedFiles,
+  })
 }
 
 workerScope.onmessage = (event: MessageEvent<ZipWorkerRequest>) => {
@@ -371,20 +294,23 @@ workerScope.onmessage = (event: MessageEvent<ZipWorkerRequest>) => {
   if (message.type === 'compress') {
     activeJobId = message.jobId
     cancelledJobIds.delete(message.jobId)
+    setWorkerLocale(message.locale)
     void handleCompress(message.jobId, message.items, message.preset)
       .catch((err: unknown) => {
         if (cancelledJobIds.has(message.jobId)) {
           workerScope.postMessage({ type: 'cancelled', jobId: message.jobId })
           return
         }
-        const text =
-          err instanceof Error && err.message
-            ? err.message
-            : 'Terjadi kesalahan saat membuat arsip ZIP.'
         workerScope.postMessage({
           type: 'error',
           jobId: message.jobId,
-          message: text,
+          message:
+            err instanceof ZipJobError
+              ? err.message
+              : tr(
+                  'Gagal membuat arsip ZIP. Kemungkinan memori browser tidak cukup, coba bagi menjadi beberapa arsip yang lebih kecil.',
+                  'The ZIP could not be created. The browser may have run out of memory, so try several smaller archives.',
+                ),
         })
       })
       .finally(() => {

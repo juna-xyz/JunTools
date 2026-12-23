@@ -86,28 +86,41 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   downloadGenericBlob(blob, sanitizePdfFileName(fileName))
 }
 
-/**
- * Checks whether the current browser supports sharing a specific file Blob via Web Share API Level 2
- * (`navigator.canShare({ files: [file] })`), e.g. iOS Safari & Android Chrome native Save/Share sheet.
- */
-export function canShareBlobFile(blob: Blob, safeFileName: string): boolean {
+/** The only file types Chromium passes on to the share sheet (no .zip, .ps1, .sh or .mobileconfig). */
+const CHROMIUM_SHAREABLE_NAME =
+  /\.(?:avif|bmp|css|csv|flac|gif|html?|ico|jfif|jpe?g|m4[av]|mp[34]|mpe?g|og[agmv]|opus|pdf|png|svgz?|te?xt|tiff?|wav|web[amp]|xbm)$/i
+
+/** The file to hand to the share sheet, or null when this browser cannot share it. */
+function toShareableFile(blob: Blob, safeFileName: string): File | null {
   if (
     typeof navigator === 'undefined' ||
     typeof navigator.share !== 'function' ||
     typeof navigator.canShare !== 'function' ||
     typeof File !== 'function'
   ) {
-    return false
+    return null
+  }
+  // Chromium's canShare() says yes to every type and only share() refuses it
+  if (/Chrom(?:e|ium)\//.test(navigator.userAgent) && !CHROMIUM_SHAREABLE_NAME.test(safeFileName)) {
+    return null
   }
 
   try {
     const file = new File([blob], safeFileName, {
       type: blob.type || 'application/octet-stream',
     })
-    return navigator.canShare({ files: [file] })
+    return navigator.canShare({ files: [file] }) ? file : null
   } catch {
-    return false
+    return null
   }
+}
+
+/**
+ * Checks whether the current browser supports sharing a specific file Blob via Web Share API Level 2
+ * (`navigator.canShare({ files: [file] })`), e.g. iOS Safari & Android Chrome native Save/Share sheet.
+ */
+export function canShareBlobFile(blob: Blob, safeFileName: string): boolean {
+  return toShareableFile(blob, safeFileName) !== null
 }
 
 export type ShareFileOutcome = 'shared' | 'cancelled' | 'unsupported'
@@ -121,22 +134,12 @@ export async function shareBlobFile(
   safeFileName: string,
   title?: string,
 ): Promise<ShareFileOutcome> {
-  if (
-    typeof navigator === 'undefined' ||
-    typeof navigator.share !== 'function' ||
-    typeof navigator.canShare !== 'function' ||
-    typeof File !== 'function'
-  ) {
+  const file = toShareableFile(blob, safeFileName)
+  if (!file) {
     return 'unsupported'
   }
 
   try {
-    const file = new File([blob], safeFileName, {
-      type: blob.type || 'application/octet-stream',
-    })
-    if (!navigator.canShare({ files: [file] })) {
-      return 'unsupported'
-    }
     await navigator.share({
       files: [file],
       title: title || safeFileName,
