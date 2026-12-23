@@ -227,6 +227,10 @@ JunTools/
 
 ## 📋 Riwayat Rilis (Changelog)
 
+### `v3.1.1` — Pengunjung Lama Pindah Versi Otomatis
+
+- Browser yang pernah membuka v3.0 tertahan di versi lama sampai semua tabnya ditutup. Kini pindah otomatis setelah satu kali muat ulang; rilis berikutnya tetap menunggu persetujuan lewat banner.
+
 ### `v3.1.0` — Audit Menyeluruh: Privasi, Keamanan & Keandalan
 
 **Privasi & keamanan**

@@ -1,7 +1,7 @@
 {
   "name": "juntools",
   "private": true,
-  "version": "3.1.0",
+  "version": "3.1.1",
   "license": "GPL-3.0-or-later",
   "author": "Achmad Arjuna Nur Syahid (https://github.com/juna-xyz)",
   "type": "module",
