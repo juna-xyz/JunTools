@@ -1,6 +1,4 @@
-import type { ImageFormatLabel, UniversalImageMime } from '../../core/file-validator'
 import { kbToBytes } from '../../core/target-size'
-import type { OutputImageMime } from '../../workers/image-process.types'
 
 export type CompressorPreset = 'balanced' | 'lms-small' | 'custom'
 export type CompressorFormatStrategy = 'auto' | 'image/jpeg' | 'image/webp'
@@ -16,39 +14,6 @@ export interface ImageCompressorSettings {
   targetBytes: number | null
   /** Quality floor for the size search before pixels shrink instead (encoder default 0.45). */
   minQuality?: number
-}
-
-export interface CompressedOutput {
-  blob: Blob
-  fileName: string
-  mime: OutputImageMime
-  size: number
-  width: number
-  height: number
-  /** Set only when a size limit was requested: false = smallest result is still above it. */
-  metTarget?: boolean
-}
-
-export interface CompressorQueueItem {
-  id: string
-  file: File
-  name: string
-  size: number
-  sourceMime: UniversalImageMime
-  formatLabel: ImageFormatLabel
-  thumbnailUrl: string
-  naturalWidth: number
-  naturalHeight: number
-  output: CompressedOutput | null
-  error: string | null
-  needsMainThreadFallback?: boolean
-}
-
-export interface CompressorRejectedFile {
-  id: string
-  fileName: string
-  size: number
-  reason: string
 }
 
 export const DEFAULT_COMPRESSOR_SETTINGS: ImageCompressorSettings = {

@@ -1,4 +1,4 @@
-import { ImageDecodeError } from './bitmap-utils'
+import { createHeicDecoderLoadError } from './bitmap-utils'
 
 const HEIC_BRANDS = new Set([
   'heic',
@@ -38,7 +38,7 @@ export function isHeicMagicBytes(bytes: Uint8Array): boolean {
   // Inspect compatible brands inside the ftyp box header (bytes 16..min(boxSize, bytes.length))
   const boxSize =
     ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0
-  const limit = Math.min(bytes.length, boxSize > 16 ? boxSize : bytes.length)
+  const limit = Math.min(bytes.length, boxSize >= 16 ? boxSize : bytes.length)
 
   for (let offset = 16; offset + 4 <= limit; offset += 4) {
     const brand = readAscii(bytes, offset, 4).toLowerCase()
@@ -47,54 +47,59 @@ export function isHeicMagicBytes(bytes: Uint8Array): boolean {
   return false
 }
 
-async function loadHeicCspModule() {
+/**
+ * Lazily loads `heic-to/csp` (CSP-safe libheif build without `unsafe-eval`/`new Function`) and
+ * decodes the primary picture. Pixels come back as stored: see `convertDisplayP3ToSrgb`.
+ */
+export async function decodeHeicToBitmap(file: Blob): Promise<ImageBitmap> {
+  let heic: typeof import('heic-to/csp')
   try {
-    return await import('heic-to/csp')
+    heic = await import('heic-to/csp')
   } catch (err) {
-    throw new ImageDecodeError(
-      'HEIC_DECODER_LOAD_FAILED',
-      'Gagal memuat decoder HEIC/WASM di browser. Periksa koneksi internet atau muat ulang halaman lalu coba lagi.',
-      err,
-    )
+    throw createHeicDecoderLoadError(err)
   }
+  return heic.heicTo({ blob: file, type: 'bitmap' })
 }
+
+const LINEAR_STEPS = 4096
+let toLinear: Float32Array | null = null
+let fromLinear: Uint8ClampedArray | null = null
 
 /**
- * Verifies a candidate HEIC/HEIF file using lazily imported `heic-to/csp` (`isHeic`),
- * which runs without `eval`/`new Function` under strict Content-Security-Policy.
+ * libheif ignores the colour profile, and iPhones store Display P3: read as sRGB those numbers look
+ * washed out. Converts a canvas in place; only Chromium can do this through `ImageData.colorSpace`.
  */
-export async function verifyHeicFile(file: File): Promise<boolean> {
-  try {
-    const { isHeic } = await loadHeicCspModule()
-    return await isHeic(file)
-  } catch {
-    return false
+export function convertDisplayP3ToSrgb(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): void {
+  if (!toLinear || !fromLinear) {
+    toLinear = Float32Array.from({ length: 256 }, (_, i) => {
+      const c = i / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    fromLinear = Uint8ClampedArray.from({ length: LINEAR_STEPS + 1 }, (_, i) => {
+      const c = i / LINEAR_STEPS
+      return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)
+    })
   }
-}
+  const lin = toLinear
+  const srgb = fromLinear
+  const encode = (v: number) => srgb[v <= 0 ? 0 : v >= 1 ? LINEAR_STEPS : Math.round(v * LINEAR_STEPS)]
 
-function replaceExtension(fileName: string, newExt: string): string {
-  const base = fileName.replace(/\.(heic|heif)$/i, '')
-  return `${base || 'heic-image'}.${newExt}`
-}
-
-/**
- * Lazily loads `heic-to/csp` (CSP-safe libheif build without `unsafe-eval`)
- * and converts a HEIC/HEIF file to a standard browser-decodable JPEG or PNG File.
- */
-export async function decodeHeicToFile(
-  file: File,
-  targetMime: 'image/jpeg' | 'image/png' = 'image/jpeg',
-  quality: number = 0.94,
-): Promise<File> {
-  const { heicTo } = await loadHeicCspModule()
-  const blob = await heicTo({
-    blob: file,
-    type: targetMime,
-    quality: targetMime === 'image/jpeg' ? quality : undefined,
-  })
-  const ext = targetMime === 'image/png' ? 'png' : 'jpg'
-  return new File([blob], replaceExtension(file.name, ext), {
-    type: targetMime,
-    lastModified: file.lastModified || Date.now(),
-  })
+  const rows = 256
+  for (let y = 0; y < height; y += rows) {
+    const strip = ctx.getImageData(0, y, width, Math.min(rows, height - y))
+    const px = strip.data
+    for (let i = 0; i < px.length; i += 4) {
+      const r = lin[px[i]]
+      const g = lin[px[i + 1]]
+      const b = lin[px[i + 2]]
+      px[i] = encode(1.2249402 * r - 0.2249402 * g)
+      px[i + 1] = encode(-0.042057 * r + 1.042057 * g)
+      px[i + 2] = encode(-0.0196376 * r - 0.0786361 * g + 1.0982736 * b)
+    }
+    ctx.putImageData(strip, 0, y)
+  }
 }
