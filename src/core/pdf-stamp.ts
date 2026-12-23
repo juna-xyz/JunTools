@@ -11,6 +11,7 @@ import {
   loadPdfLibDocument,
   openPdfJsDocument,
   rasterizePdf,
+  scaleForDpi,
   throwIfAborted,
   yieldToBrowser,
 } from './pdf-render'
@@ -227,7 +228,7 @@ export async function watermarkPdf(
     const { doc, close } = await openPdfJsDocument(pdfBytes)
     try {
       return await rasterizePdf(doc, {
-        dpi: options.dpi ?? 150,
+        scaleFor: (width, height) => scaleForDpi(width, height, options.dpi ?? 150),
         quality: 0.85,
         decorate: (ctx, w, h) => drawWatermark(ctx, w, h, style),
         signal: options.signal,
