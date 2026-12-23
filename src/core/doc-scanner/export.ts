@@ -1,3 +1,4 @@
+import { tr } from '../locale'
 import { formatBatchFilename, sanitizeFilename, sanitizeFilenameBase } from '../filename'
 import { createZipBlob, type ZipEntryInput } from '../zip'
 import { DOC_PAPER_SIZES } from './vision'
@@ -31,7 +32,7 @@ export async function canvasToImageBlob(
       canvas.toBlob(
         (blob) => {
           if (!blob) {
-            reject(new Error('Gagal mengkodekan halaman scan menjadi gambar.'))
+            reject(new Error(tr('Halaman gagal disimpan sebagai gambar, mungkin memori browser penuh.', 'The page could not be saved as an image, browser memory may be full.')))
             return
           }
           resolve(blob)
@@ -63,7 +64,7 @@ async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
       canvas.height = bitmap.height
       const ctx = canvas.getContext('2d')
       if (!ctx) {
-        throw new Error('Konteks 2D Canvas tidak tersedia.')
+        throw new Error(tr('Memori browser tidak cukup.', 'Not enough browser memory.'))
       }
       ctx.drawImage(bitmap, 0, 0)
       const ready = canvas
@@ -84,7 +85,7 @@ async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image()
       el.onload = () => resolve(el)
-      el.onerror = () => reject(new Error('Gagal membaca halaman gambar scan.'))
+      el.onerror = () => reject(new Error(tr('Halaman scan gagal dibaca.', 'A scanned page could not be read.')))
       el.src = url
     })
     canvas = document.createElement('canvas')
@@ -92,7 +93,7 @@ async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
     canvas.height = img.naturalHeight
     const ctx = canvas.getContext('2d')
     if (!ctx) {
-      throw new Error('Konteks 2D Canvas tidak tersedia.')
+      throw new Error(tr('Memori browser tidak cukup.', 'Not enough browser memory.'))
     }
     ctx.drawImage(img, 0, 0)
     const ready = canvas
@@ -130,7 +131,7 @@ export async function exportDocPagesAsPdf(
   options?: DocExportOptions,
 ): Promise<DocExportOutput> {
   if (pages.length === 0) {
-    throw new Error('Belum ada halaman dokumen untuk diekspor ke PDF.')
+    throw new Error(tr('Belum ada halaman untuk diekspor.', 'There are no pages to export yet.'))
   }
 
   const { PDFDocument } = await import('pdf-lib')
@@ -160,7 +161,7 @@ export async function exportDocPagesAsPdf(
         : null
     const matchedSpecId = explicitPreset ?? page.detectedPaperSize ?? null
     let basePageWidth = landscape ? 841.89 : 595.28
-    let basePageHeight = Math.max(120, Math.round((basePageWidth * imgH) / imgW))
+    let basePageHeight = (basePageWidth * imgH) / imgW
 
     if (matchedSpecId) {
       const [pw, ph] = DOC_PAPER_SIZES[matchedSpecId].pdfPortraitPts
@@ -202,6 +203,7 @@ export async function exportDocPageAsImage(
   format: DocExportFormat,
   baseName: string,
   pageNumber?: number,
+  pageCount: number = pageNumber ?? 1,
   options?: DocExportOptions,
 ): Promise<DocExportOutput> {
   const blob = await encodePageBlobAsFormat(page, format)
@@ -211,7 +213,7 @@ export async function exportDocPageAsImage(
       ? formatBatchFilename(
           baseName || 'scan-dokumen',
           pageNumber,
-          Math.max(pageNumber, 1),
+          pageCount,
           extension,
           {
             fallbackBase: 'scan-dokumen',
@@ -239,7 +241,7 @@ export async function exportDocPagesAsZip(
   options?: DocExportOptions,
 ): Promise<DocExportOutput> {
   if (pages.length === 0) {
-    throw new Error('Belum ada halaman dokumen untuk diekspor ke ZIP.')
+    throw new Error(tr('Belum ada halaman untuk diekspor.', 'There are no pages to export yet.'))
   }
 
   const safeBase = sanitizeFilenameBase(baseName || 'scan-dokumen', {

@@ -7,6 +7,7 @@ import {
   type DocQuad,
   type Point2D,
 } from './vision'
+import { tr } from '../locale'
 import { matchesSha256 } from '../integrity'
 import { canRequestWebGpu, hasHardwareWebGpuAdapter, withTimeout } from '../ort-guard'
 import { loadOrt } from '../ort-runtime'
@@ -91,7 +92,12 @@ async function fetchModelBytes(
     signal,
   })
   if (!response.ok) {
-    throw new Error(`Gagal mengunduh model AI dokumen (HTTP ${response.status}).`)
+    throw new Error(
+      tr(
+        `Model AI dokumen gagal diunduh (HTTP ${response.status}).`,
+        `The document AI model could not be downloaded (HTTP ${response.status}).`,
+      ),
+    )
   }
 
   const headerLen = Number(response.headers.get('content-length'))
@@ -133,7 +139,9 @@ async function fetchModelBytes(
   }
 
   if (modelBytes.byteLength < 100_000 || !(await matchesSha256(modelBytes, DOC_AI_MODEL_SHA256))) {
-    throw new Error('Berkas model AI dokumen korup atau tidak lengkap.')
+    throw new Error(
+      tr('Unduhan model AI dokumen tidak utuh.', 'The download of the document AI model is damaged.'),
+    )
   }
 
   if (typeof caches !== 'undefined') {

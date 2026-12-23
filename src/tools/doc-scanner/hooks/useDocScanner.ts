@@ -36,7 +36,8 @@ import { safeCreateImageBitmap } from '../../../core/bitmap-utils'
 import { canShareBlobFile, downloadGenericBlob, shareBlobFile } from '../../../core/download'
 import { validateUniversalImageFile } from '../../../core/file-validator'
 import { decodeHeicSafariSafe, decodeImageSource } from '../../../core/image-decoder'
-import { clampCanvasDimensions } from '../../../core/limits'
+import { clampCanvasDimensions, isPhoneScreen } from '../../../core/limits'
+import { tr } from '../../../core/locale'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
 import { useAutoTimestamp } from '../../../core/preferences'
@@ -81,8 +82,7 @@ function createPageId(): string {
 }
 
 async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
-  const isMobile =
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+  const isMobile = isPhoneScreen()
 
   if (typeof createImageBitmap === 'function') {
     try {
@@ -95,8 +95,11 @@ async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
         canvas.height = clamped.height
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
         if (!ctx) {
-          throw new Error('Konteks 2D Canvas tidak tersedia.')
+          throw new Error(tr('Memori browser tidak cukup.', 'Not enough browser memory.'))
         }
+        // Transparent parts would otherwise turn into solid black
+        ctx.fillStyle = '#FFFFFF'
+        ctx.fillRect(0, 0, clamped.width, clamped.height)
         ctx.drawImage(bitmap, 0, 0, clamped.width, clamped.height)
         const ready = canvas
         canvas = null
@@ -122,8 +125,10 @@ async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
     canvas.height = clamped.height
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (!ctx) {
-      throw new Error('Konteks 2D Canvas tidak tersedia.')
+      throw new Error(tr('Memori browser tidak cukup.', 'Not enough browser memory.'))
     }
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fillRect(0, 0, clamped.width, clamped.height)
     ctx.drawImage(decoded.source, 0, 0, clamped.width, clamped.height)
     const ready = canvas
     canvas = null
@@ -158,8 +163,7 @@ async function renderProcessedPageBlob(
   let warpedCanvas: HTMLCanvasElement | null = null
   let filteredCanvas: HTMLCanvasElement | null = null
   try {
-    const isMobile =
-      typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+    const isMobile = isPhoneScreen()
     // Auto-capture warps with the lagging 256 px live quad: re-fit it on the full-res frame first
     const finalQuad = refineQuad ? refineQuadHighRes(orderQuadPoints(quad), srcCanvas) : quad
     // ~A4 at 300 dpi on desktop / ~240 dpi on mobile; output never exceeds the page's native pixels
@@ -171,7 +175,7 @@ async function renderProcessedPageBlob(
     })
     warpedCanvas = warped.canvas
     const hashes = computeDocumentPerceptualHashes(warpedCanvas)
-    filteredCanvas = applyDocumentFilter(warpedCanvas, filter)
+    filteredCanvas = applyDocumentFilter(warpedCanvas, filter, paperSizePreset === 'id-card')
     const mime = filter === 'bw' ? 'image/png' : 'image/jpeg'
     // 0.92 keeps JPEG ringing off thin glyph edges
     const renderedBlob = await canvasToImageBlob(filteredCanvas, mime, 0.92)
@@ -340,7 +344,9 @@ export function useDocScanner() {
   const syncAiReadyState = useCallback((backend: DocAiBackend) => {
     if (!isMountedRef.current) return
     setAiStatus('ready')
-    setAiCached(true)
+    void getDocAiCacheStatus().then((cached) => {
+      if (isMountedRef.current) setAiCached(cached)
+    })
     setAiBackend(backend)
     setAiDownloadProgress(1)
   }, [])
@@ -551,17 +557,16 @@ export function useDocScanner() {
   const captureCurrentVideoFrameBlob = useCallback(async (): Promise<Blob> => {
     const videoEl = videoElRef.current
     if (!videoEl || videoEl.videoWidth < 16 || videoEl.videoHeight < 16) {
-      throw new Error('Kamera belum siap menghasilkan frame gambar.')
+      throw new Error(tr('Kamera belum siap. Tunggu sebentar.', 'The camera is not ready yet. Wait a moment.'))
     }
-    const isMobile =
-      typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+    const isMobile = isPhoneScreen()
     const clamped = clampCanvasDimensions(videoEl.videoWidth, videoEl.videoHeight, isMobile)
     const canvas = document.createElement('canvas')
     canvas.width = clamped.width
     canvas.height = clamped.height
     try {
       const ctx = canvas.getContext('2d')
-      if (!ctx) throw new Error('Konteks 2D Canvas tidak tersedia saat mengambil foto.')
+      if (!ctx) throw new Error(tr('Memori browser tidak cukup.', 'Not enough browser memory.'))
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height)
       return await canvasToImageBlob(canvas, 'image/jpeg', 0.93)
@@ -607,7 +612,7 @@ export function useDocScanner() {
       } catch (err) {
         if (isMountedRef.current) {
           setError(
-            err instanceof Error ? err.message : 'Gagal menangkap dokumen otomatis dari kamera.',
+            err instanceof Error ? err.message : tr('Gagal menangkap dokumen otomatis dari kamera.', 'The page could not be captured automatically.'),
           )
         }
       } finally {
@@ -948,7 +953,7 @@ export function useDocScanner() {
       }
     } catch (err) {
       if (isMountedRef.current) {
-        setError(err instanceof Error ? err.message : 'Gagal mengambil foto dari kamera.')
+        setError(err instanceof Error ? err.message : tr('Gagal mengambil foto dari kamera.', 'The photo could not be taken.'))
       }
     } finally {
       captureLockRef.current = false
@@ -1045,7 +1050,7 @@ export function useDocScanner() {
         }
       } catch (err) {
         if (isMountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Gagal membaca foto dokumen.')
+          setError(err instanceof Error ? err.message : tr('Gagal membaca foto dokumen.', 'The document photo could not be read.'))
         }
       } finally {
         if (isMountedRef.current) {
@@ -1144,7 +1149,7 @@ export function useDocScanner() {
         setPendingCrop(null)
       } catch (err) {
         if (isMountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Gagal meluruskan perspektif dokumen.')
+          setError(err instanceof Error ? err.message : tr('Gagal meluruskan perspektif dokumen.', 'The page could not be straightened.'))
         }
       } finally {
         if (isMountedRef.current) {
@@ -1224,7 +1229,7 @@ export function useDocScanner() {
         setLastCompletedAt(Date.now())
       } catch (err) {
         if (isMountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Gagal memperbarui halaman dokumen.')
+          setError(err instanceof Error ? err.message : tr('Gagal memperbarui halaman dokumen.', 'The page could not be updated.'))
         }
       } finally {
         if (isMountedRef.current) setIsBusy(false)
@@ -1308,18 +1313,22 @@ export function useDocScanner() {
             fineDeskewAngleDeg: rendered.fineDeskewAngleDeg,
           })
         }
-        for (const oldUrl of oldUrls) {
-          urlRegistryRef.current.revoke(oldUrl)
+        // Pages may have been added, moved or deleted meanwhile: only replace the ones still there
+        const rendered = new Map(updated.map((p) => [p.id, p]))
+        const nextPages = pagesRef.current.map((p) => rendered.get(p.id) ?? p)
+        const usedUrls = new Set(nextPages.map((p) => p.previewUrl))
+        for (const url of [...oldUrls, ...createdUrls]) {
+          if (!usedUrls.has(url)) urlRegistryRef.current.revoke(url)
         }
-        pagesRef.current = updated
-        setPages(updated)
+        pagesRef.current = nextPages
+        setPages(nextPages)
         setLastCompletedAt(Date.now())
       } catch (err) {
         for (const u of createdUrls) {
           urlRegistryRef.current.revoke(u)
         }
         if (isMountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Gagal menerapkan filter ke semua halaman.')
+          setError(err instanceof Error ? err.message : tr('Gagal menerapkan filter ke semua halaman.', 'The filter could not be applied to all pages.'))
         }
       } finally {
         if (isMountedRef.current) setIsBusy(false)
@@ -1388,15 +1397,15 @@ export function useDocScanner() {
     setStatusMessage(null)
     try {
       const exportDate = new Date()
-      setLastCompletedAt(exportDate.getTime())
       const out = await exportDocPagesAsPdf(pages, outputBaseName, {
         includeTimestamp: autoTimestamp,
         timestampDate: exportDate,
       })
       downloadGenericBlob(out.blob, out.fileName)
+      setLastCompletedAt(exportDate.getTime())
       setStatusMessage(out.fileName)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membuat file PDF.')
+      setError(err instanceof Error ? err.message : tr('Gagal membuat file PDF.', 'The PDF could not be created.'))
     } finally {
       if (isMountedRef.current) setIsExporting(false)
     }
@@ -1411,21 +1420,22 @@ export function useDocScanner() {
       setStatusMessage(null)
       try {
         const exportDate = new Date()
-        setLastCompletedAt(exportDate.getTime())
         const out = await exportDocPageAsImage(
           activePage,
           format,
           outputBaseName,
           pages.length > 1 ? idx + 1 : undefined,
+          pages.length,
           {
             includeTimestamp: autoTimestamp,
             timestampDate: exportDate,
           },
         )
         downloadGenericBlob(out.blob, out.fileName)
+        setLastCompletedAt(exportDate.getTime())
         setStatusMessage(out.fileName)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gagal mengekspor gambar dokumen.')
+        setError(err instanceof Error ? err.message : tr('Gagal mengekspor gambar dokumen.', 'The image could not be exported.'))
       } finally {
         if (isMountedRef.current) setIsExporting(false)
       }
@@ -1441,7 +1451,6 @@ export function useDocScanner() {
       setStatusMessage(null)
       try {
         const exportDate = new Date()
-        setLastCompletedAt(exportDate.getTime())
         const out = await exportDocPagesAsZip(
           pages,
           formatOverride ?? zipImageFormat,
@@ -1452,9 +1461,10 @@ export function useDocScanner() {
           },
         )
         downloadGenericBlob(out.blob, out.fileName)
+        setLastCompletedAt(exportDate.getTime())
         setStatusMessage(out.fileName)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gagal membuat arsip ZIP halaman.')
+        setError(err instanceof Error ? err.message : tr('Gagal membuat arsip ZIP halaman.', 'The ZIP archive could not be created.'))
       } finally {
         if (isMountedRef.current) setIsExporting(false)
       }
@@ -1468,23 +1478,24 @@ export function useDocScanner() {
     setError(null)
     try {
       const exportDate = new Date()
-      setLastCompletedAt(exportDate.getTime())
       const out = await exportDocPagesAsPdf(pages, outputBaseName, {
         includeTimestamp: autoTimestamp,
         timestampDate: exportDate,
       })
       if (!canShareBlobFile(out.blob, out.fileName)) {
         downloadGenericBlob(out.blob, out.fileName)
+        setLastCompletedAt(exportDate.getTime())
         setStatusMessage(out.fileName)
         return 'unsupported'
       }
       const outcome = await shareBlobFile(out.blob, out.fileName, out.fileName)
       if (outcome === 'shared') {
+        setLastCompletedAt(exportDate.getTime())
         setStatusMessage(out.fileName)
       }
       return outcome
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membagikan dokumen scan.')
+      setError(err instanceof Error ? err.message : tr('Gagal membagikan dokumen scan.', 'The scan could not be shared.'))
       return 'cancelled'
     } finally {
       if (isMountedRef.current) setIsExporting(false)
