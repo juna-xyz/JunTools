@@ -24,14 +24,9 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
-import {
-  extractBaseName,
-  sanitizeFilename,
-  sanitizeFilenameBase,
-} from '../../core/filename'
 import { formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
-import { useAutoTimestamp, useT } from '../../core/preferences'
+import { useT } from '../../core/preferences'
 import {
   IMAGE_SR_LEVELS,
   type ImageSrLevelId,
@@ -41,7 +36,7 @@ import { useWakeLock } from '../../core/useWakeLock'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
 import { BeforeAfterSlider } from '../junsr/BeforeAfterSlider'
 import { JunSrSubNav } from '../junsr/JunSrSubNav'
-import { useImageUpscaler } from './hooks/useImageUpscaler'
+import { effectiveScale, mimeToExt, useImageUpscaler } from './hooks/useImageUpscaler'
 
 const LEVEL_ORDER: readonly ImageSrLevelId[] = ['l1-fast', 'l2-balanced', 'l3-ultra']
 
@@ -51,20 +46,16 @@ const OUTPUT_FORMAT_OPTIONS: ReadonlyArray<{ value: ImageSrOutputMime; label: st
   { value: 'image/jpeg', label: 'JPG' },
 ]
 
-function mimeExt(mime: ImageSrOutputMime): string {
-  if (mime === 'image/png') return 'png'
-  if (mime === 'image/webp') return 'webp'
-  return 'jpg'
-}
-
 export default function ImageUpscalerPage() {
   const { locale, pick } = useT()
-  const { autoTimestamp } = useAutoTimestamp()
   const {
     image,
     settings,
-    outputFileName,
-    setOutputFileName,
+    outputMime,
+    typedName,
+    setTypedName,
+    suggestedStem,
+    resultFileName,
     targetEstimate,
     isImporting,
     isProcessing,
@@ -72,7 +63,7 @@ export default function ImageUpscalerPage() {
     result,
     hasStaleResult,
     error,
-    isMobileViewport,
+    isPhone,
     cacheStatus,
     clearModelCache,
     loadFiles,
@@ -93,33 +84,19 @@ export default function ImageUpscalerPage() {
   useEffect(() => {
     document.title =
       locale === 'en'
-        ? 'Image Upscaler (3-Level AI Super Resolution) — JunSR | JunTools'
-        : 'Image Upscaler (3-Level AI Super Resolution) — JunSR | JunTools'
+        ? 'Image Upscaler (3-Level Super Resolution: DSP & AI) — JunSR | JunTools'
+        : 'Image Upscaler (3-Level Super Resolution: DSP & AI) — JunSR | JunTools'
   }, [locale])
 
   const activeLevelSpec = IMAGE_SR_LEVELS[settings.level]
-  const isLosslessPng = settings.outputMime === 'image/png'
+  const resultModel = result && IMAGE_SR_LEVELS[result.settings.level].modelId
+  const resultModelCached = Boolean(resultModel && cacheStatus[resultModel])
+  const isLosslessPng = outputMime === 'image/png'
   const canDownloadMobile = Boolean(result && !isProcessing && !hasStaleResult)
   const hasAnyCachedModel = Boolean(cacheStatus['espcn-x3'] || cacheStatus['realesr-general-x4v3'])
-  const targetExt = mimeExt(settings.outputMime)
-  const resultExt = result ? mimeExt(result.mime) : targetExt
-  const levelTag =
-    settings.level === 'l1-fast' ? 'L1' : settings.level === 'l2-balanced' ? 'L2-AI' : 'L3-AI'
-  const fallbackBase = image
-    ? sanitizeFilenameBase(
-        `${extractBaseName(image.name) || 'image'}-sr-${levelTag}-${settings.scale}x`,
-        { fallbackBase: 'upscaled' },
-      )
-    : 'upscaled'
-  const normalizedOutputBase = outputFileName.replace(new RegExp(`\\.${targetExt}$`, 'i'), '')
-  const liveShareFileName = sanitizeFilename(
-    normalizedOutputBase || (result ? extractBaseName(result.fileName, resultExt) : ''),
-    resultExt,
-    {
-      fallbackBase,
-      includeTimestamp: autoTimestamp,
-      timestampDate: result ? new Date(result.completedAt) : undefined,
-    },
+  const scaleLabel = `${effectiveScale(settings.scale, targetEstimate)}×`
+  const shrinksPicture = Boolean(
+    image && targetEstimate && targetEstimate.targetWidth < image.naturalWidth,
   )
 
   const handleClearCache = async () => {
@@ -174,10 +151,10 @@ export default function ImageUpscalerPage() {
             }
             subtitle={pick(
               `JPG · PNG · WebP · HEIC · AVIF · Batas aman ${
-                isMobileViewport ? '12 MB / maks 9 MP output' : '25 MB / maks 16 MP output'
+                isPhone ? '12 MB / maks 9 MP output' : '25 MB / maks 16 MP output'
               }`,
               `JPG · PNG · WebP · HEIC · AVIF · Safe ceiling ${
-                isMobileViewport ? '12 MB / max 9 MP output' : '25 MB / max 16 MP output'
+                isPhone ? '12 MB / max 9 MP output' : '25 MB / max 16 MP output'
               }`,
             )}
             ariaLabel={pick('Pilih satu gambar untuk di-upscale', 'Choose one image to upscale')}
@@ -270,6 +247,14 @@ export default function ImageUpscalerPage() {
                   )}
                 </p>
                 <p className="text-[#A1A1AA]">
+                  {shrinksPicture && (
+                    <span className="mb-1 block font-medium text-[#F4F4F5]">
+                      {pick(
+                        `Hasilnya akan lebih kecil dari aslinya: ${targetEstimate.targetWidth}×${targetEstimate.targetHeight}.`,
+                        `The result will be smaller than the original: ${targetEstimate.targetWidth}×${targetEstimate.targetHeight}.`,
+                      )}
+                    </span>
+                  )}
                   {pick(
                     'Demi menjaga stabilitas RAM tab browser, resolusi tidak dapat diperbesar lebih jauh dari batas perangkat ini; pemrosesan akan berfokus pada restorasi & penajaman piksel.',
                     'To keep browser tab memory stable, dimensions cannot expand further; processing focuses on pixel restoration and sharpening.',
@@ -305,13 +290,27 @@ export default function ImageUpscalerPage() {
             </div>
           )}
 
+          {(image.animated || image.reducedFrom) && (
+            <p role="status" data-testid="sr-image-source-note" className="text-xs text-amber-300">
+              {image.animated
+                ? pick(
+                    'Gambar bergerak: hanya frame pertama yang diproses.',
+                    'Animated picture: only the first frame is processed.',
+                  )
+                : pick(
+                    `Foto asli ${image.reducedFrom}. Browser ini hanya bisa membukanya dalam ukuran ${image.naturalWidth}×${image.naturalHeight}.`,
+                    `The original photo is ${image.reducedFrom}. This browser can only open it at ${image.naturalWidth}×${image.naturalHeight}.`,
+                  )}
+            </p>
+          )}
+
           {isProcessing && progress && (
             <div className="surface-panel rounded-lg p-4">
               <ProgressBar
                 current={progress.percent}
                 total={100}
                 label={progress.stageLabel}
-                sublabel={`${image.name} · ${pick(activeLevelSpec.name, activeLevelSpec.nameEn)} (${settings.scale}×)`}
+                sublabel={`${image.name} · ${pick(activeLevelSpec.name, activeLevelSpec.nameEn)} (${scaleLabel})`}
               />
               <WakeLockNotice active={wakeLockActive} />
             </div>
@@ -344,10 +343,10 @@ export default function ImageUpscalerPage() {
                           >
                             {result.engineLabel}
                           </span>
-                          {result.fromCache !== undefined && (
+                          {(result.fromCache || (result.fromCache === false && resultModelCached)) && (
                             <span className="rounded border border-white/[0.08] bg-[#17191F] px-2 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
                               {result.fromCache
-                                ? pick('Cache Hit', 'Cache Hit')
+                                ? pick('Model dari Cache', 'Cached Model')
                                 : pick('Model Di-cache', 'Cached Now')}
                             </span>
                           )}
@@ -360,6 +359,14 @@ export default function ImageUpscalerPage() {
                           </span>{' '}
                           · {formatBytes(result.outputSize)}
                         </p>
+                        {hasStaleResult && (
+                          <p className="pl-7 text-xs text-amber-300">
+                            {pick(
+                              'Pengaturan sudah diubah. Hasil ini masih memakai pengaturan sebelumnya.',
+                              'The settings have changed. This result still uses the previous ones.',
+                            )}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -372,15 +379,15 @@ export default function ImageUpscalerPage() {
                           <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                           <span>
                             {pick(
-                              `Unduh ${mimeExt(result.mime).toUpperCase()}`,
-                              `Download ${mimeExt(result.mime).toUpperCase()}`,
+                              `Unduh ${mimeToExt(result.mime).toUpperCase()}`,
+                              `Download ${mimeToExt(result.mime).toUpperCase()}`,
                             )}
                           </span>
                         </button>
                         <ShareFileButton
                           id="sr-image-share-btn"
                           blob={result.blob}
-                          fileName={liveShareFileName}
+                          fileName={resultFileName}
                         />
                       </div>
                     </div>
@@ -390,7 +397,7 @@ export default function ImageUpscalerPage() {
                     beforeUrl={image.previewUrl}
                     afterUrl={result.previewUrl}
                     beforeLabel={`${result.inputWidth}×${result.inputHeight}`}
-                    afterLabel={`${IMAGE_SR_LEVELS[result.level].badge} · ${result.outputWidth}×${result.outputHeight}`}
+                    afterLabel={`${IMAGE_SR_LEVELS[result.settings.level].badge} · ${result.outputWidth}×${result.outputHeight}`}
                     hasAlpha={image.hasAlpha && result.mime !== 'image/jpeg'}
                   />
                 </div>
@@ -493,8 +500,8 @@ export default function ImageUpscalerPage() {
                         {pick('Pengaturan Upscale', 'Upscale Settings')}
                       </p>
                       <p className="truncate font-mono text-[11px] text-[#71717A]">
-                        {activeLevelSpec.badge} · {settings.scale}× ·{' '}
-                        {mimeExt(settings.outputMime).toUpperCase()}
+                        {activeLevelSpec.badge} · {scaleLabel} ·{' '}
+                        {mimeToExt(outputMime).toUpperCase()}
                       </p>
                     </div>
                   </div>
@@ -678,6 +685,15 @@ export default function ImageUpscalerPage() {
                     </div>
                   </fieldset>
 
+                  {outputMime !== settings.outputMime && (
+                    <p data-testid="sr-image-webp-note" className="text-[11px] text-amber-300">
+                      {pick(
+                        `Browser ini tidak bisa menulis WebP, jadi hasilnya ${mimeToExt(outputMime).toUpperCase()}.`,
+                        `This browser cannot write WebP, so the result will be ${mimeToExt(outputMime).toUpperCase()}.`,
+                      )}
+                    </p>
+                  )}
+
                   {!isLosslessPng && (
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
@@ -711,10 +727,11 @@ export default function ImageUpscalerPage() {
                   <FilenameInput
                     id="sr-image-filename-input"
                     testId="sr-image-filename-input"
-                    value={normalizedOutputBase}
-                    onChange={setOutputFileName}
-                    extension={targetExt}
-                    fallbackBase={fallbackBase}
+                    value={typedName}
+                    onChange={setTypedName}
+                    placeholder={suggestedStem}
+                    extension={mimeToExt(outputMime)}
+                    fallbackBase={suggestedStem}
                     timestampDate={result ? new Date(result.completedAt) : undefined}
                     disabled={isProcessing}
                   />
@@ -727,7 +744,7 @@ export default function ImageUpscalerPage() {
                     id="sr-image-start-btn"
                     data-testid="sr-image-start-btn"
                     disabled={isProcessing || isImporting}
-                    onClick={startUpscale}
+                    onClick={() => void startUpscale()}
                     className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A]"
                   >
                     {isProcessing ? (
@@ -743,7 +760,7 @@ export default function ImageUpscalerPage() {
                     ) : (
                       <>
                         <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Upscale {activeLevelSpec.badge} ({settings.scale}×)</span>
+                        <span>Upscale {activeLevelSpec.badge} ({scaleLabel})</span>
                       </>
                     )}
                   </button>
@@ -773,10 +790,10 @@ export default function ImageUpscalerPage() {
             subsummary={
               canDownloadMobile && result
                 ? `${pick('Selesai', 'Done')} · ${formatBytes(result.outputSize)}`
-                : `${activeLevelSpec.badge} · ${settings.scale}×`
+                : `${activeLevelSpec.badge} · ${scaleLabel}`
             }
             actionLabel={
-              canDownloadMobile ? pick('Unduh Hasil', 'Download') : `Upscale ${settings.scale}×`
+              canDownloadMobile ? pick('Unduh Hasil', 'Download') : `Upscale ${scaleLabel}`
             }
             onAction={canDownloadMobile ? downloadResult : startUpscale}
             disabled={isImporting}

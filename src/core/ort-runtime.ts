@@ -1,3 +1,4 @@
+import { tr } from './locale'
 import ortLoaderUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
 
@@ -24,10 +25,16 @@ export function loadOrt(): Promise<OrtModule> {
       ort.env.logLevel = 'error'
       return ort
     },
-    (error: unknown) => {
+    (cause: unknown) => {
       // Offline or an interrupted download: let the next attempt try again
       ortModule = null
-      throw error
+      throw new Error(
+        tr(
+          'Engine AI gagal diunduh. Periksa koneksi internet, lalu muat ulang halaman bila masih gagal.',
+          'The AI engine could not be downloaded. Check your internet connection, and reload the page if it keeps failing.',
+        ),
+        { cause },
+      )
     },
   )
   return ortModule

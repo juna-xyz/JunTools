@@ -49,9 +49,9 @@ export const IMAGE_SR_LEVELS: Record<ImageSrLevelId, ImageSrLevelSpec> = {
     engineBadge: 'AI · ~242 KB',
     algorithm: 'Pre-Denoise + ESPCN 3× + Edge Detail',
     description:
-      'Model neural ringan (~242 KB, cache lokal) dengan pre-denoise tepi-terjaga, tile overlap mulus & detail adaptif yang lebih bersih dari Level 1.',
+      'Model neural ringan (~242 KB + engine AI ~6 MB sekali unduh, cache lokal) dengan pre-denoise tepi-terjaga, tile overlap mulus & detail adaptif yang lebih bersih dari Level 1.',
     descriptionEn:
-      'Lightweight neural SR (~242 KB, locally cached) with edge-preserving pre-denoise, seamless feathered tiling & balanced detail cleaner than Level 1.',
+      'Lightweight neural SR (~242 KB + one-time ~6 MB AI engine, locally cached) with edge-preserving pre-denoise, seamless feathered tiling & balanced detail cleaner than Level 1.',
     allowedScales: [2, 3],
     defaultScaleDesktop: 3,
     defaultScaleMobile: 2,
@@ -84,6 +84,38 @@ export const SR_IMAGE_MAX_PIXELS_MOBILE = 9_000_000 // 9 MP
 export const SR_IMAGE_MAX_EDGE_DESKTOP = 4096
 export const SR_IMAGE_MAX_PIXELS_DESKTOP = 16_000_000 // 16 MP
 
+/** Largest full-scale (3×/4×) picture the AI levels build before fitting it to the target. */
+export const SR_NATIVE_MAX_PIXELS_MOBILE = 36_000_000
+export const SR_NATIVE_MAX_PIXELS_DESKTOP = 64_000_000
+
+/** Pixels of the pictures a level holds at the same time, for the memory figure in the interface. */
+const AI_LEVEL_MEMORY = {
+  'l2-balanced': { nativeScale: 3, tileMobile: 192, tileDesktop: 256, extraTargets: 0 },
+  'l3-ultra': { nativeScale: 4, tileMobile: 96, tileDesktop: 144, extraTargets: 1 },
+} as const
+
+function estimateRamBytes(
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+  level: ImageSrLevelId,
+  isMobile: boolean,
+): number {
+  const base = srcW * srcH * 4 + dstW * dstH * 4
+  // Level 1 keeps one intermediate picture with 16-bit channels
+  if (level === 'l1-fast') return base + dstW * srcH * 8
+  const spec = AI_LEVEL_MEMORY[level]
+  const cap = isMobile ? SR_NATIVE_MAX_PIXELS_MOBILE : SR_NATIVE_MAX_PIXELS_DESKTOP
+  const shrink = Math.min(1, Math.sqrt(cap / (srcW * srcH)) / spec.nativeScale)
+  const nativeW = srcW * shrink * spec.nativeScale
+  const nativeH = srcH * shrink * spec.nativeScale
+  const bandH = Math.min(nativeH, (isMobile ? spec.tileMobile : spec.tileDesktop) * spec.nativeScale)
+  const whileTiling = nativeW * nativeH * 4 + nativeW * bandH * 16
+  const whileFitting = nativeW * nativeH * 4 + dstW * nativeH * 8
+  return base + spec.extraTargets * dstW * dstH * 4 + Math.max(whileTiling, whileFitting)
+}
+
 export interface SafeSrImageTarget {
   requestedWidth: number
   requestedHeight: number
@@ -104,6 +136,7 @@ export function computeSafeSrImageTarget(
   srcHeight: number,
   desiredScale: number,
   isMobile: boolean,
+  level: ImageSrLevelId,
 ): SafeSrImageTarget {
   const maxEdge = isMobile ? SR_IMAGE_MAX_EDGE_MOBILE : SR_IMAGE_MAX_EDGE_DESKTOP
   const maxPixels = isMobile ? SR_IMAGE_MAX_PIXELS_MOBILE : SR_IMAGE_MAX_PIXELS_DESKTOP
@@ -131,10 +164,12 @@ export function computeSafeSrImageTarget(
   const wasClamped = targetWidth < requestedWidth || targetHeight < requestedHeight
   const alreadyAtCap = targetWidth <= safeSrcW && targetHeight <= safeSrcH
 
-  const srcBytes = safeSrcW * safeSrcH * 4
-  const interBytes = targetWidth * safeSrcH * 8 // Q4 Int16Array intermediate
-  const dstBytes = targetWidth * targetHeight * 4
-  const estimatedRamMb = Math.max(1, Math.ceil((srcBytes + interBytes + dstBytes) / (1024 * 1024)))
+  const estimatedRamMb = Math.max(
+    1,
+    Math.ceil(
+      estimateRamBytes(safeSrcW, safeSrcH, targetWidth, targetHeight, level, isMobile) / (1024 * 1024),
+    ),
+  )
 
   return {
     requestedWidth,

@@ -21,14 +21,18 @@ export interface LoadedSrImageInfo {
   previewUrl: string
   naturalWidth: number
   naturalHeight: number
+  /** Has at least one see-through pixel. */
   hasAlpha: boolean
+  /** Several frames, of which only the first is processed. */
+  animated: boolean
+  /** Original size of a HEIC that this browser could only open smaller. */
+  reducedFrom: string | null
   needsMainThreadFallback: boolean
 }
 
 export interface ImageSrResult {
   blob: Blob
   previewUrl: string
-  fileName: string
   mime: ImageSrOutputMime
   inputSize: number
   outputSize: number
@@ -36,11 +40,14 @@ export interface ImageSrResult {
   inputHeight: number
   outputWidth: number
   outputHeight: number
-  level: ImageSrLevelId
+  /** The settings that produced this file, which may differ from the ones on screen by now. */
+  settings: ImageSrSettings
   elapsedMs: number
   engineLabel: string
   fromCache?: boolean
   completedAt: number
+  /** Name used when the user has not typed one. */
+  defaultStem: string
 }
 
 export const DEFAULT_IMAGE_SR_SETTINGS: ImageSrSettings = {

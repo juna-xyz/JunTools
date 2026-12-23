@@ -1,20 +1,15 @@
-import type { ImageSrLevelId } from './image-sr-types'
+import { tr } from '../locale'
 
 /**
- * Pure-TypeScript (zero-DOM) real pixel-level Super Resolution DSP & frequency-detail pipeline
- * shared between `image-sr.worker`, the main-thread Safari fallback, and `ai-sr-engine`.
+ * Pixel-level Super Resolution in plain TypeScript, without DOM access, shared by `image-sr.worker`,
+ * the main-thread fallback and `ai-sr-engine`.
  *
- * Implements 3 distinct, non-mocked enhancement tiers:
- * - Level 1 (`l1-fast`): Fast separable 4-tap Catmull-Rom cubic (`resampleFastBicubic`) +
- *   lightweight 3-row luminance CAS (`applyCasInPlace`).
- * - Level 2 (`l2-balanced`): Edge-preserving 3×3 bilateral pre-denoise + anti-ringing Lanczos-3 +
- *   balanced edge-aware micro-detail.
- * - Level 3 (`l3-ultra`): Edge-preserving pre-denoise + progressive anti-ringing Lanczos-3 +
- *   edge-gradient-damped frequency-separated detail restoration anchored to Lanczos-3 reference.
+ * - Level 1 runs entirely here (`upscaleImagePixels`): separable 4-tap Catmull-Rom cubic plus a light
+ *   3-row luminance CAS.
+ * - Levels 2 and 3 use the denoise, Lanczos-3 and detail passes before and after the AI model.
  */
 
 export interface ImageSrDspOptions {
-  level: ImageSrLevelId
   targetWidth: number
   targetHeight: number
 }
@@ -1176,7 +1171,7 @@ function applyCasInPlace(
 }
 
 /**
- * Executes the selected 3-level Super Resolution pixel pipeline synchronously with periodic
+ * Runs the Level 1 pipeline synchronously with periodic
  * cancellation & progress callbacks. Returns `null` immediately if cancelled.
  */
 export function upscaleImagePixels(
@@ -1186,7 +1181,7 @@ export function upscaleImagePixels(
   options: ImageSrDspOptions,
   callbacks: ImageSrDspCallbacks = {},
 ): Uint8ClampedArray | null {
-  const { level, targetWidth, targetHeight } = options
+  const { targetWidth, targetHeight } = options
   const { onProgress, isCancelled } = callbacks
 
   if (isCancelled?.()) return null
@@ -1194,184 +1189,33 @@ export function upscaleImagePixels(
   const transparent = hasTransparency(srcRgba)
   const workingInput = transparent ? premultiplyAlpha(srcRgba) : srcRgba
 
-  if (level === 'l1-fast') {
-    onProgress?.(5, 'Resampling Fast Bicubic (Level 1)…')
-    const upscaled = resampleFastBicubic(
-      workingInput,
-      srcW,
-      srcH,
-      targetWidth,
-      targetHeight,
-      (f) => onProgress?.(5 + Math.round(f * 78), 'Resampling Fast Bicubic (Level 1)…'),
-      isCancelled,
-    )
-    if (!upscaled) return null
-
-    onProgress?.(85, 'Penajaman cepat CAS…')
-    const ok = applyCasInPlace(
-      upscaled,
-      targetWidth,
-      targetHeight,
-      0.24,
-      0.02,
-      (f) => onProgress?.(85 + Math.round(f * 12), 'Penajaman cepat CAS…'),
-      isCancelled,
-    )
-    if (!ok) return null
-
-    if (transparent) unpremultiplyInPlace(upscaled)
-    onProgress?.(98, 'Menyiapkan hasil gambar…')
-    return upscaled
-  }
-
-  if (level === 'l2-balanced') {
-    onProgress?.(4, 'Bilateral pre-denoise ringan (Level 2)…')
-    const denoised = bilateralDenoise3x3(
-      workingInput,
-      srcW,
-      srcH,
-      10,
-      (f) => onProgress?.(4 + Math.round(f * 14), 'Bilateral pre-denoise ringan (Level 2)…'),
-      isCancelled,
-    )
-    if (!denoised) return null
-
-    onProgress?.(19, 'Anti-Ringing Lanczos-3 (Level 2)…')
-    const upscaled = resampleLanczos3(
-      denoised,
-      srcW,
-      srcH,
-      targetWidth,
-      targetHeight,
-      true,
-      (f) => onProgress?.(19 + Math.round(f * 58), 'Anti-Ringing Lanczos-3 (Level 2)…'),
-      isCancelled,
-    )
-    if (!upscaled) return null
-
-    onProgress?.(78, 'Penajaman detail adaptif (Level 2)…')
-    const ok = applyEdgeAwareMicroDetailInPlace(
-      upscaled,
-      targetWidth,
-      targetHeight,
-      {
-        casStrength: 0.40,
-        deblurAmount: 0.22,
-        noiseFloor: 0.011,
-        maxOvershoot: 0.020,
-      },
-      (f) => onProgress?.(78 + Math.round(f * 19), 'Penajaman detail adaptif (Level 2)…'),
-      isCancelled,
-    )
-    if (!ok) return null
-
-    if (transparent) unpremultiplyInPlace(upscaled)
-    onProgress?.(98, 'Menyiapkan hasil gambar…')
-    return upscaled
-  }
-
-  // Level 3 DSP fallback: Bilateral 3x3 Pre-Denoise -> Progressive Anti-Ringing Lanczos-3 -> Frequency-Separated Detail
-  onProgress?.(3, 'Bilateral pre-denoise tepi-terjaga…')
-  const denoised = bilateralDenoise3x3(
-    workingInput,
-    srcW,
-    srcH,
-    14,
-    (f) => onProgress?.(3 + Math.round(f * 15), 'Bilateral pre-denoise tepi-terjaga…'),
-    isCancelled,
-  )
-  if (!denoised) return null
-
-  const refUpscaled = resampleLanczos3(
+  onProgress?.(5, tr('Memperbesar gambar (Level 1)…', 'Enlarging the picture (Level 1)…'))
+  const upscaled = resampleFastBicubic(
     workingInput,
     srcW,
     srcH,
     targetWidth,
     targetHeight,
-    true,
-    undefined,
+    (f) => onProgress?.(5 + Math.round(f * 78), tr('Memperbesar gambar (Level 1)…', 'Enlarging the picture (Level 1)…')),
     isCancelled,
   )
-  if (!refUpscaled) return null
+  if (!upscaled) return null
 
-  // Compute geometric-mean intermediate dimensions for progressive 2-pass magnification
-  const midW = Math.max(srcW, Math.round(Math.sqrt(srcW * targetWidth)))
-  const midH = Math.max(srcH, Math.round(Math.sqrt(srcH * targetHeight)))
-  const useTwoPass = midW > srcW && midW < targetWidth && midH > srcH && midH < targetHeight
-
-  let stageBuffer: Uint8ClampedArray
-  if (useTwoPass) {
-    onProgress?.(20, 'Lanczos-3 Anti-Ringing Pass 1/2…')
-    const pass1 = resampleLanczos3(
-      denoised,
-      srcW,
-      srcH,
-      midW,
-      midH,
-      true,
-      (f) => onProgress?.(20 + Math.round(f * 25), 'Lanczos-3 Anti-Ringing Pass 1/2…'),
-      isCancelled,
-    )
-    if (!pass1) return null
-
-    const midCasOk = applyCasInPlace(pass1, midW, midH, 0.24, 0.02, undefined, isCancelled)
-    if (!midCasOk) return null
-
-    onProgress?.(46, 'Lanczos-3 Anti-Ringing Pass 2/2…')
-    const pass2 = resampleLanczos3(
-      pass1,
-      midW,
-      midH,
-      targetWidth,
-      targetHeight,
-      true,
-      (f) => onProgress?.(46 + Math.round(f * 32), 'Lanczos-3 Anti-Ringing Pass 2/2…'),
-      isCancelled,
-    )
-    if (!pass2) return null
-    stageBuffer = pass2
-  } else {
-    onProgress?.(20, 'Anti-Ringing Lanczos-3 Resolusi Tinggi…')
-    const singlePass = resampleLanczos3(
-      denoised,
-      srcW,
-      srcH,
-      targetWidth,
-      targetHeight,
-      true,
-      (f) => onProgress?.(20 + Math.round(f * 58), 'Anti-Ringing Lanczos-3 Resolusi Tinggi…'),
-      isCancelled,
-    )
-    if (!singlePass) return null
-    stageBuffer = singlePass
-  }
-
-  if (transparent) {
-    unpremultiplyInPlace(stageBuffer)
-    unpremultiplyInPlace(refUpscaled)
-  }
-
-  onProgress?.(80, 'Restorasi detail frekuensi natural…')
-  const detailOk = applyFrequencySeparatedDetailInPlace(
-    stageBuffer,
-    refUpscaled,
+  onProgress?.(85, tr('Menajamkan gambar…', 'Sharpening the picture…'))
+  const ok = applyCasInPlace(
+    upscaled,
     targetWidth,
     targetHeight,
-    {
-      lowBandAnchor: 0.15,
-      fineBoost: 0.34,
-      midBoost: 0.22,
-      edgeDamping: 7,
-      noiseFloor: 0.009,
-      maxOvershoot: 0.016,
-    },
-    (f) => onProgress?.(80 + Math.round(f * 17), 'Restorasi detail frekuensi natural…'),
+    0.24,
+    0.02,
+    (f) => onProgress?.(85 + Math.round(f * 12), tr('Menajamkan gambar…', 'Sharpening the picture…')),
     isCancelled,
   )
-  if (!detailOk) return null
+  if (!ok) return null
 
-  onProgress?.(98, 'Menyiapkan hasil gambar…')
-  return stageBuffer
+  if (transparent) unpremultiplyInPlace(upscaled)
+  onProgress?.(98, tr('Menyiapkan hasil gambar…', 'Preparing the result…'))
+  return upscaled
 }
 
 /**

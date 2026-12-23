@@ -1,4 +1,5 @@
 import { classifyImageDecodeError, safeCreateImageBitmap } from '../core/bitmap-utils'
+import { setWorkerLocale, tr } from '../core/locale'
 import { assertSafeImageDimensions, clampCanvasDimensions } from '../core/limits'
 import { upscaleImagePixels } from '../core/sr/image-sr-dsp'
 import type { ImageSrOutputMime } from '../core/sr/image-sr-types'
@@ -30,7 +31,7 @@ function compositeWhiteBackgroundInPlace(rgba: Uint8ClampedArray): void {
 async function handleUpscale(
   req: Extract<ImageSrWorkerRequest, { type: 'upscale' }>,
 ): Promise<void> {
-  const { jobId, file, level, targetWidth, targetHeight, outputMime, quality, formatLabel } = req
+  const { jobId, file, targetWidth, targetHeight, outputMime, quality, formatLabel } = req
   const startMs = performance.now()
 
   let bitmap: ImageBitmap
@@ -56,7 +57,7 @@ async function handleUpscale(
     try {
       const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })
       if (!srcCtx) {
-        throw new Error('Context 2D OffscreenCanvas sumber tidak tersedia.')
+        throw new Error('Canvas memory is full')
       }
       srcCtx.drawImage(bitmap, 0, 0, srcW, srcH)
       srcPixels = srcCtx.getImageData(0, 0, srcW, srcH).data
@@ -76,7 +77,7 @@ async function handleUpscale(
       srcPixels,
       srcW,
       srcH,
-      { level, targetWidth: dstW, targetHeight: dstH },
+      { targetWidth: dstW, targetHeight: dstH },
       {
         isCancelled: () => cancelledJobId === jobId,
         onProgress: (percent, stageLabel) => {
@@ -101,33 +102,22 @@ async function handleUpscale(
       type: 'progress',
       jobId,
       percent: 99,
-      stageLabel: 'Mengkodekan file hasil…',
+      stageLabel: tr('Menyimpan gambar hasil…', 'Saving the result…'),
     })
 
     const dstCanvas = new OffscreenCanvas(dstW, dstH)
     try {
       const dstCtx = dstCanvas.getContext('2d')
       if (!dstCtx) {
-        throw new Error('Context 2D OffscreenCanvas target tidak tersedia.')
+        throw new Error('Canvas memory is full')
       }
       const imageData = new ImageData(new Uint8ClampedArray(outputPixels), dstW, dstH)
       dstCtx.putImageData(imageData, 0, 0)
 
-      const clampedQuality = Math.min(1, Math.max(0.1, quality))
-      let finalMime: ImageSrOutputMime = outputMime
-      let outBlob: Blob
-
-      if (finalMime === 'image/png') {
-        outBlob = await dstCanvas.convertToBlob({ type: 'image/png' })
-      } else {
-        outBlob = await dstCanvas.convertToBlob({ type: finalMime, quality: clampedQuality })
-        if (finalMime === 'image/webp' && outBlob.type !== 'image/webp') {
-          finalMime = 'image/jpeg'
-          compositeWhiteBackgroundInPlace(outputPixels)
-          dstCtx.putImageData(new ImageData(new Uint8ClampedArray(outputPixels), dstW, dstH), 0, 0)
-          outBlob = await dstCanvas.convertToBlob({ type: 'image/jpeg', quality: clampedQuality })
-        }
-      }
+      const outBlob = await dstCanvas.convertToBlob({
+        type: outputMime,
+        quality: Math.min(1, Math.max(0.1, quality)),
+      })
 
       const outputBytes = await outBlob.arrayBuffer()
       if (cancelledJobId === jobId) {
@@ -140,7 +130,7 @@ async function handleUpscale(
           type: 'complete',
           jobId,
           outputBytes,
-          outputMime: finalMime,
+          outputMime: outBlob.type as ImageSrOutputMime,
           outputWidth: dstW,
           outputHeight: dstH,
           elapsedMs: Math.round(performance.now() - startMs),
@@ -165,6 +155,7 @@ workerScope.onmessage = (event: MessageEvent<ImageSrWorkerRequest>) => {
   }
 
   if (data.type === 'upscale') {
+    setWorkerLocale(data.locale)
     if (cancelledJobId === data.jobId) {
       cancelledJobId = null
     }

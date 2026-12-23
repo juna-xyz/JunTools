@@ -1,11 +1,12 @@
-import type { ImageSrLevelId, ImageSrOutputMime } from '../core/sr/image-sr-types'
+import type { LocaleCode } from '../core/locale'
+import type { ImageSrOutputMime } from '../core/sr/image-sr-types'
 
 export type ImageSrWorkerRequest =
   | {
       type: 'upscale'
       jobId: string
       file: Blob
-      level: ImageSrLevelId
+      locale: LocaleCode
       targetWidth: number
       targetHeight: number
       outputMime: ImageSrOutputMime

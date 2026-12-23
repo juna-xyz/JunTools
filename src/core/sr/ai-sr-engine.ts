@@ -4,7 +4,9 @@ import {
   bilateralDenoise3x3,
   resizeRgbaLanczos3,
 } from './image-sr-dsp'
+import { SR_NATIVE_MAX_PIXELS_DESKTOP, SR_NATIVE_MAX_PIXELS_MOBILE } from './image-sr-types'
 import { matchesSha256 } from '../integrity'
+import { tr } from '../locale'
 import { canRequestWebGpu, hasHardwareWebGpuAdapter, withTimeout } from '../ort-guard'
 import { detectWasmThreadCount, loadOrt } from '../ort-runtime'
 
@@ -71,8 +73,8 @@ export const AI_SR_MODELS: Record<AiSrModelId, AiSrModelSpec> = {
 const MODEL_CACHE_NAME = 'juntools-sr-models-v1'
 
 export class AiSrAbortedError extends Error {
-  constructor(message = 'Proses AI Super Resolution dibatalkan.') {
-    super(message)
+  constructor() {
+    super('AI Super Resolution cancelled')
     this.name = 'AbortError'
   }
 }
@@ -118,6 +120,8 @@ type OrtSession = import('onnxruntime-web').InferenceSession
 interface CachedSessionEntry {
   session: OrtSession
   backend: AiExecutionBackend
+  /** Settles when the last run on this session does, also after that job was cancelled. */
+  idle: Promise<unknown>
 }
 
 const sessionCache = new Map<AiSrModelId, Promise<CachedSessionEntry>>()
@@ -139,6 +143,42 @@ function hasAlphaTransparency(rgba: Uint8ClampedArray): boolean {
     if (rgba[i] < 255) return true
   }
   return false
+}
+
+/**
+ * Opaque copy in which see-through pixels take the colour of a visible neighbour. Canvas stores them
+ * as black, which the model would otherwise blend into the edge as a dark outline.
+ */
+function fillTransparentPixels(rgba: Uint8ClampedArray, width: number, height: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(rgba)
+  const colors = new Uint32Array(out.buffer)
+  const filled = new Uint8Array(width * height)
+  // Below this alpha the stored colour is too coarse to trust
+  for (let i = 0; i < filled.length; i += 1) filled[i] = rgba[i * 4 + 3] >= 16 ? 1 : 0
+  const take = (to: number, from: number) => {
+    if (!filled[from]) return false
+    colors[to] = colors[from]
+    filled[to] = 1
+    return true
+  }
+  for (let y = 0, i = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1, i += 1) {
+      if (!filled[i]) void ((x > 0 && take(i, i - 1)) || (y > 0 && take(i, i - width)))
+    }
+  }
+  for (let y = height - 1, i = filled.length - 1; y >= 0; y -= 1) {
+    for (let x = width - 1; x >= 0; x -= 1, i -= 1) {
+      if (!filled[i]) void ((x < width - 1 && take(i, i + 1)) || (y < height - 1 && take(i, i + width)))
+    }
+  }
+  for (let i = 3; i < out.length; i += 4) out[i] = 255
+  return out
+}
+
+/** Lets the page repaint and a Cancel click arrive between two long synchronous steps. */
+async function breathe(signal?: AbortSignal): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assertNotAborted(signal)
 }
 
 export async function getAiModelCacheStatus(): Promise<Record<AiSrModelId, boolean>> {
@@ -223,7 +263,12 @@ async function loadModelBytesWithProgress(
   assertNotAborted(signal)
 
   if (!response.ok) {
-    throw new Error(`Gagal mengunduh model AI ${spec.label} (HTTP ${response.status}).`)
+    throw new Error(
+      tr(
+        `Model AI ${spec.label} gagal diunduh (HTTP ${response.status}). Coba lagi sebentar lagi.`,
+        `The AI model ${spec.label} could not be downloaded (HTTP ${response.status}). Try again in a moment.`,
+      ),
+    )
   }
 
   const headerLength = Number(response.headers.get('content-length') ?? 0)
@@ -277,7 +322,12 @@ async function loadModelBytesWithProgress(
   }
 
   if (!(await matchesSha256(bytes, spec.sha256))) {
-    throw new Error(`Model AI ${spec.label} korup atau tidak cocok checksum. Muat ulang halaman lalu coba lagi.`)
+    throw new Error(
+      tr(
+        `Unduhan model AI ${spec.label} tidak utuh. Muat ulang halaman lalu coba lagi.`,
+        `The download of the AI model ${spec.label} is damaged. Reload the page and try again.`,
+      ),
+    )
   }
 
   onProgress?.({
@@ -333,9 +383,16 @@ async function getOrCreateSession(
       percent: 100,
       fromCache: true,
     })
-    const entry = await cached
-    assertNotAborted(signal)
-    return { entry, fromCache: true }
+    try {
+      const entry = await cached
+      assertNotAborted(signal)
+      return { entry, fromCache: true }
+    } catch (err) {
+      // The job that was building this session was cancelled, not this one: build it again
+      if (!(err instanceof AiSrAbortedError) || signal?.aborted) throw err
+      if (sessionCache.get(spec.id) === cached) sessionCache.delete(spec.id)
+      return getOrCreateSession(spec, signal, onProgress)
+    }
   }
 
   const { bytes, fromCache } = await loadModelBytesWithProgress(spec, signal, onProgress)
@@ -375,7 +432,7 @@ async function getOrCreateSession(
           await releaseOrtSession(gpuSession)
           throw new AiSrAbortedError()
         }
-        return { session: gpuSession, backend: 'webgpu' }
+        return { session: gpuSession, backend: 'webgpu', idle: Promise.resolve() }
       }
     }
 
@@ -388,7 +445,7 @@ async function getOrCreateSession(
       await releaseOrtSession(wasmSession)
       throw new AiSrAbortedError()
     }
-    return { session: wasmSession, backend: wasmBackend }
+    return { session: wasmSession, backend: wasmBackend, idle: Promise.resolve() }
   })()
 
   sessionCache.set(spec.id, createPromise)
@@ -410,6 +467,17 @@ async function getOrCreateSession(
     }
     throw err
   }
+}
+
+/** ONNX Runtime refuses a second run on a busy session, so a new job waits for a cancelled tile. */
+async function runWhenIdle(
+  entry: CachedSessionEntry,
+  feeds: Record<string, import('onnxruntime-web').Tensor>,
+): Promise<import('onnxruntime-web').InferenceSession.ReturnType> {
+  await entry.idle
+  const run = entry.session.run(feeds)
+  entry.idle = run.catch(() => undefined)
+  return run
 }
 
 /** Evicts a WebGPU session that failed or hung mid-run so the next lookup builds a WASM one. */
@@ -519,13 +587,26 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
           ? 'balanced'
           : 'natural-ultra'
 
+  // The full 3×/4× image exists in memory before it is fitted to the target: a 12 MP photo would need
+  // 108 MP. Shrinking the input first keeps at least twice the detail of the largest target.
+  const scale = spec.nativeScale
+  const maxNativePixels = isMobile ? SR_NATIVE_MAX_PIXELS_MOBILE : SR_NATIVE_MAX_PIXELS_DESKTOP
+  const shrink = Math.min(1, Math.sqrt(maxNativePixels / (srcWidth * srcHeight)) / scale)
+  const inW = Math.max(1, Math.round(srcWidth * shrink))
+  const inH = Math.max(1, Math.round(srcHeight * shrink))
+  const isTransparent = hasAlphaTransparency(rgba)
+  const opaqueSource = isTransparent ? fillTransparentPixels(rgba, srcWidth, srcHeight) : rgba
+  const input =
+    shrink < 1 ? resizeRgbaLanczos3(opaqueSource, srcWidth, srcHeight, inW, inH) : opaqueSource
+  await breathe(signal)
+
   // Level 2 (`espcn-x3`): apply subtle fast edge-preserving pre-denoise at 1x input before 3x inference
-  let workingRgba: Uint8ClampedArray = rgba
+  let workingRgba: Uint8ClampedArray = input
   if (modelId === 'espcn-x3' && normalizedBoost === 'balanced') {
     const denoised = bilateralDenoise3x3(
-      rgba,
-      srcWidth,
-      srcHeight,
+      input,
+      inW,
+      inH,
       10,
       undefined,
       () => Boolean(signal?.aborted),
@@ -536,9 +617,8 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
     workingRgba = denoised
   }
 
-  const scale = spec.nativeScale
-  const nativeW = srcWidth * scale
-  const nativeH = srcHeight * scale
+  const nativeW = inW * scale
+  const nativeH = inH * scale
   let nativeRgba: Uint8ClampedArray | null = new Uint8ClampedArray(nativeW * nativeH * 4)
 
   const tileBaseSize = isMobile ? spec.tileMobile : spec.tileDesktop
@@ -546,8 +626,8 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   const overlap = isMobile ? (spec.overlapMobile ?? spec.overlap) : spec.overlap
   const ovOut = overlap * scale
 
-  const rowRanges = buildOverlapTileRanges(srcHeight, tileBaseSize, overlap)
-  const colRanges = buildOverlapTileRanges(srcWidth, tileBaseSize, overlap)
+  const rowRanges = buildOverlapTileRanges(inH, tileBaseSize, overlap)
+  const colRanges = buildOverlapTileRanges(inW, tileBaseSize, overlap)
   const rows = rowRanges.length
   const cols = colRanges.length
   const totalTiles = rows * cols
@@ -568,15 +648,15 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   const runTile = async (
     feeds: Record<string, import('onnxruntime-web').Tensor>,
   ): Promise<import('onnxruntime-web').InferenceSession.ReturnType> => {
-    if (entry.backend !== 'webgpu') return entry.session.run(feeds)
+    if (entry.backend !== 'webgpu') return runWhenIdle(entry, feeds)
     try {
-      return await withTimeout(entry.session.run(feeds), WEBGPU_RUN_TIMEOUT_MS, 'WebGPU inference timeout')
+      return await withTimeout(runWhenIdle(entry, feeds), WEBGPU_RUN_TIMEOUT_MS, 'WebGPU inference timeout')
     } catch {
       assertNotAborted(signal)
       webgpuDisabled = true
       await dropFailedGpuSession(spec.id, entry)
       entry = (await getOrCreateSession(spec, signal)).entry
-      return entry.session.run(feeds)
+      return runWhenIdle(entry, feeds)
     }
   }
 
@@ -615,11 +695,11 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
       const nchw = new Float32Array(3 * planeSize)
 
       for (let ly = 0; ly < cropH; ly += 1) {
-        const sy = Math.min(srcHeight - 1, Math.max(0, y0 - padTop + ly))
-        const srcRowOffset = sy * srcWidth * 4
+        const sy = Math.min(inH - 1, Math.max(0, y0 - padTop + ly))
+        const srcRowOffset = sy * inW * 4
         const dstRowOffset = ly * cropW
         for (let lx = 0; lx < cropW; lx += 1) {
-          const sx = Math.min(srcWidth - 1, Math.max(0, x0 - padLeft + lx))
+          const sx = Math.min(inW - 1, Math.max(0, x0 - padLeft + lx))
           const rgbaIdx = srcRowOffset + sx * 4
           const pIdx = dstRowOffset + lx
           nchw[pIdx] = workingRgba[rgbaIdx] / 255
@@ -637,7 +717,9 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
         assertNotAborted(signal)
 
         if (!outputTensor) {
-          throw new Error(`Model ${spec.label} tidak mengembalikan tensor output.`)
+          throw new Error(
+            tr(`Model ${spec.label} tidak memberi hasil.`, `The model ${spec.label} returned no result.`),
+          )
         }
 
         const outData = outputTensor.data as Float32Array
@@ -766,7 +848,7 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
 
   // Release temporary pre-denoised input reference before target resize allocations
   workingRgba = rgba
-  assertNotAborted(signal)
+  await breathe(signal)
 
   let finalRgba: Uint8ClampedArray = nativeRgba
   if (nativeW !== targetWidth || nativeH !== targetHeight) {
@@ -783,7 +865,7 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   let refRgba: Uint8ClampedArray | null = null
 
   if (normalizedBoost === 'balanced') {
-    assertNotAborted(signal)
+    await breathe(signal)
     onProgress?.({
       phase: 'resize',
       percent: 96,
@@ -807,15 +889,15 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
       throw new AiSrAbortedError()
     }
   } else if (normalizedBoost === 'natural-ultra') {
-    assertNotAborted(signal)
+    await breathe(signal)
     onProgress?.({
       phase: 'resize',
       percent: 95,
       backend: entry.backend,
       fromCache,
     })
-    refRgba = resizeRgbaLanczos3(rgba, srcWidth, srcHeight, targetWidth, targetHeight)
-    assertNotAborted(signal)
+    refRgba = resizeRgbaLanczos3(opaqueSource, srcWidth, srcHeight, targetWidth, targetHeight)
+    await breathe(signal)
     onProgress?.({
       phase: 'resize',
       percent: 97,
@@ -844,11 +926,10 @@ export async function runAiSrOnRgba(options: RunAiSrOptions): Promise<RunAiSrRes
   }
 
   // Reapply source alpha cleanly if the input image had transparency
-  if (hasAlphaTransparency(rgba)) {
-    const resizedAlphaSource =
-      refRgba ?? resizeRgbaLanczos3(rgba, srcWidth, srcHeight, targetWidth, targetHeight)
+  if (isTransparent) {
+    refRgba = resizeRgbaLanczos3(rgba, srcWidth, srcHeight, targetWidth, targetHeight)
     for (let i = 3; i < finalRgba.length; i += 4) {
-      finalRgba[i] = resizedAlphaSource[i]
+      finalRgba[i] = refRgba[i]
     }
   }
   refRgba = null

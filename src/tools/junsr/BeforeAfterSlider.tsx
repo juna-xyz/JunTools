@@ -42,13 +42,19 @@ export function BeforeAfterSlider({
   }, [])
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !event.isPrimary) return
     draggingRef.current = true
     event.currentTarget.setPointerCapture(event.pointerId)
-    updateFromClientX(event.clientX)
+    // A finger may be starting a page scroll, so the divider only follows once it moves sideways
+    if (event.pointerType !== 'touch') updateFromClientX(event.clientX)
   }
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current) return
+    if (event.buttons === 0) {
+      draggingRef.current = false
+      return
+    }
     updateFromClientX(event.clientX)
   }
 
@@ -61,10 +67,10 @@ export function BeforeAfterSlider({
   }
 
   const handleSliderKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowLeft') {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
       event.preventDefault()
       setSplitPercent((prev) => Math.max(0, prev - 5))
-    } else if (event.key === 'ArrowRight') {
+    } else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
       event.preventDefault()
       setSplitPercent((prev) => Math.min(100, prev + 5))
     } else if (event.key === 'Home') {
@@ -98,7 +104,7 @@ export function BeforeAfterSlider({
             }`}
           >
             <MoveHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            <span>Split Slider</span>
+            <span>{pick('Geser', 'Split Slider')}</span>
           </button>
 
           <button
@@ -129,7 +135,7 @@ export function BeforeAfterSlider({
           }`}
         >
           <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-          <span>Zoom 200%</span>
+          <span>{pick('Perbesar 2×', 'Enlarge 2×')}</span>
         </button>
       </div>
 
@@ -142,21 +148,24 @@ export function BeforeAfterSlider({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            className={`relative mx-auto flex h-[320px] w-full select-none items-center justify-center overflow-hidden rounded-md border border-white/[0.06] touch-none sm:h-[420px] ${surfaceBg}`}
+            className={`relative mx-auto flex h-[320px] w-full select-none items-center justify-center overflow-hidden rounded-md border border-white/[0.06] touch-pan-y sm:h-[420px] ${surfaceBg}`}
           >
-            {/* Base layer: Upscaled After */}
-            <img
-              src={afterUrl}
-              alt={resolvedAfterAlt}
-              draggable={false}
-              className={`pointer-events-none h-full w-full object-contain transition-transform duration-200 ${
-                zoom2x ? 'scale-[2]' : 'scale-100'
-              }`}
-            />
-
-            {/* Clipped top layer: Original Before */}
+            {/* Each picture is clipped to its own side, so neither shows through a transparent one */}
             <div
-              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{ clipPath: `inset(0 0 0 ${splitPercent}%)` }}
+            >
+              <img
+                src={afterUrl}
+                alt={resolvedAfterAlt}
+                draggable={false}
+                className={`h-full w-full object-contain transition-transform duration-200 ${
+                  zoom2x ? 'scale-[2]' : 'scale-100'
+                }`}
+              />
+            </div>
+
+            <div
               className="pointer-events-none absolute inset-0"
               style={{ clipPath: `inset(0 ${100 - splitPercent}% 0 0)` }}
             >
@@ -172,10 +181,10 @@ export function BeforeAfterSlider({
 
             {/* Corner labels */}
             <span className="pointer-events-none absolute top-2.5 left-2.5 rounded border border-white/[0.12] bg-[#0A0A0C]/85 px-2 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
-              Before · {beforeLabel}
+              {pick('Sebelum', 'Before')} · {beforeLabel}
             </span>
-            <span className="pointer-events-none absolute top-2.5 right-2.5 rounded border border-[#38BDF8]/35 bg-[#0A0A0C]/85 px-2 py-0.5 font-mono text-[10px] text-[#38BDF8]">
-              After · {afterLabel}
+            <span className="pointer-events-none absolute right-2.5 bottom-2.5 sm:top-2.5 sm:bottom-auto rounded border border-[#38BDF8]/35 bg-[#0A0A0C]/85 px-2 py-0.5 font-mono text-[10px] text-[#38BDF8]">
+              {pick('Sesudah', 'After')} · {afterLabel}
             </span>
 
             {/* Vertical Divider & 44x44 Accessible Slider Handle */}
@@ -202,8 +211,8 @@ export function BeforeAfterSlider({
 
           <p className="mt-2 text-center font-mono text-[11px] text-[#71717A]">
             {pick(
-              `Geser garis pemisah (${Math.round(splitPercent)}%) atau aktifkan Zoom 200% untuk inspeksi ketajaman piksel nyata.`,
-              `Drag the divider (${Math.round(splitPercent)}%) or toggle Zoom 200% to inspect pixel sharpness.`,
+              `Geser garis pemisah (${Math.round(splitPercent)}%) atau tekan Perbesar 2× untuk melihat bagian tengah lebih dekat.`,
+              `Drag the divider (${Math.round(splitPercent)}%) or press Enlarge 2× to look closer at the centre.`,
             )}
           </p>
         </div>
@@ -223,7 +232,7 @@ export function BeforeAfterSlider({
               />
             </div>
             <figcaption className="flex items-center justify-between font-mono text-[11px] text-[#A1A1AA]">
-              <span>{pick('Before (Asli)', 'Before (Original)')}</span>
+              <span>{pick('Sebelum (Asli)', 'Before (Original)')}</span>
               <span className="text-[#71717A]">{beforeLabel}</span>
             </figcaption>
           </figure>
@@ -242,7 +251,7 @@ export function BeforeAfterSlider({
               />
             </div>
             <figcaption className="flex items-center justify-between font-mono text-[11px] text-[#38BDF8]">
-              <span>After (Super Resolution)</span>
+              <span>{pick('Sesudah (Super Resolution)', 'After (Super Resolution)')}</span>
               <span>{afterLabel}</span>
             </figcaption>
           </figure>
