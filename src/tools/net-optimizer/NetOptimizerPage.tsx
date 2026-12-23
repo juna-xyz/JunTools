@@ -524,7 +524,7 @@ export default function NetOptimizerPage() {
                     >
                       {PUBLIC_RESOLVERS.map((res) => (
                         <option key={res.id} value={res.id}>
-                          {res.name} — {res.policy}
+                          {res.name} — {pick(res.policy.id, res.policy.en)}
                         </option>
                       ))}
                       <option value="custom">{pick('Kustom (Manual)', 'Custom (Manual)')}</option>

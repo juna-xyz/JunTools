@@ -170,11 +170,11 @@ export default function NetInspectorPage() {
     },
     {
       label: 'OS & Platform',
-      value: `${device.osLabel} (${device.uaChPlatform ?? device.platform})`,
+      value: `${pick(device.osLabel.id, device.osLabel.en)} (${device.uaChPlatform ?? device.platform ?? pick('tidak diekspos', 'not exposed')})`,
     },
     {
       label: 'Browser & Client Hints',
-      value: device.uaChBrands ? `${device.browser} · ${device.uaChBrands}` : device.browser,
+      value: [device.browser ?? pick('Browser lain', 'Other browser'), device.uaChBrands].filter(Boolean).join(' · '),
     },
     {
       label: 'User-Agent',

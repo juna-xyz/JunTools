@@ -1,34 +1,42 @@
 import { useSyncExternalStore } from 'react'
-import {
-  COEP_RESTRICTED_MESSAGE,
-  isCoepRestrictedDohResult,
-  type DohResult,
-} from '../../core/net/doh'
+import type { DohResult } from '../../core/net/doh'
 import {
   inferRegionFromCoordinates,
   inferRegionFromTimeZone,
   isRegionCode,
   type RegionCode,
 } from '../../core/net/region'
-import type { SpeedtestResult } from '../../core/net/speedtest'
+import { createEmptySpeedtestResult, type SpeedtestResult } from '../../core/net/speedtest'
 
-const CONSENT_KEY = 'juntools.junnet.consent.v1'
-const METRICS_KEY = 'juntools.junnet.metrics.v1'
+// Raise the version when the consent text covers more than it did, or the stored shape changes
+const CONSENT_KEY = 'juntools.junnet.consent.v2'
+const METRICS_KEY = 'juntools.junnet.metrics.v2'
+/** Time the browser gets to find a position once permission is given. */
+const GEOLOCATION_TIMEOUT_MS = 15_000
+/** Some browsers never answer when their permission prompt is closed without a choice. */
+const LOCATION_PROMPT_LIMIT_MS = 60_000
 
 export type LocationMode = 'geolocation' | 'timezone' | 'manual'
+export type LocationIssue = 'denied' | 'unavailable' | 'timeout'
 
 export interface JunNetConsentState {
   granted: boolean
   locationMode: LocationMode
   regionCode: RegionCode
-  /** Informational note when geolocation was declined or unavailable and fell back to timezone. */
-  locationNote: string | null
+  /** Why a requested location was not used and the time zone decided instead. */
+  locationIssue: LocationIssue | null
 }
 
 export interface JunNetMetricsSnapshot {
   speedtest: SpeedtestResult | null
   dohResults: DohResult[] | null
-  updatedAt: number | null
+  dohCompletedAt: number | null
+}
+
+const EMPTY_METRICS: JunNetMetricsSnapshot = {
+  speedtest: null,
+  dohResults: null,
+  dohCompletedAt: null,
 }
 
 type Listener = () => void
@@ -40,7 +48,7 @@ function defaultConsentState(): JunNetConsentState {
     granted: false,
     locationMode: 'timezone',
     regionCode: inferRegionFromTimeZone(),
-    locationNote: null,
+    locationIssue: null,
   }
 }
 
@@ -59,65 +67,56 @@ function loadConsentState(): JunNetConsentState {
       parsed.locationMode === 'manual'
         ? parsed.locationMode
         : 'timezone'
+    const issue = parsed.locationIssue
     return {
-      granted: Boolean(parsed.granted),
+      granted: parsed.granted === true,
       locationMode: mode,
       regionCode: region,
-      locationNote: typeof parsed.locationNote === 'string' ? parsed.locationNote : null,
+      locationIssue:
+        issue === 'denied' || issue === 'unavailable' || issue === 'timeout' ? issue : null,
     }
   } catch {
     return defaultConsentState()
   }
 }
 
-function normalizeStoredSpeedtest(raw: SpeedtestResult | null | undefined): SpeedtestResult | null {
-  if (!raw) return null
-  return {
-    ...raw,
-    downloadStats: raw.downloadStats ?? null,
-    uploadStats: raw.uploadStats ?? null,
-    downloadDurationMs: typeof raw.downloadDurationMs === 'number' ? raw.downloadDurationMs : 0,
-    uploadDurationMs: typeof raw.uploadDurationMs === 'number' ? raw.uploadDurationMs : 0,
-  }
+/** Drops anything that does not look like a finished result instead of letting it crash the page. */
+function readStoredSpeedtest(raw: unknown): SpeedtestResult | null {
+  const stored = raw as Partial<SpeedtestResult> | null | undefined
+  if (typeof stored?.finishedAt !== 'number' || !Array.isArray(stored.pingSamplesMs)) return null
+  const empty = createEmptySpeedtestResult()
+  return { ...empty, ...stored, server: { ...empty.server, ...stored.server } }
 }
 
-function normalizeStoredDohResults(raw: unknown): DohResult[] | null {
+function readStoredDohResults(raw: unknown): DohResult[] | null {
   if (!Array.isArray(raw)) return null
-  return raw.map((entry) => {
-    const item = entry as DohResult
-    if (isCoepRestrictedDohResult(item)) {
-      return {
-        ...item,
-        status: 'unsupported',
-        error: COEP_RESTRICTED_MESSAGE,
-      }
-    }
-    return item
-  })
+  const results = raw as Array<Partial<DohResult> | null>
+  return results.every((item) => item?.resolverId && item.status) ? (raw as DohResult[]) : null
 }
 
 function loadMetricsSnapshot(): JunNetMetricsSnapshot {
-  if (typeof window === 'undefined') {
-    return { speedtest: null, dohResults: null, updatedAt: null }
-  }
+  if (typeof window === 'undefined') return EMPTY_METRICS
   try {
     const raw = window.sessionStorage.getItem(METRICS_KEY)
-    if (!raw) return { speedtest: null, dohResults: null, updatedAt: null }
+    if (!raw) return EMPTY_METRICS
     const parsed = JSON.parse(raw) as Partial<JunNetMetricsSnapshot>
     return {
-      speedtest: normalizeStoredSpeedtest(parsed.speedtest),
-      dohResults: normalizeStoredDohResults(parsed.dohResults),
-      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : null,
+      speedtest: readStoredSpeedtest(parsed.speedtest),
+      dohResults: readStoredDohResults(parsed.dohResults),
+      dohCompletedAt: typeof parsed.dohCompletedAt === 'number' ? parsed.dohCompletedAt : null,
     }
   } catch {
-    return { speedtest: null, dohResults: null, updatedAt: null }
+    return EMPTY_METRICS
   }
 }
 
 let consentState: JunNetConsentState = loadConsentState()
 let metricsState: JunNetMetricsSnapshot = loadMetricsSnapshot()
+/** Counts consent changes, so a location answer that arrives after a newer choice is ignored. */
+let consentRevision = 0
 
 function persistConsent(next: JunNetConsentState): void {
+  consentRevision += 1
   consentState = next
   try {
     window.sessionStorage.setItem(CONSENT_KEY, JSON.stringify(next))
@@ -163,99 +162,73 @@ export function useJunNetMetrics(): JunNetMetricsSnapshot {
   return useSyncExternalStore(subscribeMetrics, getMetricsSnapshot, getMetricsSnapshot)
 }
 
-/**
- * Grants consent and optionally requests a one-time coarse Geolocation fix to determine the Wi-Fi
- * regulatory region. Coordinates are converted to a 2-letter region code in memory and discarded
- * immediately. If denied or unsupported, falls back gracefully to timezone inference.
- */
-export async function grantJunNetConsentWithLocation(): Promise<JunNetConsentState> {
-  const tzRegion = inferRegionFromTimeZone()
-
-  if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-    const next: JunNetConsentState = {
-      granted: true,
-      locationMode: 'timezone',
-      regionCode: tzRegion,
-      locationNote: 'Geolocation tidak tersedia di browser ini — menggunakan deteksi zona waktu lokal.',
-    }
-    persistConsent(next)
-    return next
-  }
-
-  const resolved = await new Promise<JunNetConsentState>((resolve) => {
-    let settled = false
-    const finish = (state: JunNetConsentState) => {
-      if (settled) return
-      settled = true
-      resolve(state)
-    }
-
-    const fallbackTimer = setTimeout(() => {
-      finish({
-        granted: true,
+/** Asks the browser for one coarse position and keeps only the region code derived from it. */
+function requestRegionFromLocation(): Promise<Omit<JunNetConsentState, 'granted'>> {
+  return new Promise((resolve) => {
+    const useTimeZone = (locationIssue: LocationIssue) =>
+      resolve({
         locationMode: 'timezone',
-        regionCode: tzRegion,
-        locationNote: 'Permintaan lokasi melebihi batas waktu — menggunakan deteksi zona waktu lokal.',
+        regionCode: inferRegionFromTimeZone(),
+        locationIssue,
       })
-    }, 5_000)
 
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      useTimeZone('unavailable')
+      return
+    }
+    const promptTimer = setTimeout(() => useTimeZone('timeout'), LOCATION_PROMPT_LIMIT_MS)
     try {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          clearTimeout(fallbackTimer)
-          const regionCode = inferRegionFromCoordinates(
-            pos.coords.latitude,
-            pos.coords.longitude,
-          )
-          finish({
-            granted: true,
+          clearTimeout(promptTimer)
+          resolve({
             locationMode: 'geolocation',
-            regionCode,
-            locationNote:
-              'Region Wi-Fi dideteksi satu kali dari lokasi lokal (koordinat mentah langsung dibuang).',
+            regionCode: inferRegionFromCoordinates(pos.coords.latitude, pos.coords.longitude),
+            locationIssue: null,
           })
         },
-        () => {
-          clearTimeout(fallbackTimer)
-          finish({
-            granted: true,
-            locationMode: 'timezone',
-            regionCode: tzRegion,
-            locationNote: 'Izin lokasi dilewati/ditolak — menggunakan deteksi zona waktu lokal.',
-          })
+        (error) => {
+          clearTimeout(promptTimer)
+          useTimeZone(
+            error.code === error.PERMISSION_DENIED
+              ? 'denied'
+              : error.code === error.TIMEOUT
+                ? 'timeout'
+                : 'unavailable',
+          )
         },
         {
           enableHighAccuracy: false,
-          timeout: 4_500,
+          timeout: GEOLOCATION_TIMEOUT_MS,
           maximumAge: 600_000,
         },
       )
     } catch {
-      clearTimeout(fallbackTimer)
-      finish({
-        granted: true,
-        locationMode: 'timezone',
-        regionCode: tzRegion,
-        locationNote: 'Geolocation tidak dapat diakses — menggunakan deteksi zona waktu lokal.',
-      })
+      clearTimeout(promptTimer)
+      useTimeZone('unavailable')
     }
   })
-
-  persistConsent(resolved)
-  return resolved
 }
 
-export function grantJunNetConsentManual(region?: RegionCode): JunNetConsentState {
-  const next: JunNetConsentState = {
+/**
+ * Grants consent and requests a one-time coarse Geolocation fix to determine the Wi-Fi regulatory
+ * region. Coordinates are converted to a region code in memory and discarded immediately. If denied
+ * or unsupported, falls back gracefully to timezone inference.
+ */
+export async function grantJunNetConsentWithLocation(): Promise<void> {
+  const revision = consentRevision
+  const located = await requestRegionFromLocation()
+  if (revision !== consentRevision) return
+  persistConsent({ granted: true, ...located })
+}
+
+export function grantJunNetConsentManual(region: RegionCode): void {
+  persistConsent({
     granted: true,
-    locationMode: region ? 'manual' : 'timezone',
-    regionCode: region ?? inferRegionFromTimeZone(),
-    locationNote: region
-      ? 'Mode manual aktif — izin lokasi dilewati.'
-      : 'Izin lokasi dilewati — menggunakan deteksi zona waktu lokal.',
-  }
-  persistConsent(next)
-  return next
+    locationMode: region === inferRegionFromTimeZone() ? 'timezone' : 'manual',
+    regionCode: region,
+    locationIssue: null,
+  })
 }
 
 export function setJunNetRegion(region: RegionCode): void {
@@ -263,33 +236,29 @@ export function setJunNetRegion(region: RegionCode): void {
     ...consentState,
     locationMode: 'manual',
     regionCode: region,
-    locationNote: 'Region regulasi Wi-Fi dipilih secara manual.',
+    locationIssue: null,
   })
 }
 
+/** Withdraws consent: the tools unmount and stop their requests, and the stored results are deleted. */
 export function resetJunNetConsent(): void {
-  const fresh = defaultConsentState()
-  consentState = fresh
+  consentRevision += 1
+  consentState = defaultConsentState()
+  metricsState = EMPTY_METRICS
   try {
     window.sessionStorage.removeItem(CONSENT_KEY)
+    window.sessionStorage.removeItem(METRICS_KEY)
   } catch {
     // ignore
   }
   consentListeners.forEach((listener) => listener())
+  metricsListeners.forEach((listener) => listener())
 }
 
 export function saveSpeedtestMetrics(speedtest: SpeedtestResult): void {
-  persistMetrics({
-    ...metricsState,
-    speedtest,
-    updatedAt: Date.now(),
-  })
+  persistMetrics({ ...metricsState, speedtest })
 }
 
 export function saveDohMetrics(dohResults: DohResult[]): void {
-  persistMetrics({
-    ...metricsState,
-    dohResults,
-    updatedAt: Date.now(),
-  })
+  persistMetrics({ ...metricsState, dohResults, dohCompletedAt: Date.now() })
 }

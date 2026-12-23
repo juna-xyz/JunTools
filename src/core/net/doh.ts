@@ -1,3 +1,4 @@
+import type { LocalizedText } from './localized'
 import { PUBLIC_RESOLVERS, type PublicResolver, type ResolverId } from './resolvers'
 
 /**
@@ -12,8 +13,10 @@ export const DOH_TIMED_SAMPLES = 3
 const DOH_QUERY_NAME = 'example.com'
 const DOH_TIMEOUT_MS = 6_000
 
-export const COEP_RESTRICTED_MESSAGE =
-  'Resolver tidak menyertakan header CORS/CORP untuk mode crossOriginIsolated, namun tetap tersedia di Network Optimizer.'
+export const COEP_RESTRICTED_MESSAGE: LocalizedText = {
+  id: 'Resolver ini tidak menyertakan header CORS/CORP untuk mode crossOriginIsolated, sehingga tidak diuji. Resolver tetap tersedia di Network Optimizer.',
+  en: 'This resolver does not send CORS/CORP headers for crossOriginIsolated mode, so it is not tested. It stays available in Network Optimizer.',
+}
 
 export type DohStatus = 'ok' | 'opaque' | 'unsupported' | 'error'
 
@@ -28,18 +31,20 @@ export interface DohResult {
   samplesMs: number[]
   averageMs: number | null
   minMs: number | null
-  /** DNS RCODE from the parsed answer (only when CORS-readable). 0 = NOERROR. */
+  /** DNS RCODE from the parsed answers (only when CORS-readable). 0 = every answer was NOERROR. */
   rcode: number | null
   answerCount: number | null
-  error?: string
+  error?: LocalizedText
 }
 
-export function isCoepRestrictedDohResult(result: DohResult): boolean {
-  if (result.status === 'unsupported') return true
-  if (result.status === 'error' && typeof result.error === 'string') {
-    return /CORS\/CORP/i.test(result.error) && /crossOriginIsolated|COEP/i.test(result.error)
-  }
-  return false
+/** A resolver without CORS headers cannot be contacted at all from a cross-origin isolated page. */
+function isTestable(resolver: PublicResolver): boolean {
+  return resolver.corsReadable || !isCrossOriginIsolatedEnv()
+}
+
+/** Hosts that a DoH benchmark in this browser sends queries to, for the consent text. */
+export function getBenchmarkedDohHosts(): string[] {
+  return PUBLIC_RESOLVERS.filter(isTestable).map((resolver) => new URL(resolver.doh).host)
 }
 
 /** Encodes a minimal DNS query message for `name` / type A (RFC 1035 §4). */
@@ -88,6 +93,14 @@ function randomDnsId(): number {
   return buf[0]
 }
 
+class DohResponseError extends Error {
+  readonly text: LocalizedText
+  constructor(text: LocalizedText) {
+    super(text.en)
+    this.text = text
+  }
+}
+
 function linkAbort(parent: AbortSignal | undefined, timeoutMs: number): { signal: AbortSignal; cleanup: () => void } {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), timeoutMs)
@@ -126,9 +139,16 @@ async function timedQuery(
       })
       const body = await response.arrayBuffer()
       const ms = performance.now() - start
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      if (!response.ok) {
+        throw new DohResponseError({
+          id: `Resolver membalas HTTP ${response.status}.`,
+          en: `The resolver replied with HTTP ${response.status}.`,
+        })
+      }
       const header = parseDnsHeader(body)
-      if (!header || header.id !== id) throw new Error('Respons DNS tidak valid')
+      if (!header || header.id !== id) {
+        throw new DohResponseError({ id: 'Respons DNS tidak valid.', en: 'Invalid DNS response.' })
+      }
       return { ms, rcode: header.rcode, answerCount: header.answerCount, opaque: false }
     } catch (corsErr) {
       // Only fall back to no-cors opaque RTT timing when the resolver is known not to emit CORS
@@ -140,23 +160,16 @@ async function timedQuery(
         !linked.aborted
       ) {
         const opaqueStart = performance.now()
-        try {
-          await fetch(url, {
-            method: 'GET',
-            mode: 'no-cors',
-            cache: 'no-store',
-            credentials: 'omit',
-            referrerPolicy: 'no-referrer',
-            signal: linked,
-          })
-          const ms = performance.now() - opaqueStart
-          return { ms, rcode: null, answerCount: null, opaque: true }
-        } catch (opaqueErr) {
-          if (isCrossOriginIsolatedEnv()) {
-            throw new Error(COEP_RESTRICTED_MESSAGE)
-          }
-          throw opaqueErr
-        }
+        await fetch(url, {
+          method: 'GET',
+          mode: 'no-cors',
+          cache: 'no-store',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          signal: linked,
+        })
+        const ms = performance.now() - opaqueStart
+        return { ms, rcode: null, answerCount: null, opaque: true }
       }
       throw corsErr
     }
@@ -165,15 +178,21 @@ async function timedQuery(
   }
 }
 
-export function describeFetchError(error: unknown): string {
-  if (error instanceof DOMException) {
-    if (error.name === 'TimeoutError') return 'Timeout — resolver tidak merespons dalam 6 detik.'
-    if (error.name === 'AbortError') return 'Dihentikan.'
+function describeFetchError(error: unknown): LocalizedText {
+  if (error instanceof DohResponseError) return error.text
+  if (error instanceof DOMException && error.name === 'TimeoutError') {
+    return {
+      id: 'Timeout: resolver tidak merespons dalam 6 detik.',
+      en: 'Timeout: the resolver did not respond within 6 seconds.',
+    }
   }
-  if (error instanceof TypeError) {
-    return 'Permintaan diblokir (CORS/CORP, adblocker, firewall, atau jaringan offline).'
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    return { id: 'Dihentikan.', en: 'Stopped.' }
   }
-  return error instanceof Error ? error.message : 'Kesalahan tidak dikenal.'
+  return {
+    id: 'Permintaan diblokir (CORS/CORP, adblocker, firewall, atau jaringan offline).',
+    en: 'Request blocked (CORS/CORP, ad blocker, firewall, or offline network).',
+  }
 }
 
 export async function benchmarkResolver(
@@ -190,30 +209,27 @@ export async function benchmarkResolver(
     rcode: null,
     answerCount: null,
   }
-  if (isCrossOriginIsolatedEnv() && !resolver.corsReadable) {
-    return {
-      ...base,
-      status: 'unsupported',
-      error: COEP_RESTRICTED_MESSAGE,
-    }
-  }
+  if (!isTestable(resolver)) return { ...base, status: 'unsupported' }
   try {
     // Warm-up: establishes TLS + HTTP/2 connection so it is not counted against the resolver
     await timedQuery(resolver, signal)
-    let last: Awaited<ReturnType<typeof timedQuery>> | null = null
+    const replies: Array<Awaited<ReturnType<typeof timedQuery>>> = []
     for (let i = 0; i < samples; i += 1) {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-      last = await timedQuery(resolver, signal)
-      base.samplesMs.push(last.ms)
+      const reply = await timedQuery(resolver, signal)
+      replies.push(reply)
+      base.samplesMs.push(reply.ms)
     }
     const total = base.samplesMs.reduce((sum, value) => sum + value, 0)
+    // One refused or failed answer is enough to report the resolver as not answering correctly
+    const reported = replies.find((reply) => reply.rcode) ?? replies[replies.length - 1]
     return {
       ...base,
-      status: last?.opaque ? 'opaque' : 'ok',
+      status: replies.some((reply) => reply.opaque) ? 'opaque' : 'ok',
       averageMs: total / base.samplesMs.length,
       minMs: Math.min(...base.samplesMs),
-      rcode: last?.rcode ?? null,
-      answerCount: last?.answerCount ?? null,
+      rcode: reported.rcode,
+      answerCount: reported.answerCount,
     }
   } catch (error) {
     return { ...base, status: 'error', error: describeFetchError(error) }
@@ -230,17 +246,23 @@ export async function benchmarkAllResolvers(
   for (const resolver of resolvers) {
     if (signal?.aborted) break
     const result = await benchmarkResolver(resolver, signal)
+    // Stopped halfway through this resolver: it was not measured
+    if (signal?.aborted) break
     results.push(result)
     onResult(result)
   }
   return results
 }
 
-/** Returns the fastest successful resolver (verified answers preferred, opaque allowed). */
+/**
+ * Fastest resolver that really answered the query. A round trip that cannot be read (opaque) only
+ * counts when no readable answer exists.
+ */
 export function pickFastestResolver(results: readonly DohResult[]): DohResult | null {
-  const valid = results.filter(
-    (result) => (result.status === 'ok' || result.status === 'opaque') && result.averageMs !== null,
+  const verified = results.filter(
+    (result) => result.status === 'ok' && result.rcode === 0 && (result.answerCount ?? 0) > 0,
   )
+  const valid = verified.length ? verified : results.filter((result) => result.status === 'opaque')
   if (!valid.length) return null
   return valid.reduce((best, current) => ((current.averageMs ?? Infinity) < (best.averageMs ?? Infinity) ? current : best))
 }
