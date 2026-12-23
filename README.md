@@ -396,3 +396,11 @@ npm run preview       # Pratinjau build produksi dengan header COOP/COEP
 ## 📄 Lisensi
 
 Proyek ini dirilis untuk keperluan portofolio dan utilitas terbuka di bawah ekosistem **`junspace.dev`**.
+
+---
+
+## 📄 Lisensi
+
+© 2026 **Achmad Arjuna Nur Syahid** ([@juna-xyz](https://github.com/juna-xyz)). Dirilis dengan [GNU GPL v3.0 atau lebih baru](LICENSE).
+
+Kode ini boleh dipakai, dipelajari, dan diubah. Versi yang dibagikan ulang wajib tetap terbuka dengan lisensi yang sama dan **wajib mempertahankan atribusi pembuat** di kode sumber maupun di footer aplikasi, sesuai [NOTICE.md](NOTICE.md). Komponen pihak ketiga memakai lisensinya masing-masing (`public/licenses/`).

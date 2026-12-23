@@ -148,6 +148,14 @@ export function Footer() {
           </p>
           <div className="flex flex-wrap items-center gap-x-4">
             <a
+              href={`${GITHUB_URL}/blob/main/NOTICE.md`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center text-[#A1A1AA] transition-colors hover:text-[#F4F4F5] sm:min-h-0"
+            >
+              © 2026 Achmad Arjuna Nur Syahid · GPL-3.0
+            </a>
+            <a
               href="/licenses/THIRD-PARTY-NOTICES.txt"
               target="_blank"
               rel="noopener"
