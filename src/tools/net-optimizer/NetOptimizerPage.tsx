@@ -95,25 +95,22 @@ export default function NetOptimizerPage() {
     ios: DEFAULT_OS_FILENAMES.ios.fallbackBase,
   })
 
-  const initialPreset = useMemo(
-    () =>
-      computeOptimalPreset({
-        environment: 'home',
-        linkType: 'wifi',
-        region: consent.regionCode,
-        device,
-        dohResults: metrics.dohResults,
-        speedtest: metrics.speedtest,
-      }),
-    // Only used for initial seed; explicit preset button or profile switches recompute cleanly
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  )
+  const initialInput: Parameters<typeof computeOptimalPreset>[0] = {
+    environment: 'home',
+    linkType: 'wifi',
+    region: consent.regionCode,
+    device,
+    dohResults: metrics.dohResults,
+    speedtest: metrics.speedtest,
+  }
 
-  const [config, setConfig] = useState<OptimizerConfig>(initialPreset.config)
-  const [rationale, setRationale] = useState<string[]>(initialPreset.rationale)
-  const [managedApNotice, setManagedApNotice] = useState<string | undefined>(
-    initialPreset.managedApNotice,
+  const [config, setConfig] = useState<OptimizerConfig>(() => computeOptimalPreset(initialInput).config)
+  const [presetInput, setPresetInput] = useState(initialInput)
+  // Recomputed for the texts only, so they follow a language change
+  const { rationale, managedApNotice } = useMemo(
+    () => computeOptimalPreset(presetInput),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [presetInput, locale],
   )
   const [presetBadgeKey, setPresetBadgeKey] = useState<'doh' | 'profile' | null>(null)
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null)
@@ -159,24 +156,28 @@ export default function NetOptimizerPage() {
     return generateOsScripts(effectiveConfig)
   }, [effectiveConfig, mtuInput, pick])
 
-  const tradeoffs = useMemo(() => evaluateTradeoffs(config, environment), [config, environment])
+  const tradeoffs = useMemo(
+    () => evaluateTradeoffs(config, environment),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config, environment, locale],
+  )
 
   const handleApplyOptimalPreset = (
     nextEnv: EnvironmentProfile = environment,
     nextLink: ConnectionLinkType = linkType,
   ) => {
-    const out = computeOptimalPreset({
+    const input: typeof initialInput = {
       environment: nextEnv,
       linkType: nextLink,
       region: consent.regionCode,
       device,
       dohResults: metrics.dohResults,
       speedtest: metrics.speedtest,
-    })
+    }
+    const out = computeOptimalPreset(input)
+    setPresetInput(input)
     setConfig(out.config)
     setMtuInput(String(out.config.mtu))
-    setRationale(out.rationale)
-    setManagedApNotice(out.managedApNotice)
     setPresetBadgeKey(out.usedMeasuredDoh ? 'doh' : 'profile')
     setScriptGeneratedAt(Date.now())
   }
@@ -401,9 +402,9 @@ export default function NetOptimizerPage() {
                             : 'border-white/[0.08] bg-[#0A0A0C]/50 text-[#A1A1AA] hover:border-white/[0.16]'
                         }`}
                       >
-                        <p className="text-xs font-semibold text-[#F4F4F5]">{prof.label}</p>
+                        <p className="text-xs font-semibold text-[#F4F4F5]">{pick(prof.label.id, prof.label.en)}</p>
                         <p className="mt-1 text-[11px] leading-relaxed text-[#71717A]">
-                          {prof.description}
+                          {pick(prof.description.id, prof.description.en)}
                         </p>
                       </button>
                     )
@@ -478,7 +479,7 @@ export default function NetOptimizerPage() {
                       <li key={line}>{line}</li>
                     ))}
                   </ul>
-                  <p className="pt-1 text-[11px] text-[#71717A]">{regDomain.caveat}</p>
+                  <p className="pt-1 text-[11px] text-[#71717A]">{pick(regDomain.caveat.id, regDomain.caveat.en)}</p>
                 </div>
               </section>
 
@@ -873,8 +874,8 @@ export default function NetOptimizerPage() {
                 </div>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
                   {pick(
-                    'Tinjau perintah di bawah sebelum menyalin atau mengunduh. Seluruh argumen divalidasi ketat dan selalu memiliki perintah rollback ke DHCP otomatis.',
-                    'Review the commands below before copying or downloading. Every argument is strictly validated and always includes an automatic DHCP rollback command.',
+                    'Tinjau perintah di bawah sebelum menyalin atau mengunduh. Seluruh argumen divalidasi ketat dan selalu disertai perintah untuk mengembalikan semua perubahan.',
+                    'Review the commands below before copying or downloading. Every argument is strictly validated and always comes with the commands to undo every change.',
                   )}
                 </p>
               </div>

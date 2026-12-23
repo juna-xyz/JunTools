@@ -19,6 +19,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<LocaleCode>(readStoredLocale)
   const [autoTimestamp, setAutoTimestampState] = useState<boolean>(readStoredAutoTimestamp)
 
+  // Before the children render, because core modules read the language from the document
+  if (document.documentElement.lang !== locale) applyLocaleToDocument(locale)
+
   useEffect(() => {
     applyThemeToDocument(theme)
     try {
@@ -29,7 +32,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [theme])
 
   useEffect(() => {
-    applyLocaleToDocument(locale)
     try {
       window.localStorage.setItem(LOCALE_STORAGE_KEY, locale)
     } catch {

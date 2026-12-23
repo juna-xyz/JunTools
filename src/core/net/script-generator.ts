@@ -1,3 +1,4 @@
+import { tr } from '../locale'
 import type { OptimizerConfig } from './optimizer'
 import {
   isValidIPv4,
@@ -87,10 +88,6 @@ function quoteShellSingle(value: string): string {
   return `'${stripControlAndNewlines(value).replace(/'/g, "'\\''")}'`
 }
 
-function sanitizeDoubleQuotedShellText(value: string): string {
-  return stripControlAndNewlines(value).replace(/[`$"\\!]/g, '')
-}
-
 function safeBoundedInt(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isInteger(value) || value < min || value > max) {
     return fallback
@@ -137,26 +134,26 @@ export function validateOptimizerConfig(config: OptimizerConfig): {
   const rawMacIf = typeof config.interfaceMacOs === 'string' ? config.interfaceMacOs : ''
   const rawLinIf = typeof config.interfaceLinux === 'string' ? config.interfaceLinux : ''
 
-  const p4 = validateDnsServer(rawP4, 'DNS Utama (IPv4)', true)
+  const p4 = validateDnsServer(rawP4, tr('DNS Utama (IPv4)', 'Primary DNS (IPv4)'), true)
   if (!p4.ok) errors.dnsPrimaryV4 = p4.error
-  else if (!isValidIPv4(p4.value)) errors.dnsPrimaryV4 = 'DNS Utama (IPv4) harus berupa alamat IPv4 valid.'
+  else if (!isValidIPv4(p4.value)) errors.dnsPrimaryV4 = tr('DNS Utama (IPv4) harus berupa alamat IPv4 valid.', 'Primary DNS (IPv4) must be a valid IPv4 address.')
 
-  const s4 = validateDnsServer(rawS4, 'DNS Sekunder (IPv4)', false)
+  const s4 = validateDnsServer(rawS4, tr('DNS Sekunder (IPv4)', 'Secondary DNS (IPv4)'), false)
   if (!s4.ok) errors.dnsSecondaryV4 = s4.error
   else if (s4.value && !isValidIPv4(s4.value)) {
-    errors.dnsSecondaryV4 = 'DNS Sekunder (IPv4) harus berupa alamat IPv4 valid.'
+    errors.dnsSecondaryV4 = tr('DNS Sekunder (IPv4) harus berupa alamat IPv4 valid.', 'Secondary DNS (IPv4) must be a valid IPv4 address.')
   }
 
-  const p6 = validateDnsServer(rawP6, 'DNS Utama (IPv6)', false)
+  const p6 = validateDnsServer(rawP6, tr('DNS Utama (IPv6)', 'Primary DNS (IPv6)'), false)
   if (!p6.ok) errors.dnsPrimaryV6 = p6.error
   else if (p6.value && !isValidIPv6(p6.value)) {
-    errors.dnsPrimaryV6 = 'DNS Utama (IPv6) harus berupa alamat IPv6 valid.'
+    errors.dnsPrimaryV6 = tr('DNS Utama (IPv6) harus berupa alamat IPv6 valid.', 'Primary DNS (IPv6) must be a valid IPv6 address.')
   }
 
-  const s6 = validateDnsServer(rawS6, 'DNS Sekunder (IPv6)', false)
+  const s6 = validateDnsServer(rawS6, tr('DNS Sekunder (IPv6)', 'Secondary DNS (IPv6)'), false)
   if (!s6.ok) errors.dnsSecondaryV6 = s6.error
   else if (s6.value && !isValidIPv6(s6.value)) {
-    errors.dnsSecondaryV6 = 'DNS Sekunder (IPv6) harus berupa alamat IPv6 valid.'
+    errors.dnsSecondaryV6 = tr('DNS Sekunder (IPv6) harus berupa alamat IPv6 valid.', 'Secondary DNS (IPv6) must be a valid IPv6 address.')
   }
 
   const dot = validateHostname(rawDot, 'Hostname DoT / Private DNS', false)
@@ -170,13 +167,13 @@ export function validateOptimizerConfig(config: OptimizerConfig): {
   )
   if (!mtuRes.ok) errors.mtu = mtuRes.error
 
-  const winIf = validateInterfaceName(rawWinIf, 'Nama Interface Windows')
+  const winIf = validateInterfaceName(rawWinIf, tr('Nama Interface Windows', 'Windows interface name'))
   if (!winIf.ok) errors.interfaceWindows = winIf.error
 
-  const macIf = validateInterfaceName(rawMacIf, 'Nama Layanan macOS')
+  const macIf = validateInterfaceName(rawMacIf, tr('Nama Layanan macOS', 'macOS service name'))
   if (!macIf.ok) errors.interfaceMacOs = macIf.error
 
-  const linIf = validateInterfaceName(rawLinIf, 'Nama Koneksi Linux (nmcli)')
+  const linIf = validateInterfaceName(rawLinIf, tr('Nama Koneksi Linux (nmcli)', 'Linux connection name (nmcli)'))
   if (!linIf.ok) errors.interfaceLinux = linIf.error
 
   if (
@@ -189,7 +186,7 @@ export function validateOptimizerConfig(config: OptimizerConfig): {
     config.channel < 1 ||
     config.channel > 233
   ) {
-    errors.wifi = 'Parameter band, kanal, atau lebar kanal Wi-Fi tidak valid.'
+    errors.wifi = tr('Parameter band, kanal, atau lebar kanal Wi-Fi tidak valid.', 'The Wi-Fi band, channel or channel width is invalid.')
   }
 
   if (Object.keys(errors).length > 0) {
@@ -217,6 +214,15 @@ export function validateOptimizerConfig(config: OptimizerConfig): {
   }
 }
 
+/** Comment lines on how to undo exactly what the script changed. */
+function undoBlock(commands: readonly string[]): string[] {
+  return [
+    '',
+    `# ${tr('Untuk mengembalikan semua perubahan, jalankan', 'To undo every change, run')}:`,
+    ...commands.map((command) => `#   ${command}`),
+  ]
+}
+
 function buildWindowsScript(v: ValidatedConfig): string {
   const dnsServers = [v.dnsPrimaryV4, v.dnsSecondaryV4, v.dnsPrimaryV6, v.dnsSecondaryV6].filter(Boolean)
   const quotedServers = dnsServers.map((ip) => quotePowerShellSingle(ip)).join(', ')
@@ -225,60 +231,70 @@ function buildWindowsScript(v: ValidatedConfig): string {
   const safeWidth = ALLOWED_WIDTHS.has(v.channelWidth) ? v.channelWidth : 80
   const safeMtu = safeBoundedInt(v.mtu, 576, 9000, 1500)
   const quotedWinIf = quotePowerShellSingle(v.interfaceWindows)
+  const undo = [`Set-DnsClientServerAddress -InterfaceAlias ${quotedWinIf} -ResetServerAddresses`]
 
+  // ASCII only: Windows PowerShell 5.1 reads a file without BOM in the local code page
   const lines: string[] = [
     '#Requires -RunAsAdministrator',
-    '# JunNet Network Optimizer — Windows PowerShell Script',
-    '# Review seluruh perintah di bawah sebelum menjalankan di PowerShell (Run as Administrator).',
-    `# Target Wi-Fi router (konfigurasi di admin router): Band ${safeBand} GHz | Ch ${safeChannel} | Width ${safeWidth} MHz`,
+    '# JunNet Network Optimizer - Windows PowerShell',
+    `# ${tr('Baca seluruh perintah di bawah sebelum menjalankannya sebagai Administrator', 'Read every command below before running it as Administrator')}:`,
+    `#   ${tr('klik kanan Start > Terminal (Admin), lalu', 'right-click Start > Terminal (Admin), then')}`,
+    '#   powershell -ExecutionPolicy Bypass -File .\\junnet-optimize-windows.ps1',
+    `# ${tr('Target router Wi-Fi (atur di halaman admin router)', 'Wi-Fi router target (set it on the router admin page)')}: ${safeBand} GHz | Ch ${safeChannel} | ${safeWidth} MHz`,
     '',
     "$ErrorActionPreference = 'Stop'",
     `$InterfaceAlias = ${quotedWinIf}`,
     `$DnsServers = @(${quotedServers})`,
     '',
-    'Write-Host "[1/4] Menerapkan DNS ke interface: $InterfaceAlias" -ForegroundColor Cyan',
+    `Write-Host "[1/4] ${tr('Menerapkan DNS ke interface', 'Applying DNS to interface')}: $InterfaceAlias" -ForegroundColor Cyan`,
     'Set-DnsClientServerAddress -InterfaceAlias $InterfaceAlias -ServerAddresses $DnsServers',
   ]
 
   if (v.dohTemplate) {
     lines.push(
       '',
-      'Write-Host "[2/4] Mendaftarkan DNS-over-HTTPS (Windows 11, opsional)" -ForegroundColor Cyan',
+      `Write-Host "[2/4] ${tr('Mengaktifkan DNS-over-HTTPS (Windows 11)', 'Enabling DNS-over-HTTPS (Windows 11)')}" -ForegroundColor Cyan`,
       'if (Get-Command Add-DnsClientDohServerAddress -ErrorAction SilentlyContinue) {',
+      `  $Doh = @{ DohTemplate = ${quotePowerShellSingle(v.dohTemplate)}; AllowFallbackToUdp = $true; AutoUpgrade = $true }`,
       '  foreach ($ip in $DnsServers) {',
-      '    try {',
-      `      Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate ${quotePowerShellSingle(v.dohTemplate)} -AllowFallbackToUdp $true -AutoUpgrade $true -ErrorAction Stop`,
-      '    } catch {',
-      '      Write-Warning "DoH untuk $ip sudah terdaftar atau dilewati: $($_.Exception.Message)"',
+      `    # ${tr('Windows sudah mengenal server populer, tetapi belum memakai DoH untuknya', 'Windows already knows popular servers but does not use DoH for them yet')}`,
+      '    if (Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue) {',
+      '      Set-DnsClientDohServerAddress -ServerAddress $ip @Doh',
+      '    } else {',
+      '      Add-DnsClientDohServerAddress -ServerAddress $ip @Doh',
       '    }',
       '  }',
+      '} else {',
+      `  Write-Warning "${tr('Versi Windows ini tidak mendukung DoH, jadi DNS tetap tidak terenkripsi.', 'This Windows version has no DoH support, so DNS stays unencrypted.')}"`,
       '}',
     )
+    undo.push(
+      `${quotedServers} | ForEach-Object { Set-DnsClientDohServerAddress -ServerAddress $_ -AutoUpgrade $false -AllowFallbackToUdp $false }`,
+    )
   } else {
-    lines.push('', '# [2/4] URL DoH kosong — lewati registrasi DoH Windows 11.')
+    lines.push('', `# [2/4] ${tr('URL DoH kosong, DoH tidak diatur.', 'The DoH URL is empty, DoH is not set up.')}`)
   }
 
   if (v.applyMtu) {
     lines.push(
       '',
-      `Write-Host "[3/4] Mengatur MTU IPv4 menjadi ${safeMtu}" -ForegroundColor Cyan`,
+      `Write-Host "[3/4] ${tr('Mengatur MTU IPv4 menjadi', 'Setting the IPv4 MTU to')} ${safeMtu}" -ForegroundColor Cyan`,
       `netsh interface ipv4 set subinterface "$InterfaceAlias" mtu=${safeMtu} store=persistent`,
+      `if ($LASTEXITCODE -ne 0) { throw "${tr('MTU gagal diatur.', 'The MTU could not be set.')}" }`,
     )
+    undo.push(`netsh interface ipv4 set subinterface ${quotedWinIf} mtu=1500 store=persistent`)
   } else {
-    lines.push(
-      '',
-      `# [3/4] MTU tetap default OS (opsional ubah manual: netsh interface ipv4 set subinterface ${quotedWinIf} mtu=${safeMtu} store=persistent)`,
-    )
+    lines.push('', `# [3/4] ${tr('MTU tidak diubah.', 'The MTU is not changed.')}`)
   }
 
   lines.push(
     '',
-    'Write-Host "[4/4] Membersihkan DNS cache & memindai SSID sekitar" -ForegroundColor Cyan',
+    `Write-Host "[4/4] ${tr('Membersihkan cache DNS dan menampilkan Wi-Fi sekitar', 'Clearing the DNS cache and listing nearby Wi-Fi')}" -ForegroundColor Cyan`,
     'Clear-DnsClientCache',
     'netsh wlan show networks mode=bssid',
     '',
-    'Write-Host "Selesai. Gunakan perintah di bawah jika ingin kembali ke DNS DHCP otomatis:" -ForegroundColor Green',
-    `# Set-DnsClientServerAddress -InterfaceAlias ${quotedWinIf} -ResetServerAddresses`,
+    `Write-Host "${tr('Selesai. Cara mengembalikan pengaturan ada di akhir file ini.', 'Done. How to undo the changes is at the end of this file.')}" -ForegroundColor Green`,
+    ...undoBlock(undo),
   )
 
   return `${lines.join('\n')}\n`
@@ -292,49 +308,49 @@ function buildMacOsScript(v: ValidatedConfig): string {
   const safeWidth = ALLOWED_WIDTHS.has(v.channelWidth) ? v.channelWidth : 80
   const safeMtu = safeBoundedInt(v.mtu, 576, 9000, 1500)
   const quotedMacIf = quoteShellSingle(v.interfaceMacOs)
-  const safeMacEchoLabel = sanitizeDoubleQuotedShellText(v.interfaceMacOs)
+  const undo = [`sudo networksetup -setdnsservers ${quotedMacIf} Empty`]
 
   const lines: string[] = [
     '#!/usr/bin/env bash',
-    '# JunNet Network Optimizer — macOS Shell Script',
-    '# Review perintah sebelum menjalankan: chmod +x junnet-optimize-macos.sh && ./junnet-optimize-macos.sh',
-    `# Target Wi-Fi router (konfigurasi di admin router): Band ${safeBand} GHz | Ch ${safeChannel} | Width ${safeWidth} MHz`,
+    '# JunNet Network Optimizer - macOS',
+    `# ${tr('Baca seluruh perintah sebelum menjalankan', 'Read every command before running')}: bash junnet-optimize-macos.sh`,
+    `# ${tr('Target router Wi-Fi (atur di halaman admin router)', 'Wi-Fi router target (set it on the router admin page)')}: ${safeBand} GHz | Ch ${safeChannel} | ${safeWidth} MHz`,
+    `# ${tr('Catatan: DNS ini tidak terenkripsi. Untuk DNS terenkripsi, pasang profil .mobileconfig dari tab iOS.', 'Note: this DNS is not encrypted. For encrypted DNS install the .mobileconfig profile from the iOS tab.')}`,
     '',
     'set -euo pipefail',
     `SERVICE_NAME=${quotedMacIf}`,
     '',
-    'echo "[1/3] Menerapkan DNS ke layanan jaringan: ${SERVICE_NAME}"',
+    `echo "[1/3] ${tr('Menerapkan DNS ke layanan jaringan', 'Applying DNS to network service')}: \${SERVICE_NAME}"`,
     `sudo networksetup -setdnsservers "$SERVICE_NAME" ${quotedArgs}`,
   ]
 
   if (v.applyMtu) {
+    const findDevice =
+      'HW_DEV="$(networksetup -listallhardwareports | awk -v svc="$SERVICE_NAME" \'$0 == "Hardware Port: " svc { found=1; next } found && /^Device:/ { print $2; exit }\')"'
     lines.push(
       '',
-      `echo "[2/3] Mencari device hardware untuk ${safeMacEchoLabel} & mengatur MTU ${safeMtu}"`,
-      'HW_DEV="$(networksetup -listallhardwareports | awk -v svc="$SERVICE_NAME" \'$0 == "Hardware Port: " svc { found=1; next } found && /^Device:/ { print $2; exit }\')"',
+      `echo "[2/3] ${tr('Mengatur MTU menjadi', 'Setting the MTU to')} ${safeMtu}"`,
+      findDevice,
       'if [[ -n "${HW_DEV:-}" ]]; then',
       `  sudo networksetup -setMTU "$HW_DEV" ${safeMtu}`,
       'else',
-      '  echo "Peringatan: device hardware tidak ditemukan, MTU dilewati."',
+      `  echo "${tr('Peringatan: perangkat jaringan tidak ditemukan, MTU tidak diubah.', 'Warning: network device not found, the MTU was not changed.')}"`,
       'fi',
     )
+    undo.push(`SERVICE_NAME=${quotedMacIf}; ${findDevice}; sudo networksetup -setMTU "$HW_DEV" 1500`)
   } else {
-    lines.push(
-      '',
-      `# [2/3] MTU tetap default macOS (target: ${safeMtu}; jika ingin set manual: sudo networksetup -setMTU en0 ${safeMtu})`,
-    )
+    lines.push('', `# [2/3] ${tr('MTU tidak diubah.', 'The MTU is not changed.')}`)
   }
 
   lines.push(
     '',
-    'echo "[3/3] Membersihkan DNS cache & menampilkan diagnostik Wi-Fi"',
+    `echo "[3/3] ${tr('Membersihkan cache DNS dan menampilkan info Wi-Fi', 'Clearing the DNS cache and showing Wi-Fi details')}"`,
     'sudo dscacheutil -flushcache',
-    'sudo killall -HUP mDNSResponder',
-    '# Catatan: utilitas `airport` sudah dihapus di macOS Sonoma+, gunakan system_profiler:',
-    'system_profiler SPAirPortDataType | sed -n \'/Current Network Information:/,+25p\'',
+    'sudo killall -HUP mDNSResponder || true',
+    "system_profiler SPAirPortDataType | grep -A 12 'Current Network Information:' || true",
     '',
-    'echo "Selesai. Untuk kembali ke DNS DHCP otomatis:"',
-    `# sudo networksetup -setdnsservers ${quotedMacIf} Empty`,
+    `echo "${tr('Selesai. Cara mengembalikan pengaturan ada di akhir file ini.', 'Done. How to undo the changes is at the end of this file.')}"`,
+    ...undoBlock(undo),
   )
 
   return `${lines.join('\n')}\n`
@@ -348,17 +364,20 @@ function buildLinuxScript(v: ValidatedConfig): string {
   const safeWidth = ALLOWED_WIDTHS.has(v.channelWidth) ? v.channelWidth : 80
   const safeMtu = safeBoundedInt(v.mtu, 576, 9000, 1500)
   const quotedLinIf = quoteShellSingle(v.interfaceLinux)
+  const undo = [`nmcli connection modify ${quotedLinIf} ipv4.dns '' ipv4.ignore-auto-dns no`]
 
   const lines: string[] = [
     '#!/usr/bin/env bash',
-    '# JunNet Network Optimizer — Linux (NetworkManager / systemd-resolved)',
-    '# Review sebelum menjalankan: chmod +x junnet-optimize-linux.sh && ./junnet-optimize-linux.sh',
-    `# Target Wi-Fi router (konfigurasi di admin router): Band ${safeBand} GHz | Ch ${safeChannel} | Width ${safeWidth} MHz`,
+    '# JunNet Network Optimizer - Linux (NetworkManager)',
+    `# ${tr('Baca seluruh perintah sebelum menjalankan', 'Read every command before running')}: bash junnet-optimize-linux.sh`,
+    `# ${tr('Nama profil koneksi bisa dilihat dengan', 'List your connection profile names with')}: nmcli connection show`,
+    `# ${tr('Target router Wi-Fi (atur di halaman admin router)', 'Wi-Fi router target (set it on the router admin page)')}: ${safeBand} GHz | Ch ${safeChannel} | ${safeWidth} MHz`,
+    `# ${tr('Catatan: DNS ini tidak terenkripsi.', 'Note: this DNS is not encrypted.')}`,
     '',
     'set -euo pipefail',
     `CON_NAME=${quotedLinIf}`,
     '',
-    'echo "[1/3] Menerapkan DNS IPv4 via nmcli ke profil: ${CON_NAME}"',
+    `echo "[1/3] ${tr('Menerapkan DNS ke profil', 'Applying DNS to profile')}: \${CON_NAME}"`,
     `nmcli connection modify "$CON_NAME" ipv4.dns ${quoteShellSingle(v4List)} ipv4.ignore-auto-dns yes`,
   ]
 
@@ -366,29 +385,29 @@ function buildLinuxScript(v: ValidatedConfig): string {
     lines.push(
       `nmcli connection modify "$CON_NAME" ipv6.dns ${quoteShellSingle(v6List)} ipv6.ignore-auto-dns yes`,
     )
+    undo.push(`nmcli connection modify ${quotedLinIf} ipv6.dns '' ipv6.ignore-auto-dns no`)
   }
 
   if (v.applyMtu) {
-    lines.push(
-      '',
-      `echo "[2/3] Mengatur MTU menjadi ${safeMtu}"`,
-      `nmcli connection modify "$CON_NAME" 802-11-wireless.mtu ${safeMtu} 2>/dev/null || nmcli connection modify "$CON_NAME" 802-3-ethernet.mtu ${safeMtu}`,
-    )
+    const setMtu = (name: string, mtu: number) =>
+      `nmcli connection modify ${name} 802-11-wireless.mtu ${mtu} 2>/dev/null || nmcli connection modify ${name} 802-3-ethernet.mtu ${mtu}`
+    lines.push('', `echo "[2/3] ${tr('Mengatur MTU menjadi', 'Setting the MTU to')} ${safeMtu}"`, setMtu('"$CON_NAME"', safeMtu))
+    undo.push(setMtu(quotedLinIf, 0))
   } else {
-    lines.push('', `# [2/3] MTU tetap default NetworkManager (target referensi: ${safeMtu}).`)
+    lines.push('', `# [2/3] ${tr('MTU tidak diubah.', 'The MTU is not changed.')}`)
   }
+  undo.push(`nmcli connection up ${quotedLinIf}`)
 
   lines.push(
     '',
-    'echo "[3/3] Mengaktifkan ulang profil, membersihkan cache, & memindai Wi-Fi"',
+    `echo "[3/3] ${tr('Mengaktifkan ulang profil dan membersihkan cache DNS', 'Restarting the profile and clearing the DNS cache')}"`,
     'nmcli connection up "$CON_NAME"',
-    'if command -v resolvectl >/dev/null 2>&1; then',
-    '  sudo resolvectl flush-caches',
-    'fi',
-    'nmcli dev wifi list',
+    `# ${tr('Langkah berikut opsional: tidak semua sistem punya systemd-resolved atau Wi-Fi', 'The next steps are optional: not every system has systemd-resolved or Wi-Fi')}`,
+    'resolvectl flush-caches 2>/dev/null || true',
+    'nmcli device wifi list 2>/dev/null || true',
     '',
-    'echo "Selesai. Untuk kembali ke DNS otomatis (DHCP):"',
-    `# nmcli connection modify ${quotedLinIf} ipv4.dns '' ipv4.ignore-auto-dns no && nmcli connection up ${quotedLinIf}`,
+    `echo "${tr('Selesai. Cara mengembalikan pengaturan ada di akhir file ini.', 'Done. How to undo the changes is at the end of this file.')}"`,
+    ...undoBlock(undo),
   )
 
   return `${lines.join('\n')}\n`
@@ -490,19 +509,19 @@ export function generateOsScripts(config: OptimizerConfig): ScriptGenerationOutc
       android: {
         dotHostname: v.dotHostname,
         steps: [
-          'Buka Pengaturan (Settings) → Jaringan & Internet (atau Koneksi → Pengaturan koneksi lainnya).',
-          'Pilih DNS Pribadi (Private DNS) → Nama host penyedia DNS pribadi.',
+          tr('Buka Pengaturan (Settings) → Jaringan & Internet (atau Koneksi → Pengaturan koneksi lainnya).', 'Open Settings → Network & internet (or Connections → More connection settings).'),
+          tr('Pilih DNS Pribadi (Private DNS) → Nama host penyedia DNS pribadi.', 'Choose Private DNS → Private DNS provider hostname.'),
           v.dotHostname
-            ? `Tempel hostname berikut lalu ketuk Simpan: ${v.dotHostname}`
-            : 'Isi hostname DoT penyedia DNS Anda (Android Private DNS membutuhkan hostname TLS, bukan alamat IP mentah).',
+            ? tr(`Tempel hostname berikut lalu ketuk Simpan: ${v.dotHostname}`, `Paste this hostname, then tap Save: ${v.dotHostname}`)
+            : tr('Isi hostname DoT penyedia DNS Anda (Android Private DNS membutuhkan hostname TLS, bukan alamat IP mentah).', 'Enter the DoT hostname of your DNS provider (Android Private DNS needs a TLS hostname, not an IP address).'),
         ],
       },
       ios: {
         dotHostname: v.dotHostname,
         dnsList,
         steps: [
-          'Opsi 1 (Per Wi-Fi): Buka Pengaturan → Wi-Fi → ikon (i) di jaringan Anda → Konfigurasi DNS → Manual → masukkan alamat DNS di atas.',
-          'Opsi 2 (DNS Terenkripsi Sistem): Unduh profil .mobileconfig lokal di bawah menggunakan Safari, lalu buka Pengaturan → Umum → VPN & Manajemen Perangkat untuk memasangnya (profil tidak bertanda tangan karena dibuat 100% lokal di browser Anda).',
+          tr('Opsi 1 (Per Wi-Fi): Buka Pengaturan → Wi-Fi → ikon (i) di jaringan Anda → Konfigurasi DNS → Manual → masukkan alamat DNS di atas.', 'Option 1 (per Wi-Fi network): open Settings → Wi-Fi → the (i) icon of your network → Configure DNS → Manual → enter the DNS addresses above.'),
+          tr('Opsi 2 (DNS Terenkripsi Sistem): Unduh profil .mobileconfig di atas menggunakan Safari, lalu buka Pengaturan → Umum → VPN & Manajemen Perangkat untuk memasangnya (profil tidak bertanda tangan karena dibuat 100% lokal di browser Anda).', 'Option 2 (system-wide encrypted DNS): download the .mobileconfig profile above with Safari, then open Settings → General → VPN & Device Management to install it (the profile is unsigned because it is made entirely in your browser).'),
         ],
         mobileconfigXml: buildIosMobileconfig(v),
         mobileconfigFilename: 'junnet-dns-ios.mobileconfig',

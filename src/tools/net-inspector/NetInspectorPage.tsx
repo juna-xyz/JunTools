@@ -9,7 +9,7 @@ import {
   Radio,
   ShieldCheck,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { calculateIpv4Cidr } from '../../core/net/cidr'
@@ -72,7 +72,7 @@ export default function NetInspectorPage() {
     }
   }, [])
 
-  const cidrOutcome = useMemo(() => calculateIpv4Cidr(cidrInput), [cidrInput])
+  const cidrOutcome = calculateIpv4Cidr(cidrInput)
 
   const handleRunWebRtc = async () => {
     setWebrtcRunning(true)
