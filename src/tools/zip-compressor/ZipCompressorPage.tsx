@@ -365,7 +365,7 @@ export default function ZipCompressorPage() {
                     )}
             </p>
 
-            <p className="mt-1.5 font-mono text-xs text-[#71717A]">
+            <p className="mt-1.5 font-mono text-xs text-[#A1A1AA]">
               {pick(
                 'Semua format · PDF · Office · Foto · Video · Teks · Kode · Struktur subfolder terjaga',
                 'All formats · PDF · Office · Photos · Video · Docs · Code · Subfolder structure preserved',
@@ -491,12 +491,12 @@ export default function ZipCompressorPage() {
                     {formatBytes(result.originalBytes)} →{' '}
                     <span className="text-[#F4F4F5]">{formatBytes(result.zipBytes)}</span>
                     {savings ? (
-                      <span className="text-[#71717A]">
+                      <span className="text-[#A1A1AA]">
                         {' '}
                         ({pick('hemat', 'saved')} {formatBytes(savings.savedBytes)})
                       </span>
                     ) : (
-                      <span className="text-[#71717A]">
+                      <span className="text-[#A1A1AA]">
                         {' '}
                         {pick('(sudah terkompresi / overhead header)', '(already compressed / container overhead)')}
                       </span>
@@ -649,7 +649,7 @@ export default function ZipCompressorPage() {
                       'Everything you added is a system file (.DS_Store, ._*, Thumbs.db, etc.).',
                     )}
                   </p>
-                  <p className="mt-1 text-[#71717A]">
+                  <p className="mt-1 text-[#A1A1AA]">
                     {pick(
                       'Tambahkan file lain atau nonaktifkan opsi filter file sistem di panel kanan bila tetap ingin menyertakannya.',
                       'Add other files or disable the system file filter in the right panel if you want to include them.',
@@ -714,7 +714,7 @@ export default function ZipCompressorPage() {
                             className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
                               selected
                                 ? 'bg-[#38BDF8]/15 text-[#38BDF8]'
-                                : 'bg-white/[0.05] text-[#71717A]'
+                                : 'bg-white/[0.05] text-[#A1A1AA]'
                             }`}
                           >
                             {pick(option.badge, option.badgeEn)}
@@ -729,7 +729,7 @@ export default function ZipCompressorPage() {
                 </div>
 
                 {/* Honest compression guidance note */}
-                <div className="flex items-start gap-2 rounded-md border border-white/[0.06] bg-[#0A0A0C]/70 px-2.5 py-2 text-[11px] leading-relaxed text-[#71717A]">
+                <div className="flex items-start gap-2 rounded-md border border-white/[0.06] bg-[#0A0A0C]/70 px-2.5 py-2 text-[11px] leading-relaxed text-[#A1A1AA]">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
                   <p>
                     {pick(

@@ -66,7 +66,7 @@ export const ZipQueueList = memo(function ZipQueueList({
                   >
                     {item.displayPath}
                   </p>
-                  <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-[#71717A]">
+                  <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-[#A1A1AA]">
                     <span className="rounded border border-white/[0.06] bg-[#17191F] px-1.5 py-px text-[10px] text-[#A1A1AA]">
                       {isEmptyFolder ? 'FOLDER' : extractShortExt(item.displayPath)}
                     </span>
