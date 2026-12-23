@@ -349,7 +349,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     status: 'active',
     phase: 'Fase 5',
     icon: 'film',
-    tagline: 'Upscale video hingga 4K lewat FFmpeg DSP (L1) atau AI frame-by-frame (L2 & L3 + Deblur).',
+    tagline: 'Upscale video hingga 1440p lewat FFmpeg DSP (L1) atau AI frame-by-frame (L2 & L3 + Deblur).',
     description:
       'Multi-threaded FFmpeg WASM berpadu ONNX Runtime Web (WebGPU/WASM): L1 Fast DSP, L2 Balanced AI (ESPCN 3x), dan L3 High-Detail AI + Deblur (Real-ESRGAN v3) plus guardrail ukuran/durasi.',
     highlights: ['3 Level Nyata', 'On-Demand AI + FFmpeg', 'Before / After'],
@@ -420,5 +420,6 @@ export function getToolsBySuite(suite: ToolSuiteId): readonly ToolRegistryEntry[
 }
 
 export function getToolByRoute(route: string): ToolRegistryEntry | undefined {
-  return TOOL_REGISTRY.find((tool) => tool.route === route)
+  const path = route.length > 1 ? route.replace(/\/+$/, '') : route
+  return TOOL_REGISTRY.find((tool) => tool.route === path)
 }

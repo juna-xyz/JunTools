@@ -1,3 +1,5 @@
+import { tr } from '../locale'
+
 /**
  * Opt-in client connection diagnostics:
  * 1. Local WebRTC ICE candidate inspection (zero STUN/TURN servers — strictly local).
@@ -35,7 +37,7 @@ export async function runLocalWebRtcCheck(timeoutMs: number = 2_500): Promise<We
       supported: false,
       status: 'unsupported',
       candidates: [],
-      summary: 'RTCPeerConnection tidak tersedia atau dinonaktifkan oleh browser Anda.',
+      summary: tr('RTCPeerConnection tidak tersedia atau dinonaktifkan oleh browser Anda.', 'RTCPeerConnection is unavailable or disabled in your browser.'),
     }
   }
 
@@ -94,7 +96,7 @@ export async function runLocalWebRtcCheck(timeoutMs: number = 2_500): Promise<We
         status: 'none-emitted',
         candidates,
         summary:
-          'Tidak ada kandidat lokal yang dibocorkan (browser/ekstensi membatasi enumerasi host WebRTC).',
+          tr('Tidak ada kandidat lokal yang dibocorkan (browser/ekstensi membatasi enumerasi host WebRTC).', 'No local candidates were exposed (the browser or an extension limits WebRTC host enumeration).'),
       }
     }
     if (hasExposedIp) {
@@ -103,7 +105,7 @@ export async function runLocalWebRtcCheck(timeoutMs: number = 2_500): Promise<We
         status: 'local-ip-exposed',
         candidates,
         summary:
-          'Browser mengekspos alamat IP lokal (LAN) melalui kandidat WebRTC tanpa mDNS obfuscation.',
+          tr('Browser mengekspos alamat IP lokal (LAN) melalui kandidat WebRTC tanpa mDNS obfuscation.', 'The browser exposes your local (LAN) IP address through WebRTC candidates, without mDNS obfuscation.'),
       }
     }
     if (hasMdns) {
@@ -112,14 +114,14 @@ export async function runLocalWebRtcCheck(timeoutMs: number = 2_500): Promise<We
         status: 'protected-mdns',
         candidates,
         summary:
-          'Terlindungi: browser mengganti IP lokal dengan nama acak mDNS (.local) sehingga alamat LAN Anda tidak terbaca skrip web.',
+          tr('Terlindungi: browser mengganti IP lokal dengan nama acak mDNS (.local) sehingga alamat LAN Anda tidak terbaca skrip web.', 'Protected: the browser replaces the local IP with a random mDNS name (.local), so web scripts cannot read your LAN address.'),
       }
     }
     return {
       supported: true,
       status: 'none-emitted',
       candidates,
-      summary: 'Kandidat host tidak menyertakan alamat IP LAN secara langsung.',
+      summary: tr('Kandidat host tidak menyertakan alamat IP LAN secara langsung.', 'The host candidates do not contain a LAN IP address.'),
     }
   } catch (error) {
     return {
@@ -128,8 +130,8 @@ export async function runLocalWebRtcCheck(timeoutMs: number = 2_500): Promise<We
       candidates: [],
       summary:
         error instanceof Error
-          ? `Pemeriksaan WebRTC gagal: ${error.message}`
-          : 'Pemeriksaan WebRTC diblokir oleh pengaturan privasi browser.',
+          ? tr(`Pemeriksaan WebRTC gagal: ${error.message}`, `The WebRTC check failed: ${error.message}`)
+          : tr('Pemeriksaan WebRTC diblokir oleh pengaturan privasi browser.', 'The WebRTC check is blocked by the browser privacy settings.'),
     }
   } finally {
     try {
@@ -163,7 +165,7 @@ export async function fetchConnectionTrace(signal?: AbortSignal): Promise<Cloudf
     signal,
   })
   if (!response.ok) {
-    throw new Error(`Endpoint trace membalas HTTP ${response.status}.`)
+    throw new Error(tr(`Endpoint trace membalas HTTP ${response.status}.`, `The trace endpoint replied with HTTP ${response.status}.`))
   }
   const text = await response.text()
   const map = new Map<string, string>()

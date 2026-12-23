@@ -7,8 +7,10 @@ import {
   type DocQuad,
   type Point2D,
 } from './vision'
+import { tr } from '../locale'
 import { matchesSha256 } from '../integrity'
 import { canRequestWebGpu, hasHardwareWebGpuAdapter, withTimeout } from '../ort-guard'
+import { loadOrt } from '../ort-runtime'
 
 export const DOC_AI_MODEL_URL = '/models/docaligner-lcnet100.onnx'
 export const DOC_AI_CACHE_NAME = 'juntools-doc-models-v1'
@@ -32,8 +34,6 @@ const HEATMAP_SIZE = 128
 const HEATMAP_PLANE = HEATMAP_SIZE * HEATMAP_SIZE
 const MIN_CORNER_HEAT = 0.25
 
-let ortPromise: Promise<typeof import('onnxruntime-web')> | null = null
-let activeOrt: typeof import('onnxruntime-web') | null = null
 let docSession: ortTypes.InferenceSession | null = null
 let sessionLoadPromise: Promise<DocAiBackend> | null = null
 let activeBackend: DocAiBackend = 'none'
@@ -46,29 +46,6 @@ let inputBuffer: Float32Array | null = null
 
 const hmVisited = new Uint8Array(HEATMAP_PLANE)
 const hmQueue = new Int32Array(HEATMAP_PLANE)
-
-function detectWasmThreadCount(): number {
-  if (typeof self === 'undefined' || !self.crossOriginIsolated) {
-    return 1
-  }
-  const hw = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
-  return Math.max(1, Math.min(4, hw))
-}
-
-async function getOrtModule(): Promise<typeof import('onnxruntime-web')> {
-  if (activeOrt) return activeOrt
-  if (!ortPromise) {
-    ortPromise = import('onnxruntime-web').then((mod) => {
-      mod.env.wasm.wasmPaths = '/ort/'
-      mod.env.wasm.proxy = false
-      mod.env.wasm.simd = true
-      mod.env.wasm.numThreads = detectWasmThreadCount()
-      activeOrt = mod
-      return mod
-    })
-  }
-  return ortPromise
-}
 
 export async function getDocAiCacheStatus(): Promise<boolean> {
   if (typeof caches === 'undefined') return false
@@ -115,7 +92,12 @@ async function fetchModelBytes(
     signal,
   })
   if (!response.ok) {
-    throw new Error(`Gagal mengunduh model AI dokumen (HTTP ${response.status}).`)
+    throw new Error(
+      tr(
+        `Model AI dokumen gagal diunduh (HTTP ${response.status}).`,
+        `The document AI model could not be downloaded (HTTP ${response.status}).`,
+      ),
+    )
   }
 
   const headerLen = Number(response.headers.get('content-length'))
@@ -157,7 +139,9 @@ async function fetchModelBytes(
   }
 
   if (modelBytes.byteLength < 100_000 || !(await matchesSha256(modelBytes, DOC_AI_MODEL_SHA256))) {
-    throw new Error('Berkas model AI dokumen korup atau tidak lengkap.')
+    throw new Error(
+      tr('Unduhan model AI dokumen tidak utuh.', 'The download of the document AI model is damaged.'),
+    )
   }
 
   if (typeof caches !== 'undefined') {
@@ -200,7 +184,7 @@ export async function preloadDocAiModel(options?: {
   sessionLoadPromise = (async (): Promise<DocAiBackend> => {
     try {
       const [ort, modelBytes] = await Promise.all([
-        getOrtModule(),
+        loadOrt(),
         fetchModelBytes(options?.onProgress, options?.signal),
       ])
 
@@ -398,7 +382,7 @@ export async function detectDocumentQuadWithAi(
         await preloadDocAiModel()
       }
       const session = docSession
-      const ort = activeOrt ?? (await getOrtModule())
+      const ort = await loadOrt()
       if (!session) return null
 
       const buffers = getReusableBuffers()

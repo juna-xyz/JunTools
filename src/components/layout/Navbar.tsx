@@ -49,7 +49,7 @@ export function Navbar() {
             </svg>
             <span>JunTools</span>
             <span className="rounded border border-white/[0.10] bg-[#111216] px-1.5 py-px font-mono text-[10px] font-medium text-[#A1A1AA]">
-              v3.0
+              v{import.meta.env.VITE_APP_VERSION.split('.').slice(0, 2).join('.')}
             </span>
           </Link>
 
@@ -97,7 +97,7 @@ export function Navbar() {
             id="lang-toggle-btn"
             data-testid="lang-toggle-btn"
             onClick={toggleLocale}
-            aria-label={pick('Ganti bahasa ke English (EN)', 'Switch language to Indonesian (ID)')}
+            aria-label={pick('ID / EN: ganti bahasa ke English', 'ID / EN: switch language to Indonesian')}
             title={pick('Bahasa: Indonesia / English', 'Language: Indonesian / English')}
             className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.08] bg-[#111216] px-2.5 font-mono text-[11px] font-semibold transition-colors hover:border-white/[0.18] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[32px] sm:px-2"
           >

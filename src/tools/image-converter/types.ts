@@ -1,4 +1,3 @@
-import type { ImageFormatLabel, UniversalImageMime } from '../../core/file-validator'
 import { kbToBytes } from '../../core/target-size'
 import type { OutputImageMime } from '../../workers/image-process.types'
 
@@ -13,39 +12,6 @@ export interface ImageConverterSettings {
   targetBytes: number | null
   /** Quality floor for the size search before pixels shrink instead (encoder default 0.45). */
   minQuality?: number
-}
-
-export interface ConverterItemOutput {
-  blob: Blob
-  fileName: string
-  mime: OutputImageMime
-  size: number
-  width: number
-  height: number
-  /** Set only when a size limit was requested: false = smallest result is still above it. */
-  metTarget?: boolean
-}
-
-export interface ConverterQueueItem {
-  id: string
-  file: File
-  name: string
-  size: number
-  sourceMime: UniversalImageMime
-  formatLabel: ImageFormatLabel
-  thumbnailUrl: string
-  naturalWidth: number
-  naturalHeight: number
-  output: ConverterItemOutput | null
-  error: string | null
-  needsMainThreadFallback?: boolean
-}
-
-export interface ConverterRejectedFile {
-  id: string
-  fileName: string
-  size: number
-  reason: string
 }
 
 export const DEFAULT_CONVERTER_SETTINGS: ImageConverterSettings = {

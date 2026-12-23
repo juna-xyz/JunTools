@@ -24,11 +24,15 @@ export function useClipboardPaste(onFilesPasted: (files: File[]) => void, enable
     let lastNativePasteAt = 0
 
     const handlePaste = (event: ClipboardEvent) => {
+      const now = Date.now()
+      // Any paste event means the browser handled the keys, so the permission prompt below is not needed
+      lastNativePasteAt = now
       const clipboard = event.clipboardData
       if (!clipboard) return
+      // Office programs add a picture of the copied text: in a text field the text is what is wanted
+      if (isEditableTarget(event.target) && clipboard.types.includes('text/plain')) return
 
       const extracted: File[] = []
-      const now = Date.now()
 
       if (clipboard.items && clipboard.items.length > 0) {
         let counter = 1
@@ -54,7 +58,6 @@ export function useClipboardPaste(onFilesPasted: (files: File[]) => void, enable
       }
 
       if (extracted.length > 0) {
-        lastNativePasteAt = now
         event.preventDefault()
         callbackRef.current(extracted)
       }

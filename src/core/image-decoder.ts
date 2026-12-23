@@ -12,13 +12,17 @@ import type { OutputImageMime } from '../workers/image-process.types'
 import {
   assertDecodableImageHeader,
   classifyImageDecodeError,
+  closeJpeg,
+  createEncodeError,
+  fitOutputSize,
   ImageDecodeError,
   safeCreateImageBitmap,
 } from './bitmap-utils'
-import { decodeHeicToFile } from './heic'
+import { convertDisplayP3ToSrgb, decodeHeicToBitmap } from './heic'
 import { assertSafeImageDimensions, clampCanvasDimensions } from './limits'
+import { tr } from './locale'
 import type { ObjectUrlRegistry } from './memory'
-import { encodeToFitBytes } from './target-size'
+import { encodeWithinLimits } from './target-size'
 
 export interface DecodedImageHandle {
   source: ImageBitmap | HTMLImageElement
@@ -35,6 +39,16 @@ export interface SafariThumbnailResult {
   naturalHeight: number
   /** True when WebKit lacked `OffscreenCanvas` or `createImageBitmap` failed on this image. */
   usedMainThreadFallback: boolean
+  hasTransparency: boolean
+  /** Not a single pixel was drawn. */
+  isEmpty: boolean
+}
+
+export interface HeicDecodeResult {
+  file: File
+  /** Size of the photo itself; `file` is smaller when the photo exceeds this browser's canvas. */
+  originalWidth: number
+  originalHeight: number
 }
 
 export interface MainThreadEncodeOptions {
@@ -46,6 +60,8 @@ export interface MainThreadEncodeOptions {
   /** Optional hard ceiling in bytes (same search as the image worker). */
   targetBytes?: number | null
   minQuality?: number
+  /** Lower the quality (never the pixels) when the result would not be smaller than this. */
+  belowBytes?: number
   isCancelled?: () => boolean
 }
 
@@ -56,6 +72,8 @@ export interface MainThreadEncodeResult {
   height: number
   /** Present only when `targetBytes` was requested. */
   metTarget?: boolean
+  /** Present only when the quality had to drop to stay under `belowBytes`. */
+  loweredQuality?: number
 }
 
 const DEFAULT_THUMBNAIL_MAX_WIDTH = 320
@@ -90,12 +108,12 @@ export async function decodeViaHtmlImage(blob: Blob): Promise<DecodedImageHandle
   if (typeof Image === 'undefined' || typeof URL === 'undefined') {
     throw new ImageDecodeError(
       'UNSUPPORTED_FORMAT',
-      'Lingkungan browser tidak mendukung dekode HTMLImageElement.',
+      tr('Browser ini tidak bisa membuka gambar.', 'This browser cannot open images.'),
     )
   }
-  await assertDecodableImageHeader(blob)
+  const header = await assertDecodableImageHeader(blob)
 
-  const objectUrl = URL.createObjectURL(blob)
+  const objectUrl = URL.createObjectURL(closeJpeg(blob, header))
   const img = new Image()
   img.decoding = 'async'
 
@@ -113,7 +131,7 @@ export async function decodeViaHtmlImage(blob: Blob): Promise<DecodedImageHandle
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve()
       img.onerror = () =>
-        reject(new Error('HTMLImageElement gagal memuat atau mendekode data gambar.'))
+        reject(new Error('HTMLImageElement could not load or decode the image data'))
       img.src = objectUrl
     })
 
@@ -129,7 +147,7 @@ export async function decodeViaHtmlImage(blob: Blob): Promise<DecodedImageHandle
     const width = img.naturalWidth || img.width
     const height = img.naturalHeight || img.height
     if (!width || !height) {
-      throw new Error('Gambar berhasil dimuat tetapi memiliki dimensi 0×0.')
+      throw new Error('Image loaded with a size of 0×0')
     }
 
     return {
@@ -171,7 +189,9 @@ export async function decodeImageSource(
           bitmap.close()
         },
       }
-    } catch {
+    } catch (err) {
+      // Too large or unreadable: Layer 3 would only refuse it again
+      if (err instanceof ImageDecodeError) throw err
       // Escalate silently to Layer 3 HTMLImageElement fallback
     }
   }
@@ -191,6 +211,8 @@ function renderToHtmlCanvasBlob(
   outputMime: OutputImageMime,
   quality: number,
   rotation: RotationDegrees = 0,
+  /** Reads or changes the finished pixels before they are encoded. */
+  onDrawn?: (ctx: CanvasRenderingContext2D) => void,
 ): Promise<{ blob: Blob; mime: OutputImageMime }> {
   return new Promise((resolve, reject) => {
     const canvas = document.createElement('canvas')
@@ -203,15 +225,10 @@ function renderToHtmlCanvasBlob(
     }
 
     try {
-      const ctx = canvas.getContext('2d')
+      const ctx = canvas.getContext('2d', { willReadFrequently: onDrawn !== undefined })
       if (!ctx) {
         cleanup()
-        reject(
-          new ImageDecodeError(
-            'MEMORY_OR_RESOLUTION_LIMIT',
-            'Tidak dapat menginisialisasi konteks 2D Canvas. Memori tab browser mungkin penuh.',
-          ),
-        )
+        reject(createEncodeError())
         return
       }
 
@@ -233,6 +250,7 @@ function renderToHtmlCanvasBlob(
         const drawH = swapsAxes ? targetWidth : targetHeight
         ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH)
         ctx.restore()
+        onDrawn?.(ctx)
       }
 
       drawToCanvas(outputMime === 'image/jpeg')
@@ -256,12 +274,7 @@ function renderToHtmlCanvasBlob(
                 (fallbackBlob) => {
                   cleanup()
                   if (!fallbackBlob) {
-                    reject(
-                      new ImageDecodeError(
-                        'MEMORY_OR_RESOLUTION_LIMIT',
-                        'Gagal mengekspor gambar dari kanvas browser. Resolusi mungkin terlalu besar untuk memori perangkat.',
-                      ),
-                    )
+                    reject(createEncodeError())
                     return
                   }
                   resolve({ blob: fallbackBlob, mime: 'image/jpeg' })
@@ -278,12 +291,7 @@ function renderToHtmlCanvasBlob(
           }
 
           cleanup()
-          reject(
-            new ImageDecodeError(
-              'MEMORY_OR_RESOLUTION_LIMIT',
-              'Gagal mengekspor gambar dari kanvas browser. Resolusi mungkin terlalu besar untuk memori perangkat.',
-            ),
-          )
+          reject(createEncodeError())
         },
         outputMime,
         qualityArg,
@@ -295,20 +303,41 @@ function renderToHtmlCanvasBlob(
   })
 }
 
+interface AlphaSummary {
+  hasTransparency: boolean
+  isEmpty: boolean
+}
+
+function readAlpha(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  width: number,
+  height: number,
+): AlphaSummary {
+  const { data } = ctx.getImageData(0, 0, width, height)
+  let min = 255
+  let max = 0
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < min) min = data[i]
+    if (data[i] > max) max = data[i]
+  }
+  return { hasTransparency: min < 255, isEmpty: max === 0 }
+}
+
 async function renderThumbnailBlob(
   decoded: DecodedImageHandle,
   targetWidth: number,
   targetHeight: number,
   sourceMime: string,
-): Promise<{ blob: Blob; usedHtmlCanvas: boolean }> {
+): Promise<{ blob: Blob; usedHtmlCanvas: boolean; alpha: AlphaSummary }> {
   const preserveAlpha = supportsAlphaChannel(sourceMime)
   const preferredMime: OutputImageMime = preserveAlpha ? 'image/webp' : 'image/jpeg'
   const fallbackMime: OutputImageMime = preserveAlpha ? 'image/png' : 'image/jpeg'
+  let alpha: AlphaSummary = { hasTransparency: false, isEmpty: false }
 
   if (!decoded.usedHtmlFallback && typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(targetWidth, targetHeight)
     try {
-      const ctx = canvas.getContext('2d')
+      const ctx = canvas.getContext('2d', { willReadFrequently: preserveAlpha })
       if (ctx) {
         if (!preserveAlpha) {
           ctx.fillStyle = '#FFFFFF'
@@ -317,13 +346,14 @@ async function renderThumbnailBlob(
         ctx.imageSmoothingEnabled = true
         ctx.imageSmoothingQuality = 'high'
         ctx.drawImage(decoded.source, 0, 0, targetWidth, targetHeight)
+        if (preserveAlpha) alpha = readAlpha(ctx, targetWidth, targetHeight)
 
         try {
           const blob = await canvas.convertToBlob({ type: preferredMime, quality: 0.78 })
-          return { blob, usedHtmlCanvas: false }
+          return { blob, usedHtmlCanvas: false, alpha }
         } catch {
           const blob = await canvas.convertToBlob({ type: fallbackMime, quality: 0.8 })
-          return { blob, usedHtmlCanvas: false }
+          return { blob, usedHtmlCanvas: false, alpha }
         }
       }
     } catch {
@@ -340,57 +370,112 @@ async function renderThumbnailBlob(
     targetHeight,
     fallbackMime,
     0.8,
+    0,
+    preserveAlpha
+      ? (ctx) => {
+          alpha = readAlpha(ctx, targetWidth, targetHeight)
+        }
+      : undefined,
   )
-  return { blob, usedHtmlCanvas: true }
+  return { blob, usedHtmlCanvas: true, alpha }
+}
+
+/** False when a browser reports a picture as loaded but draws nothing. */
+function drawsPixels(source: CanvasImageSource): boolean {
+  const canvas = document.createElement('canvas')
+  canvas.width = 8
+  canvas.height = 8
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return true
+  ctx.drawImage(source, 0, 0, 8, 8)
+  return ctx.getImageData(0, 0, 8, 8).data.some((value) => value > 0)
+}
+
+/** Safari 17+ opens HEIC by itself; `null` in every browser that cannot. */
+async function openNativeHeic(file: File): Promise<DecodedImageHandle | null> {
+  try {
+    const decoded = await decodeViaHtmlImage(file)
+    if (drawsPixels(decoded.source)) return decoded
+    decoded.dispose()
+  } catch (err) {
+    // Too large or unreadable: the WASM decoder would fail as well, only slower
+    if (err instanceof ImageDecodeError) throw err
+  }
+  return null
 }
 
 /**
- * Layer 1 (HEIC Safari-Safe Decoder):
- * 1) Attempts `heic-to/csp` (CSP-safe libheif without `unsafe-eval`).
- * 2) If `heic-to/csp` fails (e.g., 24MP/48MP iPhone HEIC exceeding canvas ceiling inside heic-to,
- *    10-bit Apple HDR HEIC, or WASM memory pressure), automatically falls back to native Safari
- *    `HTMLImageElement` + `<canvas>` downscaled safely to <= 4096px / <= 16 MP!
+ * Layer 1 (HEIC Safari-Safe Decoder), returning a JPEG or PNG every other step can open:
+ * 1) Native `HTMLImageElement` where the browser has it (Safari): right colours, far less memory
+ *    for 24/48 MP iPhone photos, and no 3 MB decoder download.
+ * 2) `heic-to/csp` (CSP-safe libheif without `unsafe-eval`) everywhere else, with the
+ *    Display P3 pixels of iPhone photos converted to the canvas's sRGB.
  * 3) If both fail, throws a truthful classified `ImageDecodeError`.
  */
+export async function decodeHeic(
+  file: File,
+  targetMime: 'image/jpeg' | 'image/png' = 'image/jpeg',
+  quality: number = 0.92,
+): Promise<HeicDecodeResult> {
+  let source: CanvasImageSource
+  let width: number
+  let height: number
+  let dispose: () => void
+  let onDrawn: ((ctx: CanvasRenderingContext2D) => void) | undefined
+  let size = { width: 0, height: 0 }
+
+  try {
+    const native = await openNativeHeic(file)
+    if (native) {
+      ;({ source, width, height, dispose } = native)
+    } else {
+      const header = await assertDecodableImageHeader(file)
+      const bitmap = await decodeHeicToBitmap(file)
+      source = bitmap
+      width = bitmap.width
+      height = bitmap.height
+      dispose = () => bitmap.close()
+      if (header?.displayP3) onDrawn = (ctx) => convertDisplayP3ToSrgb(ctx, size.width, size.height)
+    }
+  } catch (err) {
+    throw classifyImageDecodeError(err, { isHeic: true, formatLabel: 'HEIC' })
+  }
+
+  try {
+    size = fitOutputSize(width, height, { outputMime: targetMime })
+    const { blob, mime } = await renderToHtmlCanvasBlob(
+      source,
+      size.width,
+      size.height,
+      targetMime,
+      quality,
+      0,
+      onDrawn,
+    )
+    const ext = mime === 'image/png' ? 'png' : 'jpg'
+    const stem = file.name.replace(/\.(heic|heif)$/i, '') || 'heic-image'
+    return {
+      file: new File([blob], `${stem}.${ext}`, {
+        type: mime,
+        lastModified: file.lastModified || Date.now(),
+      }),
+      originalWidth: width,
+      originalHeight: height,
+    }
+  } catch (err) {
+    throw classifyImageDecodeError(err, { isHeic: true, formatLabel: 'HEIC' })
+  } finally {
+    dispose()
+  }
+}
+
+/** `decodeHeic` for callers that only need the decodable file. */
 export async function decodeHeicSafariSafe(
   file: File,
   targetMime: 'image/jpeg' | 'image/png' = 'image/jpeg',
   quality: number = 0.92,
 ): Promise<File> {
-  let heicError: unknown = null
-
-  try {
-    return await decodeHeicToFile(file, targetMime, quality)
-  } catch (err) {
-    heicError = err
-  }
-
-  // Fallback for iOS Safari / macOS Safari where WebKit natively decodes HEIC via <img>
-  try {
-    const decoded = await decodeViaHtmlImage(file)
-    try {
-      assertSafeImageDimensions(decoded.width, decoded.height)
-      const safeDim = clampCanvasDimensions(decoded.width, decoded.height, true)
-      const { blob, mime } = await renderToHtmlCanvasBlob(
-        decoded.source,
-        safeDim.width,
-        safeDim.height,
-        targetMime,
-        quality,
-      )
-      const ext = mime === 'image/png' ? 'png' : 'jpg'
-      const stem = file.name.replace(/\.(heic|heif)$/i, '') || 'heic-image'
-      return new File([blob], `${stem}.${ext}`, {
-        type: mime,
-        lastModified: file.lastModified || Date.now(),
-      })
-    } finally {
-      decoded.dispose()
-    }
-  } catch {
-    // Native <img> could not decode HEIC either; surface the classified primary error
-    throw classifyImageDecodeError(heicError, { isHeic: true, formatLabel: 'HEIC' })
-  }
+  return (await decodeHeic(file, targetMime, quality)).file
 }
 
 /**
@@ -404,6 +489,8 @@ export async function createSafariSafeThumbnail(
   registry: ObjectUrlRegistry,
   maxWidth: number = DEFAULT_THUMBNAIL_MAX_WIDTH,
   formatLabel?: string,
+  /** For tools that shrink what does not fit one canvas; the pre-decode size guard still applies. */
+  allowOversized: boolean = false,
 ): Promise<SafariThumbnailResult> {
   const decoded = await decodeImageSource(file, { formatLabel })
 
@@ -411,16 +498,15 @@ export async function createSafariSafeThumbnail(
     const naturalWidth = decoded.width
     const naturalHeight = decoded.height
 
-    assertSafeImageDimensions(naturalWidth, naturalHeight)
+    if (!allowOversized) assertSafeImageDimensions(naturalWidth, naturalHeight)
 
     const scale = naturalWidth > maxWidth ? maxWidth / naturalWidth : 1
-    const targetWidth = Math.max(1, Math.round(naturalWidth * scale))
-    const targetHeight = Math.max(1, Math.round(naturalHeight * scale))
+    const target = clampCanvasDimensions(naturalWidth * scale, naturalHeight * scale)
 
-    const { blob: thumbnailBlob, usedHtmlCanvas } = await renderThumbnailBlob(
+    const { blob: thumbnailBlob, usedHtmlCanvas, alpha } = await renderThumbnailBlob(
       decoded,
-      targetWidth,
-      targetHeight,
+      target.width,
+      target.height,
       sourceMime,
     )
     const thumbnailUrl = registry.create(thumbnailBlob)
@@ -430,6 +516,7 @@ export async function createSafariSafeThumbnail(
       naturalWidth,
       naturalHeight,
       usedMainThreadFallback: decoded.usedHtmlFallback || usedHtmlCanvas || !canUseImageWorker(),
+      ...alpha,
     }
   } catch (err) {
     throw classifyImageDecodeError(err, { formatLabel })
@@ -440,8 +527,8 @@ export async function createSafariSafeThumbnail(
 
 /**
  * Universal main-thread Safari-safe image encoder using Layer 2 → Layer 3 (`HTMLImageElement`
- * + `<canvas>`) with automatic iOS-safe downscaling (`<= 4096px` / `<= 16 MP`), white JPEG
- * background fill, rotation, and guaranteed resource cleanup.
+ * + `<canvas>`), kept within what this browser's canvas can hold, with white JPEG background
+ * fill, rotation, and guaranteed resource cleanup.
  */
 export async function encodeImageOnMainThread(
   file: Blob,
@@ -450,66 +537,26 @@ export async function encodeImageOnMainThread(
   const decoded = await decodeImageSource(file, { formatLabel: options.formatLabel })
 
   try {
-    assertSafeImageDimensions(decoded.width, decoded.height)
-
     const rotation: RotationDegrees = options.rotation ?? 0
     const swapsAxes = rotation === 90 || rotation === 270
-    const rotatedW = swapsAxes ? decoded.height : decoded.width
-    const rotatedH = swapsAxes ? decoded.width : decoded.height
-
-    let targetW = rotatedW
-    let targetH = rotatedH
-
-    if (options.maxDimension && options.maxDimension > 0) {
-      const longest = Math.max(targetW, targetH)
-      if (longest > options.maxDimension) {
-        const scale = options.maxDimension / longest
-        targetW = Math.max(1, Math.round(targetW * scale))
-        targetH = Math.max(1, Math.round(targetH * scale))
-      }
-    }
-
-    // Clamp to iOS-safe canvas backing-store limits (<= 4096px / <= 16 MP)
-    const safeDim = clampCanvasDimensions(targetW, targetH, true)
-
-    const targetBytes =
-      typeof options.targetBytes === 'number' && options.targetBytes > 0 ? options.targetBytes : null
-    if (targetBytes === null) {
-      const { blob, mime } = await renderToHtmlCanvasBlob(
-        decoded.source,
-        safeDim.width,
-        safeDim.height,
-        options.outputMime,
-        options.quality,
-        rotation,
-      )
-      return { blob, mime, width: safeDim.width, height: safeDim.height }
-    }
-
-    let lastMime: OutputImageMime = options.outputMime
-    const fitted = await encodeToFitBytes(
-      async (pixelScale, quality) => {
-        const w = Math.max(1, Math.round(safeDim.width * pixelScale))
-        const h = Math.max(1, Math.round(safeDim.height * pixelScale))
-        const out = await renderToHtmlCanvasBlob(decoded.source, w, h, options.outputMime, quality, rotation)
-        lastMime = out.mime
-        return { blob: out.blob, width: w, height: h }
-      },
-      {
-        targetBytes,
-        startQuality: options.quality,
-        minQuality: options.minQuality,
-        lossless: options.outputMime === 'image/png',
-        isCancelled: options.isCancelled,
-      },
+    const base = fitOutputSize(
+      swapsAxes ? decoded.height : decoded.width,
+      swapsAxes ? decoded.width : decoded.height,
+      options,
     )
-    return {
-      blob: fitted.blob,
-      mime: lastMime,
-      width: fitted.width,
-      height: fitted.height,
-      metTarget: fitted.metTarget,
-    }
+
+    let mime: OutputImageMime = options.outputMime
+    const result = await encodeWithinLimits(
+      async (pixelScale, quality) => {
+        const width = Math.max(1, Math.round(base.width * pixelScale))
+        const height = Math.max(1, Math.round(base.height * pixelScale))
+        const out = await renderToHtmlCanvasBlob(decoded.source, width, height, options.outputMime, quality, rotation)
+        mime = out.mime
+        return { blob: out.blob, width, height }
+      },
+      { ...options, lossless: options.outputMime === 'image/png' },
+    )
+    return { ...result, mime }
   } catch (err) {
     throw classifyImageDecodeError(err, { formatLabel: options.formatLabel })
   } finally {
@@ -541,7 +588,10 @@ const COMPRESSION_CONFIG: Record<
   small: { maxDimension: 1400, quality: 0.65 },
 }
 
-function computePdfPageLayout(
+/** Longest page side the PDF format allows, in points. */
+const MAX_PDF_PAGE_POINTS = 14_400
+
+export function computePdfPageLayout(
   imgWidth: number,
   imgHeight: number,
   pageSize: PageSizeOption,
@@ -550,13 +600,15 @@ function computePdfPageLayout(
 ) {
   const marginPt = MARGIN_POINTS[margin]
   if (pageSize === 'fit') {
+    // Very long screenshots would exceed what PDF readers can open
+    const fit = Math.min(1, (MAX_PDF_PAGE_POINTS - marginPt * 2) / Math.max(imgWidth, imgHeight))
     return {
-      pageWidth: imgWidth + marginPt * 2,
-      pageHeight: imgHeight + marginPt * 2,
+      pageWidth: imgWidth * fit + marginPt * 2,
+      pageHeight: imgHeight * fit + marginPt * 2,
       x: marginPt,
       y: marginPt,
-      drawWidth: imgWidth,
-      drawHeight: imgHeight,
+      drawWidth: imgWidth * fit,
+      drawHeight: imgHeight * fit,
     }
   }
 
@@ -603,7 +655,9 @@ export async function buildPdfOnMainThread(
 ): Promise<{ pdfBlob: Blob; pageCount: number; skippedCount: number } | null> {
   const total = items.length
   if (total === 0) {
-    throw new Error('Tidak ada gambar valid untuk dikonversi.')
+    throw new Error(
+      tr('Tidak ada gambar valid untuk dikonversi.', 'There are no valid images to convert.'),
+    )
   }
 
   callbacks.onProgress({ current: 0, total, fileName: '', stage: 'loading-engine' })
@@ -612,7 +666,7 @@ export async function buildPdfOnMainThread(
   if (callbacks.isCancelled()) return null
 
   const pdfDoc = await PDFDocument.create()
-  pdfDoc.setCreator('JunTools (tools.junspace.dev)')
+  pdfDoc.setCreator('JunTools (juntools.vercel.app)')
   pdfDoc.setProducer('JunTools Client-Side PDF Engine')
   pdfDoc.setCreationDate(new Date())
 
@@ -679,7 +733,12 @@ export async function buildPdfOnMainThread(
 
   if (callbacks.isCancelled()) return null
   if (pageCount === 0) {
-    throw new Error('Semua gambar gagal diproses. Periksa pesan detail pada daftar file dilewati.')
+    throw new Error(
+      tr(
+        'Semua gambar gagal diproses. Periksa pesan detail pada daftar file dilewati.',
+        'None of the images could be processed. See the details in the list of skipped files.',
+      ),
+    )
   }
 
   callbacks.onProgress({ current: total, total, fileName: '', stage: 'saving-pdf' })

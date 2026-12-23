@@ -1,10 +1,12 @@
-import type { ZipCompressionPreset, ZipSkippedFileReport } from '../../workers/zip-archive.types'
+import type { ZipCompressionPreset } from '../../workers/zip-archive.types'
 
 export interface ZipQueueItem {
   id: string
-  file: File
-  name: string
+  /** Null stands for an empty folder. */
+  file: File | null
   relativePath: string
+  /** `relativePath` as it will be named inside the archive. */
+  displayPath: string
   size: number
   isSystemJunk: boolean
 }
@@ -20,40 +22,54 @@ export interface ZipProgressState {
 export interface ZipArchiveResult {
   blob: Blob
   includedCount: number
+  folderCount: number
   originalBytes: number
   zipBytes: number
-  skippedFiles: ZipSkippedFileReport[]
-  entryNames: string[]
-  preset: ZipCompressionPreset
+  skippedFiles: string[]
   completedAt: number
 }
 
 export interface ZipPresetOption {
   value: ZipCompressionPreset
   label: string
+  labelEn: string
   badge: string
+  badgeEn: string
   description: string
+  descriptionEn: string
 }
 
 export const ZIP_PRESET_OPTIONS: readonly ZipPresetOption[] = [
   {
     value: 'fast',
     label: 'Cepat',
+    labelEn: 'Fast',
     badge: 'Level 1',
-    description: 'Kompresi ringan & paling cepat untuk bundling banyak file sekaligus.',
+    badgeEn: 'Level 1',
+    description:
+      'Paling cepat untuk banyak file: DEFLATE level 1, dan foto/video/arsip disimpan apa adanya.',
+    descriptionEn:
+      'Fastest for many files: DEFLATE level 1, with photos, videos and archives stored as they are.',
   },
   {
     value: 'smart',
     label: 'Seimbang / Smart',
+    labelEn: 'Balanced / Smart',
     badge: 'Rekomendasi',
+    badgeEn: 'Recommended',
     description:
-      'Otomatis mode Store untuk foto/video/arsip (.jpg, .mp4, .zip) dan DEFLATE level 6 untuk teks, dokumen, CSV, JSON, & kode.',
+      'Foto, video, dan arsip (.jpg, .mp4, .zip) disimpan apa adanya; teks, dokumen, CSV, JSON, dan kode dikompresi DEFLATE level 6.',
+    descriptionEn:
+      'Photos, videos and archives (.jpg, .mp4, .zip) are stored as they are; text, documents, CSV, JSON and code use DEFLATE level 6.',
   },
   {
     value: 'max',
     label: 'Maksimal',
+    labelEn: 'Maximum',
     badge: 'Level 9',
-    description: 'Rasio pengecilan tertinggi untuk dokumen teks, JSON, CSV, log, dan kode sumber.',
+    badgeEn: 'Level 9',
+    description: 'Hasil terkecil, tapi paling lambat: semua file dikompresi DEFLATE level 9.',
+    descriptionEn: 'Smallest result but slowest: every file is compressed with DEFLATE level 9.',
   },
 ] as const
 

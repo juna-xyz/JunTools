@@ -1,3 +1,5 @@
+import type { LocaleCode } from '../core/locale'
+
 export type WorkerPdfImageMime = 'image/jpeg' | 'image/png' | 'image/webp'
 
 export type PageSizeOption = 'a4' | 'f4' | 'letter' | 'fit'
@@ -25,6 +27,7 @@ export type WorkerRequest =
   | {
       type: 'convert'
       jobId: string
+      locale: LocaleCode
       items: WorkerImageInput[]
       settings: PdfConversionSettings
     }

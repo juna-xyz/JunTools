@@ -243,7 +243,7 @@ const TOOL_TRANSLATIONS_ID: Record<string, ToolTranslation> = {
     name: 'Video Upscaler',
     shortName: 'Video Upscaler',
     category: 'Super Resolution',
-    tagline: 'Upscale video hingga 1440p/4K via FFmpeg DSP (L1) atau AI per-frame L2/L3 + rename MP4.',
+    tagline: 'Upscale video hingga 1440p via FFmpeg DSP (L1) atau AI per-frame L2/L3 + rename MP4.',
     description:
       'Multi-threaded FFmpeg WASM + ONNX Runtime Web: L1 Fast DSP (Bicubic + CAS ultrafast), L2 Balanced AI (ESPCN 3×), & L3 Real-ESRGAN v3 (detail alami + shimmer smoothing) beserta rename MP4 sebelum unduh.',
     highlights: ['3 Level Nyata', 'AI + Temporal Smooth', 'Rename + Slider'],
@@ -443,7 +443,7 @@ const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
     name: 'Video Upscaler',
     shortName: 'Video Upscaler',
     category: 'Super Resolution',
-    tagline: 'Upscale videos up to 1440p/4K via FFmpeg DSP (L1) or AI per-frame (L2/L3) + rename MP4.',
+    tagline: 'Upscale videos up to 1440p via FFmpeg DSP (L1) or AI per-frame (L2/L3) + rename MP4.',
     description:
       'Multi-threaded FFmpeg WASM + ONNX Runtime Web: L1 Fast DSP (Bicubic + CAS ultrafast), L2 Balanced AI (ESPCN 3x), and L3 Real-ESRGAN v3 (natural detail + temporal shimmer smoothing) with custom MP4 naming.',
     highlights: ['3 Real Levels', 'AI + Temporal Smooth', 'Rename + Slider'],

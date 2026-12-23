@@ -3,9 +3,10 @@ import {
   useCallback,
   useContext,
 } from 'react'
+import type { LocaleCode } from './locale'
 
+export type { LocaleCode }
 export type ThemeMode = 'dark' | 'light'
-export type LocaleCode = 'id' | 'en'
 
 export const THEME_STORAGE_KEY = 'juntools.theme'
 export const LOCALE_STORAGE_KEY = 'juntools.locale'

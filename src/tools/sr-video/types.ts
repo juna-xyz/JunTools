@@ -17,10 +17,11 @@ export interface VideoSrLevelSpec {
   algorithm: string
   description: string
   descriptionEn: string
-  maxWidthDesktop: number
-  maxHeightDesktop: number
-  maxWidthMobile: number
-  maxHeightMobile: number
+  /** Limits for the long and the short side, so upright clips get the same resolution. */
+  maxLongSideDesktop: number
+  maxShortSideDesktop: number
+  maxLongSideMobile: number
+  maxShortSideMobile: number
   crf: number
   audioBitrate: string
   aiMaxBytesDesktop?: number
@@ -45,10 +46,10 @@ export const VIDEO_SR_LEVELS: Record<VideoSrLevelId, VideoSrLevelSpec> = {
       'Tanpa unduh model AI (0 KB). Resampling Bicubic cepat + CAS ringan + preset ultrafast di FFmpeg WASM untuk memperjelas klip 480p/720p.',
     descriptionEn:
       'Zero model download (0 KB). Speed-first FFmpeg WASM Bicubic + light CAS + ultrafast preset for crisp 480p/720p upgrades.',
-    maxWidthDesktop: 1920,
-    maxHeightDesktop: 1080,
-    maxWidthMobile: 1920,
-    maxHeightMobile: 1080,
+    maxLongSideDesktop: 1920,
+    maxShortSideDesktop: 1080,
+    maxLongSideMobile: 1920,
+    maxShortSideMobile: 1080,
     crf: 21,
     audioBitrate: '128k',
   },
@@ -66,10 +67,10 @@ export const VIDEO_SR_LEVELS: Record<VideoSrLevelId, VideoSrLevelSpec> = {
       'Inferensi AI per-frame ESPCN (~242 KB, cache lokal) dengan pre-denoise, tile feathering mulus & H.264 adaptif untuk klip ≤ 15 detik.',
     descriptionEn:
       'Per-frame client-side ESPCN AI (~242 KB, locally cached) with pre-denoise, seamless tiling & adaptive H.264 mux for clips ≤ 15s.',
-    maxWidthDesktop: 1920,
-    maxHeightDesktop: 1080,
-    maxWidthMobile: 1280,
-    maxHeightMobile: 720,
+    maxLongSideDesktop: 1920,
+    maxShortSideDesktop: 1080,
+    maxLongSideMobile: 1280,
+    maxShortSideMobile: 720,
     crf: 19,
     audioBitrate: '128k',
     aiMaxBytesDesktop: 50 * 1024 * 1024,
@@ -93,10 +94,10 @@ export const VIDEO_SR_LEVELS: Record<VideoSrLevelId, VideoSrLevelSpec> = {
       'Restorasi AI Real-ESRGAN Compact (~4.6 MB) per-frame dengan detail frekuensi natural & stabilisasi shimmer temporal untuk klip ≤ 10 detik.',
     descriptionEn:
       'Per-frame Real-ESRGAN Compact AI (~4.6 MB) with natural frequency-separated detail & temporal shimmer smoothing for clips ≤ 10s.',
-    maxWidthDesktop: 2560,
-    maxHeightDesktop: 1440,
-    maxWidthMobile: 1920,
-    maxHeightMobile: 1080,
+    maxLongSideDesktop: 2560,
+    maxShortSideDesktop: 1440,
+    maxLongSideMobile: 1920,
+    maxShortSideMobile: 1080,
     crf: 17,
     audioBitrate: '160k',
     aiMaxBytesDesktop: 30 * 1024 * 1024,
@@ -188,8 +189,9 @@ export function computeSafeSrVideoTarget(
   }
 
   const spec = VIDEO_SR_LEVELS[levelId]
-  const capW = isMobile ? spec.maxWidthMobile : spec.maxWidthDesktop
-  const capH = isMobile ? spec.maxHeightMobile : spec.maxHeightDesktop
+  const longSide = isMobile ? spec.maxLongSideMobile : spec.maxLongSideDesktop
+  const shortSide = isMobile ? spec.maxShortSideMobile : spec.maxShortSideDesktop
+  const [capW, capH] = srcWidth >= srcHeight ? [longSide, shortSide] : [shortSide, longSide]
 
   const rawW = srcWidth * spec.scaleFactor
   const rawH = srcHeight * spec.scaleFactor
@@ -218,28 +220,21 @@ export function computeSafeSrVideoTarget(
 
 export function buildSrVideoFilterChain(
   levelId: VideoSrLevelId,
-  target: SafeSrVideoTarget | null,
+  target: SafeSrVideoTarget,
 ): string {
-  const spec = VIDEO_SR_LEVELS[levelId]
-  const s = spec.scaleFactor
-  const wExpr = target
-    ? String(target.targetWidth)
-    : `trunc(min(${spec.maxWidthDesktop},iw*${s})/2)*2`
-  const hExpr = target
-    ? String(target.targetHeight)
-    : `trunc(min(${spec.maxHeightDesktop},ih*${s})/2)*2`
+  const { targetWidth, targetHeight } = target
 
   if (levelId === 'l1-fast') {
-    return `scale=${wExpr}:${hExpr}:flags=bicubic+accurate_rnd,cas=strength=0.22`
+    return `scale=${targetWidth}:${targetHeight}:flags=bicubic+accurate_rnd,cas=strength=0.22`
   }
 
   if (levelId === 'l2-balanced') {
-    return `hqdn3d=1.2:0.9:2.5:2.0,scale=${wExpr}:${hExpr}:flags=lanczos+accurate_rnd+full_chroma_int,cas=strength=0.35,unsharp=5:5:0.45:5:5:0.0`
+    return `hqdn3d=1.2:0.9:2.5:2.0,scale=${targetWidth}:${targetHeight}:flags=lanczos+accurate_rnd+full_chroma_int,cas=strength=0.35,unsharp=5:5:0.45:5:5:0.0`
   }
 
   return [
     'hqdn3d=2.0:1.5:3.5:2.5',
-    `scale=${wExpr}:${hExpr}:flags=lanczos+accurate_rnd+full_chroma_int`,
+    `scale=${targetWidth}:${targetHeight}:flags=lanczos+accurate_rnd+full_chroma_int`,
     'cas=strength=0.55',
     'unsharp=5:5:0.65:5:5:0.0',
   ].join(',')
@@ -247,26 +242,19 @@ export function buildSrVideoFilterChain(
 
 export function buildSrVideoFallbackFilterChain(
   levelId: VideoSrLevelId,
-  target: SafeSrVideoTarget | null,
+  target: SafeSrVideoTarget,
 ): string {
-  const spec = VIDEO_SR_LEVELS[levelId]
-  const s = spec.scaleFactor
-  const wExpr = target
-    ? String(target.targetWidth)
-    : `trunc(min(${spec.maxWidthDesktop},iw*${s})/2)*2`
-  const hExpr = target
-    ? String(target.targetHeight)
-    : `trunc(min(${spec.maxHeightDesktop},ih*${s})/2)*2`
+  const { targetWidth, targetHeight } = target
 
   if (levelId === 'l1-fast') {
-    return `scale=${wExpr}:${hExpr}:flags=bilinear,unsharp=3:3:0.20:3:3:0.0`
+    return `scale=${targetWidth}:${targetHeight}:flags=bilinear,unsharp=3:3:0.20:3:3:0.0`
   }
 
   if (levelId === 'l2-balanced') {
-    return `hqdn3d=1.2:0.9:2.5:2.0,scale=${wExpr}:${hExpr}:flags=lanczos+accurate_rnd+full_chroma_int,unsharp=5:5:0.45:5:5:0.0`
+    return `hqdn3d=1.2:0.9:2.5:2.0,scale=${targetWidth}:${targetHeight}:flags=lanczos+accurate_rnd+full_chroma_int,unsharp=5:5:0.45:5:5:0.0`
   }
 
-  return `hqdn3d=2.0:1.5:3.5:2.5,scale=${wExpr}:${hExpr}:flags=lanczos+accurate_rnd+full_chroma_int,unsharp=5:5:0.60:5:5:0.0`
+  return `hqdn3d=2.0:1.5:3.5:2.5,scale=${targetWidth}:${targetHeight}:flags=lanczos+accurate_rnd+full_chroma_int,unsharp=5:5:0.60:5:5:0.0`
 }
 
 export interface AdaptiveVideoEncodingParams {

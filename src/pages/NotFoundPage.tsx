@@ -1,14 +1,9 @@
 import { ArrowLeft } from 'lucide-react'
-import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { useT } from '../core/preferences'
 
 export function NotFoundPage() {
   const { pick } = useT()
-
-  useEffect(() => {
-    document.title = '404 — JunTools'
-  }, [])
 
   return (
     <div className="flex min-h-[50vh] items-center justify-center py-12">

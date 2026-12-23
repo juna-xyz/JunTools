@@ -1,9 +1,14 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { createReadStream, readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, runnerImport, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+const SITE_URL = 'https://juntools.vercel.app'
+
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+  version: string
+}
 
 const ISOLATION_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
@@ -11,76 +16,144 @@ const ISOLATION_HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 } as const
 
-const ORT_DIST_FILES = [
-  'ort-wasm-simd-threaded.jsep.mjs',
-  'ort-wasm-simd-threaded.jsep.wasm',
-] as const
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
 
-function ortWasmAssetsPlugin(): Plugin {
-  const ortDistDir = resolve(process.cwd(), 'node_modules/onnxruntime-web/dist')
-  const allowed = new Set<string>(ORT_DIST_FILES)
+/** Replaces exactly one match: a renamed tag must fail the build, not ship wrong metadata. */
+function replaceOnce(html: string, pattern: RegExp, replacement: string): string {
+  const matches = html.match(new RegExp(pattern.source, 'g'))?.length ?? 0
+  if (matches !== 1) throw new Error(`index.html: ${matches} matches for ${pattern}, expected 1`)
+  return html.replace(pattern, () => replacement)
+}
 
-  const createOrtMiddleware = () => {
-    return (
-      req: { url?: string },
-      res: {
-        statusCode: number
-        setHeader: (name: string, value: string) => void
-        end: (data?: Buffer | string) => void
-      },
-      next: () => void,
-    ) => {
-      const urlPath = req.url?.split('?')[0] ?? ''
-      if (!urlPath.startsWith('/ort/')) {
-        next()
-        return
-      }
-      const fileName = urlPath.slice('/ort/'.length)
-      if (!allowed.has(fileName)) {
-        next()
-        return
-      }
-      const absPath = resolve(ortDistDir, fileName)
-      if (!existsSync(absPath)) {
-        res.statusCode = 404
-        res.end('Not Found')
-        return
-      }
-      res.setHeader(
-        'Content-Type',
-        fileName.endsWith('.wasm') ? 'application/wasm' : 'text/javascript; charset=utf-8',
-      )
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
-      res.setHeader('Cross-Origin-Opener-Policy', ISOLATION_HEADERS['Cross-Origin-Opener-Policy'])
-      res.setHeader('Cross-Origin-Embedder-Policy', ISOLATION_HEADERS['Cross-Origin-Embedder-Policy'])
-      res.setHeader('Cross-Origin-Resource-Policy', ISOLATION_HEADERS['Cross-Origin-Resource-Policy'])
-      res.end(readFileSync(absPath))
-    }
-  }
+interface HeaderRule {
+  source: string
+  headers: { key: string; value: string }[]
+}
 
+/**
+ * Repeats the CSP of vercel.json as a meta tag, so the policy also applies on a host that does not
+ * send the header. vercel.json is the only place where the policy is written down.
+ */
+function cspMetaPlugin(): Plugin {
   return {
-    name: 'juntools-ort-wasm-assets',
-    configureServer(server) {
-      server.middlewares.use(createOrtMiddleware())
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use(createOrtMiddleware())
-    },
-    writeBundle(options) {
-      const outDir = options.dir ? resolve(options.dir, 'ort') : resolve(process.cwd(), 'dist/ort')
-      mkdirSync(outDir, { recursive: true })
-      for (const fileName of ORT_DIST_FILES) {
-        const src = resolve(ortDistDir, fileName)
-        if (existsSync(src)) {
-          copyFileSync(src, resolve(outDir, fileName))
+    name: 'juntools-csp-meta',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        const config = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8')) as {
+          headers: HeaderRule[]
         }
-      }
+        const policy = config.headers
+          .find((rule) => rule.source === '/(.*)')
+          ?.headers.find((header) => header.key === 'Content-Security-Policy')?.value
+        if (!policy) throw new Error('vercel.json: Content-Security-Policy for /(.*) is missing')
+        // Browsers reject frame-ancestors inside a meta tag
+        const content = policy.replace(/\s*frame-ancestors [^;]*;?/, '')
+        const charset = '<meta charset="UTF-8" />'
+        return replaceOnce(
+          html,
+          /<meta charset="UTF-8" \/>/,
+          `${charset}\n    <meta http-equiv="Content-Security-Policy" content="${content}" />`,
+        )
+      },
+    },
+  }
+}
+
+/**
+ * `vite dev` adds an `import` statement to every script with a dynamic `import()`. FFmpeg's pthread
+ * worker is a classic worker and cannot run that, so video jobs never finished in development.
+ * This serves that one file untouched, as the production build does.
+ */
+function rawFfmpegWorkerPlugin(): Plugin {
+  const workerFile = '@ffmpeg/core-mt/dist/esm/ffmpeg-core.worker.js'
+  return {
+    name: 'juntools-raw-ffmpeg-worker',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const [path, query = ''] = (req.url ?? '').split('?')
+        // With ?url the request is for the module that exports the address, not for the file itself
+        if (!path.endsWith(workerFile) || new URLSearchParams(query).has('url')) return next()
+        res.writeHead(200, { ...ISOLATION_HEADERS, 'Content-Type': 'text/javascript' })
+        createReadStream(new URL(`./node_modules/${workerFile}`, import.meta.url)).pipe(res)
+      })
+    },
+  }
+}
+
+/** The parts of `src/core/registry.ts` that the static pages need. */
+interface RegistryModule {
+  getActiveTools: () => readonly { route: string; name: string; tagline: string; suite: string }[]
+  getSuiteById: (id: string) => { name: string }
+}
+
+function setMeta(html: string, attribute: 'name' | 'property', key: string, content: string): string {
+  return replaceOnce(
+    html,
+    new RegExp(`<meta\\s+${attribute}="${key}"\\s+content="[^"]*"\\s*/?>`),
+    `<meta ${attribute}="${key}" content="${escapeHtml(content)}" />`,
+  )
+}
+
+/**
+ * Writes one HTML file per tool route, each with its own title, description and canonical URL, so
+ * search engines and link previews see the tool instead of the homepage. `404.html` is served by
+ * Vercel with a real 404 status for every other path. The app itself is the same in all of them.
+ */
+function routePagesPlugin(): Plugin {
+  return {
+    name: 'juntools-route-pages',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      async handler(_options, bundle) {
+        const shell = bundle['index.html']
+        if (shell?.type !== 'asset') throw new Error('index.html is missing from the bundle')
+        const html = shell.source.toString()
+        const { module: registry } = await runnerImport<RegistryModule>('./src/core/registry.ts')
+
+        for (const tool of registry.getActiveTools()) {
+          const title = `${tool.name} — ${registry.getSuiteById(tool.suite).name} | JunTools`
+          const url = SITE_URL + tool.route
+          let page = replaceOnce(html, /<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`)
+          page = replaceOnce(page, /<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${url}" />`)
+          page = setMeta(page, 'name', 'description', tool.tagline)
+          page = setMeta(page, 'property', 'og:title', title)
+          page = setMeta(page, 'property', 'og:description', tool.tagline)
+          page = setMeta(page, 'property', 'og:url', url)
+          page = setMeta(page, 'name', 'twitter:title', title)
+          page = setMeta(page, 'name', 'twitter:description', tool.tagline)
+          this.emitFile({ type: 'asset', fileName: `${tool.route.slice(1)}/index.html`, source: page })
+        }
+
+        const paths = ['/', ...registry.getActiveTools().map((tool) => tool.route)]
+        const sitemap = [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+          ...paths.map((path) => `  <url><loc>${SITE_URL}${path}</loc></url>`),
+          '</urlset>',
+          '',
+        ].join('\n')
+        this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap })
+
+        let notFound = replaceOnce(html, /<title>[^<]*<\/title>/, '<title>404 — JunTools</title>')
+        notFound = replaceOnce(notFound, /<link rel="canonical" href="[^"]*" \/>/, '')
+        notFound = setMeta(notFound, 'name', 'robots', 'noindex')
+        this.emitFile({ type: 'asset', fileName: '404.html', source: notFound })
+      },
     },
   }
 }
 
 export default defineConfig({
   base: '/',
+  define: {
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(version),
+  },
   server: {
     headers: ISOLATION_HEADERS,
   },
@@ -88,12 +161,15 @@ export default defineConfig({
     headers: ISOLATION_HEADERS,
   },
   plugins: [
-    ortWasmAssetsPlugin(),
     react(),
     tailwindcss(),
+    rawFfmpegWorkerPlugin(),
+    cspMetaPlugin(),
+    routePagesPlugin(),
     VitePWA({
-      registerType: 'autoUpdate',
-      injectRegister: 'script',
+      // The app registers the worker itself and asks before switching versions (src/core/app-update.ts)
+      registerType: 'prompt',
+      injectRegister: false,
       manifest: {
         id: '/',
         name: 'JunTools — PDF, Foto, KTP & Video di Browser',
@@ -135,19 +211,15 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Precache only lightweight app shell, CSS, icons, and core JS — NEVER giant WASM/AI models
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // Precache only lightweight app shell, CSS, icons, and core JS — NEVER giant WASM/AI models.
+        // Of the HTML files only the shell: it answers every route when offline.
+        globPatterns: ['index.html', '**/*.{js,css,svg,png,ico,woff2}'],
         globIgnores: [
-          '**/*.wasm',
-          '**/*.onnx',
           '**/models/**',
-          '**/ort/**',
-          '**/ort-wasm-*',
           '**/ort.bundle*.js',
           '**/heic-to-*.js',
           '**/ffmpeg-core-*.js',
           '**/ffmpeg-core.worker-*.js',
-          '**/pdf.worker.min-*.mjs',
           // Social-preview image is for link crawlers only
           'og-image.png',
           // Handwriting faces are only needed by Tanda Tangan PDF: cached on first use instead
@@ -156,24 +228,25 @@ export default defineConfig({
           '**/great-vibes-*.woff2',
         ],
         cleanupOutdatedCaches: true,
+        // Controls the page from the first visit on. A later release still waits for the user.
         clientsClaim: true,
-        skipWaiting: true,
+        skipWaiting: false,
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/(models|ort)\//],
+        // Real files (robots.txt, licences, …) must come from the server, not the app shell
+        navigateFallbackDenylist: [/\/[^/?]+\.[^/?]+$/],
         runtimeCaching: [
           {
             // Self-hosted heavy lazy engines (FFmpeg ST/MT WASM, ONNX Runtime Web WASM/MJS, HEIC decoder, PDF.js worker)
             urlPattern: ({ url }) =>
-              !url.pathname.startsWith('/models/') &&
-              (/\.(?:wasm|mjs)$/i.test(url.pathname) ||
-                url.pathname.startsWith('/ort/') ||
-                /\/assets\/(?:heic-to|ort\.bundle\.min|ffmpeg-core(?:\.worker)?)-.+\.js$/i.test(url.pathname)),
+              /\/assets\/.+\.(?:wasm|mjs)$/i.test(url.pathname) ||
+              /\/assets\/(?:heic-to|ort\.bundle\.min|ffmpeg-core(?:\.worker)?)-.+\.js$/i.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'juntools-heavy-engines-v2',
               expiration: {
                 maxEntries: 24,
                 maxAgeSeconds: 60 * 60 * 24 * 30,
+                purgeOnQuotaError: true,
               },
               cacheableResponse: {
                 statuses: [200],
@@ -189,6 +262,7 @@ export default defineConfig({
               expiration: {
                 maxEntries: 12,
                 maxAgeSeconds: 60 * 60 * 24 * 365,
+                purgeOnQuotaError: true,
               },
               cacheableResponse: {
                 statuses: [200],
@@ -200,6 +274,8 @@ export default defineConfig({
     }),
   ],
   build: {
+    // Copyright notices of every bundled npm package, linked from public/licenses/
+    license: { fileName: 'licenses/npm-packages.md' },
     assetsInlineLimit(filePath) {
       if (filePath.includes('ffmpeg-core') || filePath.includes('ort-wasm')) {
         return false

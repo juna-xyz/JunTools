@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { classifyImageDecodeError } from '../../../core/bitmap-utils'
+import { assertDecodableImageHeader, classifyImageDecodeError } from '../../../core/bitmap-utils'
 import { downloadGenericBlob } from '../../../core/download'
-import { extractBaseName, sanitizeFilename } from '../../../core/filename'
+import { sanitizeFilename } from '../../../core/filename'
 import { validateUniversalImageFile } from '../../../core/file-validator'
-import {
-  canUseImageWorker,
-  decodeHeicSafariSafe,
-  decodeImageSource,
-} from '../../../core/image-decoder'
-import { assertSafeImageDimensions, clampCanvasDimensions } from '../../../core/limits'
+import { canUseImageWorker, decodeHeic, decodeImageSource } from '../../../core/image-decoder'
+import { assertSafeImageDimensions, clampCanvasDimensions, isPhoneScreen } from '../../../core/limits'
 import { formatBytes } from '../../../core/format'
+import { getActiveLocale, tr } from '../../../core/locale'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
 import { useAutoTimestamp } from '../../../core/preferences'
@@ -21,6 +18,7 @@ import {
   runAiSrOnRgba,
   type AiExecutionBackend,
   type AiSrModelId,
+  type AiSrProgressInfo,
 } from '../../../core/sr/ai-sr-engine'
 import { upscaleImagePixels } from '../../../core/sr/image-sr-dsp'
 import {
@@ -30,7 +28,9 @@ import {
   SR_IMAGE_MAX_BYTES_MOBILE,
   type ImageSrLevelId,
   type ImageSrOutputMime,
+  type SafeSrImageTarget,
 } from '../../../core/sr/image-sr-types'
+import { canEncodeWebp } from '../../../core/webp-support'
 import type { ImageSrWorkerRequest, ImageSrWorkerResponse } from '../../../workers/image-sr.types'
 import {
   DEFAULT_IMAGE_SR_SETTINGS,
@@ -39,28 +39,29 @@ import {
   type LoadedSrImageInfo,
 } from '../types'
 
+const ALPHA_PROBE_EDGE = 512
+
 function formatAiBackendLabel(backend: AiExecutionBackend): string {
   if (backend === 'webgpu') return 'ONNX AI · WebGPU'
   if (backend === 'wasm-mt') return 'ONNX AI · WASM Multi-Thread'
   return 'ONNX AI · WASM'
 }
 
-function detectMobileViewport(): boolean {
-  if (typeof window === 'undefined') return false
-  return window.matchMedia('(max-width: 767px)').matches
-}
-
-function createJobId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-function mimeToExt(mime: ImageSrOutputMime): string {
+export function mimeToExt(mime: ImageSrOutputMime): string {
   if (mime === 'image/png') return 'png'
   if (mime === 'image/webp') return 'webp'
   return 'jpg'
+}
+
+/** Safari cannot write WebP: pictures with transparency become PNG there, all others JPG. */
+function encodableMime(mime: ImageSrOutputMime, hasAlpha: boolean): ImageSrOutputMime {
+  if (mime !== 'image/webp' || canEncodeWebp()) return mime
+  return hasAlpha ? 'image/png' : 'image/jpeg'
+}
+
+/** The factor the output really has, which device limits can push below the chosen one. */
+export function effectiveScale(scale: number, target: SafeSrImageTarget | null): number {
+  return target?.wasClamped ? Number(target.effectiveScaleX.toFixed(2)) : scale
 }
 
 function defaultOutputStem(name: string, level: ImageSrLevelId, scale: number): string {
@@ -69,127 +70,282 @@ function defaultOutputStem(name: string, level: ImageSrLevelId, scale: number): 
   return `${base}-sr-${levelTag}-${scale}x`
 }
 
-function compositeWhiteBackgroundInPlace(pixels: Uint8ClampedArray): void {
-  for (let i = 0; i < pixels.length; i += 4) {
-    const a = pixels[i + 3]
-    if (a < 255) {
-      const alpha = a / 255
-      const inv = 1 - alpha
-      pixels[i] = Math.round(pixels[i] * alpha + 255 * inv)
-      pixels[i + 1] = Math.round(pixels[i + 1] * alpha + 255 * inv)
-      pixels[i + 2] = Math.round(pixels[i + 2] * alpha + 255 * inv)
-      pixels[i + 3] = 255
+/** Draws the picture and returns its pixels, within the canvas size this device can hold. */
+function readPixels(
+  source: CanvasImageSource,
+  srcWidth: number,
+  srcHeight: number,
+  maxEdge = Infinity,
+): { rgba: Uint8ClampedArray; width: number; height: number } {
+  const fit = Math.min(1, maxEdge / Math.max(srcWidth, srcHeight))
+  const { width, height } = clampCanvasDimensions(srcWidth * fit, srcHeight * fit)
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) throw new Error('Canvas memory is full')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(source, 0, 0, width, height)
+    return { rgba: ctx.getImageData(0, 0, width, height).data, width, height }
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+  }
+}
+
+function hasTransparentPixel(rgba: Uint8ClampedArray): boolean {
+  for (let i = 3; i < rgba.length; i += 4) {
+    if (rgba[i] < 255) return true
+  }
+  return false
+}
+
+async function encodePixels(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  mime: ImageSrOutputMime,
+  quality: number,
+): Promise<Blob> {
+  const pixels = document.createElement('canvas')
+  const flattened = document.createElement('canvas')
+  try {
+    pixels.width = width
+    pixels.height = height
+    const ctx = pixels.getContext('2d')
+    if (!ctx) throw new Error('Canvas memory is full')
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0)
+    let output = pixels
+    if (mime === 'image/jpeg' && hasTransparentPixel(rgba)) {
+      flattened.width = width
+      flattened.height = height
+      const flatCtx = flattened.getContext('2d')
+      if (!flatCtx) throw new Error('Canvas memory is full')
+      flatCtx.fillStyle = '#FFFFFF'
+      flatCtx.fillRect(0, 0, width, height)
+      flatCtx.drawImage(pixels, 0, 0)
+      output = flattened
+    }
+    const blob = await new Promise<Blob | null>((resolve) => {
+      output.toBlob(resolve, mime, mime === 'image/png' ? undefined : quality)
+    })
+    if (!blob) throw new Error('Canvas memory is full')
+    return blob
+  } finally {
+    for (const canvas of [pixels, flattened]) {
+      canvas.width = 0
+      canvas.height = 0
     }
   }
 }
 
-function renderPixelsToHtmlCanvasBlob(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  outputMime: ImageSrOutputMime,
-  quality: number,
-): Promise<{ blob: Blob; mime: ImageSrOutputMime }> {
-  return new Promise((resolve, reject) => {
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const cleanup = () => {
-      canvas.width = 0
-      canvas.height = 0
-    }
+/** Engine errors carry their own text; only memory problems need the picture classifier. */
+function describeEngineError(err: unknown): string {
+  if (err instanceof TypeError || !(err instanceof Error) || !err.message) {
+    return tr(
+      'Model atau engine AI gagal diunduh. Periksa koneksi internet lalu coba lagi.',
+      'The AI model or engine could not be downloaded. Check your internet connection and try again.',
+    )
+  }
+  const isMemory = err.name === 'RangeError' || /memory|allocation|\boom\b/i.test(err.message)
+  return isMemory ? classifyImageDecodeError(err).message : err.message
+}
 
+function describeAiProgress(
+  info: AiSrProgressInfo,
+  modelLabel: string,
+): { percent: number; stageLabel: string } {
+  if (info.phase === 'download') {
+    return {
+      percent: Math.round(5 + info.percent * 0.2),
+      stageLabel: info.fromCache
+        ? tr(`Memuat model AI dari cache (${modelLabel})…`, `Loading cached AI model (${modelLabel})…`)
+        : tr(
+            `Mengunduh model AI ${modelLabel} (${info.percent}%)…`,
+            `Downloading AI model ${modelLabel} (${info.percent}%)…`,
+          ),
+    }
+  }
+  if (info.phase === 'session') {
+    const backend = info.backend && formatAiBackendLabel(info.backend)
+    return {
+      percent: Math.round(25 + info.percent * 0.1),
+      stageLabel: backend
+        ? tr(`${backend} siap…`, `${backend} ready…`)
+        : tr('Menyiapkan engine AI (~6 MB saat pertama)…', 'Preparing the AI engine (~6 MB the first time)…'),
+    }
+  }
+  if (info.phase === 'inference') {
+    return {
+      percent: Math.round(35 + info.percent * 0.58),
+      stageLabel: `${formatAiBackendLabel(info.backend ?? 'wasm-mt')} · Tile ${info.tileIndex ?? 1}/${info.totalTiles ?? 1}`,
+    }
+  }
+  return {
+    percent: 95,
+    stageLabel: tr('Menyesuaikan resolusi output…', 'Adjusting the final resolution…'),
+  }
+}
+
+interface Job {
+  signal: AbortSignal
+  image: LoadedSrImageInfo
+  target: SafeSrImageTarget
+  settings: ImageSrSettings
+  /** Format this browser can really write. */
+  mime: ImageSrOutputMime
+  onProgress: (percent: number, stageLabel: string) => void
+}
+
+interface JobOutput {
+  blob: Blob
+  width: number
+  height: number
+  engineLabel: string
+  fromCache?: boolean
+}
+
+/** Level 1 in a worker. Resolves to null when only the page itself can open this picture. */
+function runDspInWorker({ signal, image, target, settings, mime, onProgress }: Job): Promise<JobOutput | null> {
+  return new Promise((resolve) => {
+    let worker: Worker
     try {
-      const ctx = canvas.getContext('2d')
-      if (!ctx) {
-        cleanup()
-        reject(new Error('Konteks 2D Canvas tidak tersedia. Memori tab mungkin penuh.'))
-        return
-      }
-
-      const working = new Uint8ClampedArray(rgba)
-      if (outputMime === 'image/jpeg') {
-        compositeWhiteBackgroundInPlace(working)
-      }
-
-      ctx.putImageData(new ImageData(working, width, height), 0, 0)
-      const q = Math.min(1, Math.max(0.1, quality))
-
-      canvas.toBlob(
-        (blob) => {
-          if (blob && (outputMime !== 'image/webp' || blob.type === 'image/webp')) {
-            cleanup()
-            resolve({ blob, mime: outputMime })
-            return
-          }
-
-          if (outputMime === 'image/webp') {
-            try {
-              compositeWhiteBackgroundInPlace(working)
-              ctx.putImageData(new ImageData(working, width, height), 0, 0)
-              canvas.toBlob(
-                (fbBlob) => {
-                  cleanup()
-                  if (!fbBlob) {
-                    reject(new Error('Gagal mengekspor gambar hasil dari kanvas browser.'))
-                    return
-                  }
-                  resolve({ blob: fbBlob, mime: 'image/jpeg' })
-                },
-                'image/jpeg',
-                q,
-              )
-            } catch (fbErr) {
-              cleanup()
-              reject(fbErr)
-            }
-            return
-          }
-
-          cleanup()
-          reject(new Error('Gagal mengekspor gambar hasil dari kanvas browser.'))
-        },
-        outputMime,
-        outputMime === 'image/png' ? undefined : q,
-      )
-    } catch (err) {
-      cleanup()
-      reject(err)
+      worker = new Worker(new URL('../../../workers/image-sr.worker.ts', import.meta.url), {
+        type: 'module',
+      })
+    } catch {
+      resolve(null)
+      return
     }
+    const finish = (output: JobOutput | null) => {
+      worker.terminate()
+      signal.removeEventListener('abort', onAbort)
+      resolve(output)
+    }
+    const onAbort = () => finish(null)
+    signal.addEventListener('abort', onAbort)
+    worker.onerror = () => finish(null)
+    worker.onmessage = (event: MessageEvent<ImageSrWorkerResponse>) => {
+      const msg = event.data
+      if (msg.type === 'progress') {
+        onProgress(msg.percent, msg.stageLabel)
+      } else if (msg.type === 'complete') {
+        finish({
+          blob: new Blob([msg.outputBytes], { type: msg.outputMime }),
+          width: msg.outputWidth,
+          height: msg.outputHeight,
+          engineLabel: 'DSP Worker',
+        })
+      } else {
+        finish(null)
+      }
+    }
+    const request: ImageSrWorkerRequest = {
+      type: 'upscale',
+      jobId: 'upscale',
+      file: image.file,
+      locale: getActiveLocale(),
+      targetWidth: target.targetWidth,
+      targetHeight: target.targetHeight,
+      outputMime: mime,
+      quality: settings.qualityPercent / 100,
+      formatLabel: image.formatLabel,
+    }
+    worker.postMessage(request)
   })
+}
+
+async function runOnPage(job: Job, isPhone: boolean): Promise<JobOutput> {
+  const { signal, image, target, settings, mime, onProgress } = job
+  const level = IMAGE_SR_LEVELS[settings.level]
+  const nextFrame = async () => {
+    await new Promise((resolve) => window.setTimeout(resolve, 0))
+    if (signal.aborted) throw new AiSrAbortedError()
+  }
+
+  onProgress(3, tr('Membuka gambar sumber…', 'Opening the source picture…'))
+  await nextFrame()
+  let source: ReturnType<typeof readPixels>
+  try {
+    const decoded = await decodeImageSource(image.file, { formatLabel: image.formatLabel })
+    try {
+      assertSafeImageDimensions(decoded.width, decoded.height)
+      source = readPixels(decoded.source, decoded.width, decoded.height)
+    } finally {
+      decoded.dispose()
+    }
+  } catch (err) {
+    throw classifyImageDecodeError(err, { formatLabel: image.formatLabel })
+  }
+  await nextFrame()
+
+  const { width, height } = clampCanvasDimensions(target.targetWidth, target.targetHeight, isPhone)
+  let rgba: Uint8ClampedArray | null
+  let engineLabel = 'DSP Canvas'
+  let fromCache: boolean | undefined
+  if (level.modelId) {
+    const modelId = level.modelId
+    const ai = await runAiSrOnRgba({
+      rgba: source.rgba,
+      srcWidth: source.width,
+      srcHeight: source.height,
+      modelId,
+      targetWidth: width,
+      targetHeight: height,
+      isMobile: isPhone,
+      signal,
+      detailBoost: settings.level === 'l3-ultra' ? 'natural-ultra' : 'balanced',
+      onProgress: (info) => {
+        const { percent, stageLabel } = describeAiProgress(info, AI_SR_MODELS[modelId].label)
+        onProgress(percent, stageLabel)
+      },
+    })
+    rgba = ai.rgba
+    engineLabel = formatAiBackendLabel(ai.backend)
+    fromCache = ai.fromCache
+  } else {
+    rgba = upscaleImagePixels(
+      source.rgba,
+      source.width,
+      source.height,
+      { targetWidth: width, targetHeight: height },
+      { isCancelled: () => signal.aborted },
+    )
+  }
+  if (!rgba) throw new AiSrAbortedError()
+
+  onProgress(97, tr('Menyimpan gambar hasil…', 'Saving the result…'))
+  await nextFrame()
+  const blob = await encodePixels(rgba, width, height, mime, settings.qualityPercent / 100)
+  return { blob, width, height, engineLabel, fromCache }
 }
 
 export function useImageUpscaler() {
   const { autoTimestamp } = useAutoTimestamp()
+  const [isPhone] = useState(isPhoneScreen)
   const [image, setImage] = useState<LoadedSrImageInfo | null>(null)
   const [settings, setSettings] = useState<ImageSrSettings>(() => {
-    const mobile = detectMobileViewport()
+    const spec = IMAGE_SR_LEVELS[DEFAULT_IMAGE_SR_SETTINGS.level]
     return {
       ...DEFAULT_IMAGE_SR_SETTINGS,
-      scale: mobile
-        ? IMAGE_SR_LEVELS[DEFAULT_IMAGE_SR_SETTINGS.level].defaultScaleMobile
-        : IMAGE_SR_LEVELS[DEFAULT_IMAGE_SR_SETTINGS.level].defaultScaleDesktop,
+      scale: isPhone ? spec.defaultScaleMobile : spec.defaultScaleDesktop,
     }
   })
-  const [outputFileName, setOutputFileName] = useState('')
+  /** What the user typed; empty means the suggested name, which follows the settings. */
+  const [typedName, setTypedName] = useState('')
   const [isImporting, setIsImporting] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [progress, setProgress] = useState<{ percent: number; stageLabel: string } | null>(null)
   const [result, setResult] = useState<ImageSrResult | null>(null)
-  const [settingsDirty, setSettingsDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
   const [cacheStatus, setCacheStatus] = useState<Record<AiSrModelId, boolean>>({
     'espcn-x3': false,
     'realesr-general-x4v3': false,
   })
 
   const urlRegistryRef = useRef<ObjectUrlRegistry>(new ObjectUrlRegistry())
-  const sourcePreviewUrlRef = useRef<string | null>(null)
-  const resultPreviewUrlRef = useRef<string | null>(null)
-  const workerRef = useRef<Worker | null>(null)
-  const aiAbortRef = useRef<AbortController | null>(null)
-  const activeJobIdRef = useRef<string | null>(null)
+  const jobRef = useRef<AbortController | null>(null)
   const loadSeqRef = useRef(0)
   const isMountedRef = useRef(true)
 
@@ -205,189 +361,118 @@ export function useImageUpscaler() {
     await refreshCacheStatus()
   }, [refreshCacheStatus])
 
-  const terminateWorker = useCallback(() => {
-    if (aiAbortRef.current) {
-      aiAbortRef.current.abort()
-      aiAbortRef.current = null
-    }
-    if (workerRef.current) {
-      workerRef.current.terminate()
-      workerRef.current = null
-    }
-    activeJobIdRef.current = null
+  const cancelUpscale = useCallback(() => {
+    jobRef.current?.abort()
+    jobRef.current = null
+    setIsProcessing(false)
+    setProgress(null)
   }, [])
 
   useEffect(() => {
     isMountedRef.current = true
-    const mediaQuery = window.matchMedia('(max-width: 767px)')
-    const onMediaChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches)
-    mediaQuery.addEventListener('change', onMediaChange)
     void refreshCacheStatus()
-
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
       loadSeqRef.current += 1
-      mediaQuery.removeEventListener('change', onMediaChange)
-      terminateWorker()
-      sourcePreviewUrlRef.current = null
-      resultPreviewUrlRef.current = null
+      jobRef.current?.abort()
       registry.revokeAll()
     }
-  }, [refreshCacheStatus, terminateWorker])
+  }, [refreshCacheStatus])
 
   const loadFiles = useCallback(
     async (incoming: File[]) => {
-      const cleaned = filterMixedSystemJunk(incoming)
-      const file = cleaned[0]
+      const file = filterMixedSystemJunk(incoming)[0]
       if (!file) return
 
       const loadSeq = loadSeqRef.current + 1
       loadSeqRef.current = loadSeq
+      const isStale = () => !isMountedRef.current || loadSeqRef.current !== loadSeq
 
-      terminateWorker()
-      setIsProcessing(false)
-      setProgress(null)
+      cancelUpscale()
       setError(null)
       setIsImporting(true)
 
       try {
         const validation = await validateUniversalImageFile(file)
-        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
+        if (isStale()) return
         if (!validation.valid) {
           setError(validation.reason)
           return
         }
 
-        const maxBytes = isMobileViewport ? SR_IMAGE_MAX_BYTES_MOBILE : SR_IMAGE_MAX_BYTES_DESKTOP
+        const maxBytes = isPhone ? SR_IMAGE_MAX_BYTES_MOBILE : SR_IMAGE_MAX_BYTES_DESKTOP
         if (file.size > maxBytes) {
           setError(
-            `Ukuran file (${formatBytes(file.size)}) melebihi batas aman Super Resolution ${
-              isMobileViewport ? '12 MB di perangkat mobile' : '25 MB di desktop'
-            } agar memori browser tidak crash.`,
+            tr(
+              `File ini ${formatBytes(file.size)}, melebihi batas aman Super Resolution di perangkat ini (${formatBytes(maxBytes)}).`,
+              `This file is ${formatBytes(file.size)}, over the safe Super Resolution limit on this device (${formatBytes(maxBytes)}).`,
+            ),
           )
           return
         }
 
-        let workingFile: File = file
-        let workingMime: string = validation.mimeType
-        if (validation.mimeType === 'image/heic') {
-          workingFile = await decodeHeicSafariSafe(file, 'image/png', 0.95)
-          workingMime = workingFile.type || 'image/png'
-        }
-        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
-
+        const header = await assertDecodableImageHeader(file)
+        const heic = validation.mimeType === 'image/heic' ? await decodeHeic(file, 'image/png') : null
+        const workingFile = heic?.file ?? file
         const decoded = await decodeImageSource(workingFile, {
-          isHeic: validation.mimeType === 'image/heic',
+          isHeic: heic !== null,
           formatLabel: validation.formatLabel,
         })
-
-        let width: number
-        let height: number
-        const usedFallback = decoded.usedHtmlFallback || !canUseImageWorker()
+        let hasAlpha: boolean
         try {
-          width = decoded.width
-          height = decoded.height
-          assertSafeImageDimensions(width, height)
+          assertSafeImageDimensions(decoded.width, decoded.height)
+          const probe = readPixels(decoded.source, decoded.width, decoded.height, ALPHA_PROBE_EDGE)
+          hasAlpha = hasTransparentPixel(probe.rgba)
         } finally {
           decoded.dispose()
         }
+        if (isStale()) return
 
-        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
-
-        if (resultPreviewUrlRef.current) {
-          urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
-          resultPreviewUrlRef.current = null
-        }
+        urlRegistryRef.current.revokeAll()
         setResult(null)
-        setSettingsDirty(false)
-
-        if (sourcePreviewUrlRef.current) {
-          urlRegistryRef.current.revoke(sourcePreviewUrlRef.current)
-        }
-        const previewUrl = urlRegistryRef.current.create(workingFile)
-        sourcePreviewUrlRef.current = previewUrl
-
-        const hasAlpha =
-          workingMime === 'image/png' ||
-          workingMime === 'image/webp' ||
-          workingMime === 'image/gif' ||
-          workingMime === 'image/avif'
-
-        const loaded: LoadedSrImageInfo = {
+        setTypedName('')
+        setImage({
           file: workingFile,
           name: file.name || `image.${validation.formatLabel.toLowerCase()}`,
           size: file.size,
           formatLabel: validation.formatLabel,
-          sourceMime: workingMime,
-          previewUrl,
-          naturalWidth: width,
-          naturalHeight: height,
+          sourceMime: workingFile.type || validation.mimeType,
+          previewUrl: urlRegistryRef.current.create(workingFile),
+          naturalWidth: decoded.width,
+          naturalHeight: decoded.height,
           hasAlpha,
-          needsMainThreadFallback: usedFallback,
-        }
-
-        setImage(loaded)
-        const ext = mimeToExt(settings.outputMime)
-        setOutputFileName(
-          sanitizeFilename(
-            defaultOutputStem(loaded.name, settings.level, settings.scale),
-            ext,
-            { fallbackBase: 'junsr-image' },
-          ),
-        )
+          animated: header?.animated ?? false,
+          reducedFrom:
+            heic && heic.originalWidth * heic.originalHeight > decoded.width * decoded.height
+              ? `${heic.originalWidth}×${heic.originalHeight}`
+              : null,
+          needsMainThreadFallback: decoded.usedHtmlFallback,
+        })
       } catch (err) {
-        if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
-        const classified = classifyImageDecodeError(err)
-        setError(classified.message)
+        if (!isStale()) setError(classifyImageDecodeError(err).message)
       } finally {
-        if (isMountedRef.current && loadSeqRef.current === loadSeq) {
-          setIsImporting(false)
-        }
+        if (!isStale()) setIsImporting(false)
       }
     },
-    [isMobileViewport, settings.level, settings.outputMime, settings.scale, terminateWorker],
+    [cancelUpscale, isPhone],
   )
 
   const selectLevel = useCallback(
     (level: ImageSrLevelId) => {
       const spec = IMAGE_SR_LEVELS[level]
-      const nextScale = isMobileViewport ? spec.defaultScaleMobile : spec.defaultScaleDesktop
-      if (result) setSettingsDirty(true)
-      setSettings((prev) => {
-        const updated = { ...prev, level, scale: nextScale }
-        if (image) {
-          const ext = mimeToExt(updated.outputMime)
-          setOutputFileName(
-            sanitizeFilename(defaultOutputStem(image.name, level, nextScale), ext, {
-              fallbackBase: 'junsr-image',
-            }),
-          )
-        }
-        return updated
-      })
+      setSettings((prev) =>
+        prev.level === level
+          ? prev
+          : { ...prev, level, scale: isPhone ? spec.defaultScaleMobile : spec.defaultScaleDesktop },
+      )
     },
-    [image, isMobileViewport, result],
+    [isPhone],
   )
 
-  const updateSettings = useCallback(
-    (partial: Partial<ImageSrSettings>) => {
-      if (result) setSettingsDirty(true)
-      setSettings((prev) => {
-        const next = { ...prev, ...partial }
-        if (image && (partial.scale !== undefined || partial.outputMime !== undefined)) {
-          const ext = mimeToExt(next.outputMime)
-          setOutputFileName(
-            sanitizeFilename(defaultOutputStem(image.name, next.level, next.scale), ext, {
-              fallbackBase: 'junsr-image',
-            }),
-          )
-        }
-        return next
-      })
-    },
-    [image, result],
-  )
+  const updateSettings = useCallback((partial: Partial<ImageSrSettings>) => {
+    setSettings((prev) => ({ ...prev, ...partial }))
+  }, [])
 
   const targetEstimate = useMemo(() => {
     if (!image) return null
@@ -395,524 +480,131 @@ export function useImageUpscaler() {
       image.naturalWidth,
       image.naturalHeight,
       settings.scale,
-      isMobileViewport,
+      isPhone,
+      settings.level,
     )
-  }, [image, isMobileViewport, settings.scale])
+  }, [image, isPhone, settings.level, settings.scale])
 
-  const cancelUpscale = useCallback(() => {
-    if (!isProcessing) return
-    if (workerRef.current && activeJobIdRef.current) {
-      const cancelMsg: ImageSrWorkerRequest = { type: 'cancel', jobId: activeJobIdRef.current }
-      workerRef.current.postMessage(cancelMsg)
-    }
-    terminateWorker()
-    setIsProcessing(false)
-    setProgress(null)
-  }, [isProcessing, terminateWorker])
+  const outputMime = encodableMime(settings.outputMime, image?.hasAlpha ?? false)
+  const suggestedStem = image
+    ? defaultOutputStem(image.name, settings.level, effectiveScale(settings.scale, targetEstimate))
+    : 'upscaled'
+
+  const hasStaleResult = Boolean(
+    result &&
+      (result.settings.level !== settings.level ||
+        result.settings.scale !== settings.scale ||
+        result.settings.outputMime !== settings.outputMime ||
+        (outputMime !== 'image/png' && result.settings.qualityPercent !== settings.qualityPercent)),
+  )
+
+  /** Always describes the finished file, whatever the settings on screen say by now. */
+  const resultFileName = result
+    ? sanitizeFilename(typedName, mimeToExt(result.mime), {
+        fallbackBase: result.defaultStem,
+        includeTimestamp: autoTimestamp,
+        timestampDate: new Date(result.completedAt),
+      })
+    : ''
 
   const reset = useCallback(() => {
     loadSeqRef.current += 1
-    terminateWorker()
-    sourcePreviewUrlRef.current = null
-    resultPreviewUrlRef.current = null
+    cancelUpscale()
     urlRegistryRef.current.revokeAll()
     setImage(null)
     setResult(null)
-    setSettingsDirty(false)
     setError(null)
-    setOutputFileName('')
+    setTypedName('')
     setIsImporting(false)
-    setIsProcessing(false)
-    setProgress(null)
-  }, [terminateWorker])
+  }, [cancelUpscale])
 
-  const runMainThreadUpscale = useCallback(
-    async (
-      jobId: string,
-      loaded: LoadedSrImageInfo,
-      targetWidth: number,
-      targetHeight: number,
-      currentSettings: ImageSrSettings,
-    ) => {
-      const startMs = performance.now()
-      try {
-        setProgress({ percent: 3, stageLabel: 'Mendekode gambar sumber…' })
-        await new Promise((resolve) => window.setTimeout(resolve, 0))
-        if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
+  const startUpscale = useCallback(async () => {
+    if (!image || !targetEstimate || jobRef.current) return
 
-        const decoded = await decodeImageSource(loaded.file, { formatLabel: loaded.formatLabel })
-        let srcPixels: Uint8ClampedArray | null = null
-        const srcW = decoded.width
-        const srcH = decoded.height
-        try {
-          assertSafeImageDimensions(srcW, srcH)
-          const srcCanvas = document.createElement('canvas')
-          srcCanvas.width = srcW
-          srcCanvas.height = srcH
-          try {
-            const ctx = srcCanvas.getContext('2d', { willReadFrequently: true })
-            if (!ctx) throw new Error('Konteks 2D Canvas sumber tidak tersedia.')
-            ctx.drawImage(decoded.source, 0, 0, srcW, srcH)
-            srcPixels = ctx.getImageData(0, 0, srcW, srcH).data
-          } finally {
-            srcCanvas.width = 0
-            srcCanvas.height = 0
-          }
-        } finally {
-          decoded.dispose()
-        }
-
-        if (!srcPixels || !isMountedRef.current || activeJobIdRef.current !== jobId) return
-
-        const safeDim = clampCanvasDimensions(targetWidth, targetHeight, isMobileViewport)
-        const dstW = safeDim.width
-        const dstH = safeDim.height
-
-        setProgress({ percent: 8, stageLabel: 'Memulai Super Resolution lokal…' })
-        await new Promise((resolve) => window.setTimeout(resolve, 0))
-        if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
-
-        const outputPixels = upscaleImagePixels(
-          srcPixels,
-          srcW,
-          srcH,
-          { level: currentSettings.level, targetWidth: dstW, targetHeight: dstH },
-          {
-            isCancelled: () => !isMountedRef.current || activeJobIdRef.current !== jobId,
-          },
-        )
-        srcPixels = null
-        if (!outputPixels || !isMountedRef.current || activeJobIdRef.current !== jobId) return
-
-        setProgress({ percent: 96, stageLabel: 'Mengkodekan gambar hasil…' })
-        const encoded = await renderPixelsToHtmlCanvasBlob(
-          outputPixels,
-          dstW,
-          dstH,
-          currentSettings.outputMime,
-          currentSettings.qualityPercent / 100,
-        )
-
-        if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
-
-        if (resultPreviewUrlRef.current) {
-          urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
-        }
-        const previewUrl = urlRegistryRef.current.create(encoded.blob)
-        resultPreviewUrlRef.current = previewUrl
-
-        const ext = mimeToExt(encoded.mime)
-        const completedAt = Date.now()
-        const fallbackBase = defaultOutputStem(
-          loaded.name,
-          currentSettings.level,
-          currentSettings.scale,
-        )
-        const safeName = sanitizeFilename(outputFileName, ext, {
-          fallbackBase,
-          includeTimestamp: autoTimestamp,
-          timestampDate: new Date(completedAt),
-        })
-
-        setResult({
-          blob: encoded.blob,
-          previewUrl,
-          fileName: safeName,
-          mime: encoded.mime,
-          inputSize: loaded.size,
-          outputSize: encoded.blob.size,
-          inputWidth: loaded.naturalWidth,
-          inputHeight: loaded.naturalHeight,
-          outputWidth: dstW,
-          outputHeight: dstH,
-          level: currentSettings.level,
-          elapsedMs: Math.round(performance.now() - startMs),
-          engineLabel: 'DSP Canvas',
-          completedAt,
-        })
-      } catch (err) {
-        if (isMountedRef.current && activeJobIdRef.current === jobId) {
-          setError(classifyImageDecodeError(err, { formatLabel: loaded.formatLabel }).message)
-        }
-      } finally {
-        if (isMountedRef.current && activeJobIdRef.current === jobId) {
-          activeJobIdRef.current = null
-          setIsProcessing(false)
-          setProgress(null)
-        }
-      }
-    },
-    [autoTimestamp, isMobileViewport, outputFileName],
-  )
-
-  const runAiUpscale = useCallback(
-    async (
-      jobId: string,
-      loaded: LoadedSrImageInfo,
-      targetWidth: number,
-      targetHeight: number,
-      currentSettings: ImageSrSettings,
-    ) => {
-      const startMs = performance.now()
-      const abortController = new AbortController()
-      aiAbortRef.current = abortController
-      const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en'
-      const levelSpec = IMAGE_SR_LEVELS[currentSettings.level]
-      const modelId = levelSpec.modelId ?? 'espcn-x3'
-      const modelSpec = AI_SR_MODELS[modelId]
-
-      try {
-        setProgress({
-          percent: 3,
-          stageLabel: isEn ? 'Decoding source image…' : 'Mendekode gambar sumber…',
-        })
-        await new Promise((resolve) => window.setTimeout(resolve, 0))
-        if (abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
-          return
-        }
-
-        const decoded = await decodeImageSource(loaded.file, { formatLabel: loaded.formatLabel })
-        let srcPixels: Uint8ClampedArray | null = null
-        const srcW = decoded.width
-        const srcH = decoded.height
-        try {
-          assertSafeImageDimensions(srcW, srcH)
-          const srcCanvas = document.createElement('canvas')
-          srcCanvas.width = srcW
-          srcCanvas.height = srcH
-          try {
-            const ctx = srcCanvas.getContext('2d', { willReadFrequently: true })
-            if (!ctx) throw new Error('Konteks 2D Canvas sumber tidak tersedia.')
-            ctx.drawImage(decoded.source, 0, 0, srcW, srcH)
-            srcPixels = ctx.getImageData(0, 0, srcW, srcH).data
-          } finally {
-            srcCanvas.width = 0
-            srcCanvas.height = 0
-          }
-        } finally {
-          decoded.dispose()
-        }
-
-        if (!srcPixels || abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
-          return
-        }
-
-        const safeDim = clampCanvasDimensions(targetWidth, targetHeight, isMobileViewport)
-        const dstW = safeDim.width
-        const dstH = safeDim.height
-
-        const aiResult = await runAiSrOnRgba({
-          rgba: srcPixels,
-          srcWidth: srcW,
-          srcHeight: srcH,
-          modelId,
-          targetWidth: dstW,
-          targetHeight: dstH,
-          isMobile: isMobileViewport,
-          signal: abortController.signal,
-          detailBoost: currentSettings.level === 'l3-ultra' ? 'natural-ultra' : 'balanced',
-          onProgress: (info) => {
-            if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
-            if (info.phase === 'download') {
-              const pct = Math.round(5 + info.percent * 0.2)
-              setProgress({
-                percent: pct,
-                stageLabel: info.fromCache
-                  ? isEn
-                    ? `Loading cached AI model (${modelSpec.label})…`
-                    : `Memuat model AI dari cache (${modelSpec.label})…`
-                  : isEn
-                    ? `Downloading AI model ${modelSpec.label} (${info.percent}%)…`
-                    : `Mengunduh model AI ${modelSpec.label} (${info.percent}%)…`,
-              })
-              return
-            }
-            if (info.phase === 'session') {
-              const pct = Math.round(25 + info.percent * 0.1)
-              setProgress({
-                percent: pct,
-                stageLabel: info.backend
-                  ? `${formatAiBackendLabel(info.backend)} siap…`
-                  : isEn
-                    ? 'Initializing ONNX Web runtime…'
-                    : 'Menyiapkan runtime ONNX AI…',
-              })
-              return
-            }
-            if (info.phase === 'inference') {
-              const pct = Math.round(35 + info.percent * 0.58)
-              const backendText = formatAiBackendLabel(info.backend ?? 'wasm-mt')
-              setProgress({
-                percent: pct,
-                stageLabel: `${backendText} · Tile ${info.tileIndex ?? 1}/${info.totalTiles ?? 1}`,
-              })
-              return
-            }
-            setProgress({
-              percent: 95,
-              stageLabel: isEn ? 'Adjusting final resolution…' : 'Menyesuaikan resolusi output…',
-            })
-          },
-        })
-        srcPixels = null
-
-        void refreshCacheStatus()
-        if (abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
-          return
-        }
-
-        setProgress({
-          percent: 97,
-          stageLabel: isEn ? 'Encoding output image…' : 'Mengkodekan gambar hasil…',
-        })
-        const encoded = await renderPixelsToHtmlCanvasBlob(
-          aiResult.rgba,
-          dstW,
-          dstH,
-          currentSettings.outputMime,
-          currentSettings.qualityPercent / 100,
-        )
-
-        if (abortController.signal.aborted || !isMountedRef.current || activeJobIdRef.current !== jobId) {
-          return
-        }
-
-        if (resultPreviewUrlRef.current) {
-          urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
-        }
-        const previewUrl = urlRegistryRef.current.create(encoded.blob)
-        resultPreviewUrlRef.current = previewUrl
-
-        const ext = mimeToExt(encoded.mime)
-        const completedAt = Date.now()
-        const fallbackBase = defaultOutputStem(
-          loaded.name,
-          currentSettings.level,
-          currentSettings.scale,
-        )
-        const safeName = sanitizeFilename(outputFileName, ext, {
-          fallbackBase,
-          includeTimestamp: autoTimestamp,
-          timestampDate: new Date(completedAt),
-        })
-
-        setResult({
-          blob: encoded.blob,
-          previewUrl,
-          fileName: safeName,
-          mime: encoded.mime,
-          inputSize: loaded.size,
-          outputSize: encoded.blob.size,
-          inputWidth: loaded.naturalWidth,
-          inputHeight: loaded.naturalHeight,
-          outputWidth: dstW,
-          outputHeight: dstH,
-          level: currentSettings.level,
-          elapsedMs: Math.round(performance.now() - startMs),
-          engineLabel: formatAiBackendLabel(aiResult.backend),
-          fromCache: aiResult.fromCache,
-          completedAt,
-        })
-      } catch (err) {
-        if (
-          err instanceof AiSrAbortedError ||
-          (err instanceof Error && err.name === 'AbortError') ||
-          abortController.signal.aborted
-        ) {
-          return
-        }
-        if (isMountedRef.current && activeJobIdRef.current === jobId) {
-          setError(classifyImageDecodeError(err, { formatLabel: loaded.formatLabel }).message)
-        }
-      } finally {
-        if (aiAbortRef.current === abortController) {
-          aiAbortRef.current = null
-        }
-        if (isMountedRef.current && activeJobIdRef.current === jobId) {
-          activeJobIdRef.current = null
-          setIsProcessing(false)
-          setProgress(null)
-        }
-      }
-    },
-    [autoTimestamp, isMobileViewport, outputFileName, refreshCacheStatus],
-  )
-
-  const startUpscale = useCallback(() => {
-    if (!image || !targetEstimate || isProcessing) return
-
-    terminateWorker()
+    const controller = new AbortController()
+    jobRef.current = controller
+    const isCurrent = () => isMountedRef.current && jobRef.current === controller
+    const startMs = performance.now()
+    const job: Job = {
+      signal: controller.signal,
+      image,
+      target: targetEstimate,
+      settings,
+      mime: outputMime,
+      onProgress: (percent, stageLabel) => {
+        if (isCurrent()) setProgress({ percent, stageLabel })
+      },
+    }
     setError(null)
-    setSettingsDirty(false)
     setIsProcessing(true)
+    setProgress({ percent: 2, stageLabel: tr('Menyiapkan Super Resolution…', 'Preparing Super Resolution…') })
 
-    if (resultPreviewUrlRef.current) {
-      urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
-      resultPreviewUrlRef.current = null
-    }
-    setResult(null)
-
-    const jobId = createJobId()
-    activeJobIdRef.current = jobId
-    const { targetWidth, targetHeight } = targetEstimate
-    const levelSpec = IMAGE_SR_LEVELS[settings.level]
-
-    if (levelSpec.engineKind === 'ai') {
-      const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en'
-      setProgress({
-        percent: 2,
-        stageLabel: isEn ? 'Preparing client-side AI runtime…' : 'Menyiapkan runtime AI client-side…',
-      })
-      void runAiUpscale(jobId, image, targetWidth, targetHeight, settings)
-      return
-    }
-
-    setProgress({ percent: 2, stageLabel: 'Menyiapkan worker Super Resolution…' })
-
-    if (!canUseImageWorker() || image.needsMainThreadFallback) {
-      void runMainThreadUpscale(jobId, image, targetWidth, targetHeight, settings)
-      return
-    }
-
-    let worker: Worker
     try {
-      worker = new Worker(new URL('../../../workers/image-sr.worker.ts', import.meta.url), {
-        type: 'module',
+      const useWorker =
+        !IMAGE_SR_LEVELS[settings.level].modelId &&
+        canUseImageWorker() &&
+        !image.needsMainThreadFallback
+      const output =
+        (useWorker ? await runDspInWorker(job) : null) ??
+        (controller.signal.aborted ? null : await runOnPage(job, isPhone))
+      if (!output || !isCurrent()) return
+
+      if (result) urlRegistryRef.current.revoke(result.previewUrl)
+      setResult({
+        blob: output.blob,
+        previewUrl: urlRegistryRef.current.create(output.blob),
+        mime: output.blob.type as ImageSrOutputMime,
+        inputSize: image.size,
+        outputSize: output.blob.size,
+        inputWidth: image.naturalWidth,
+        inputHeight: image.naturalHeight,
+        outputWidth: output.width,
+        outputHeight: output.height,
+        settings,
+        elapsedMs: Math.round(performance.now() - startMs),
+        engineLabel: output.engineLabel,
+        fromCache: output.fromCache,
+        completedAt: Date.now(),
+        defaultStem: suggestedStem,
       })
-    } catch {
-      void runMainThreadUpscale(jobId, image, targetWidth, targetHeight, settings)
-      return
+    } catch (err) {
+      if (isCurrent()) setError(describeEngineError(err))
+    } finally {
+      void refreshCacheStatus()
+      if (isCurrent()) cancelUpscale()
     }
-
-    workerRef.current = worker
-
-    worker.onmessage = (event: MessageEvent<ImageSrWorkerResponse>) => {
-      if (!isMountedRef.current) return
-      const msg = event.data
-      if (msg.jobId !== activeJobIdRef.current) return
-
-      if (msg.type === 'progress') {
-        setProgress({ percent: msg.percent, stageLabel: msg.stageLabel })
-        return
-      }
-
-      if (msg.type === 'complete') {
-        const blob = new Blob([msg.outputBytes], { type: msg.outputMime })
-        if (resultPreviewUrlRef.current) {
-          urlRegistryRef.current.revoke(resultPreviewUrlRef.current)
-        }
-        const previewUrl = urlRegistryRef.current.create(blob)
-        resultPreviewUrlRef.current = previewUrl
-
-        const ext = mimeToExt(msg.outputMime)
-        const completedAt = Date.now()
-        const fallbackBase = defaultOutputStem(image.name, settings.level, settings.scale)
-        const safeName = sanitizeFilename(outputFileName, ext, {
-          fallbackBase,
-          includeTimestamp: autoTimestamp,
-          timestampDate: new Date(completedAt),
-        })
-
-        setResult({
-          blob,
-          previewUrl,
-          fileName: safeName,
-          mime: msg.outputMime,
-          inputSize: image.size,
-          outputSize: blob.size,
-          inputWidth: image.naturalWidth,
-          inputHeight: image.naturalHeight,
-          outputWidth: msg.outputWidth,
-          outputHeight: msg.outputHeight,
-          level: settings.level,
-          elapsedMs: msg.elapsedMs,
-          engineLabel: 'DSP Worker',
-          completedAt,
-        })
-
-        setIsProcessing(false)
-        setProgress(null)
-        terminateWorker()
-        return
-      }
-
-      if (msg.type === 'cancelled') {
-        setIsProcessing(false)
-        setProgress(null)
-        terminateWorker()
-        return
-      }
-
-      if (msg.type === 'error') {
-        terminateWorker()
-        // Fallback transparently to main-thread decoder if worker createImageBitmap/OffscreenCanvas fails
-        activeJobIdRef.current = jobId
-        void runMainThreadUpscale(jobId, image, targetWidth, targetHeight, settings)
-      }
-    }
-
-    worker.onerror = () => {
-      if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
-      terminateWorker()
-      activeJobIdRef.current = jobId
-      void runMainThreadUpscale(jobId, image, targetWidth, targetHeight, settings)
-    }
-
-    const request: ImageSrWorkerRequest = {
-      type: 'upscale',
-      jobId,
-      file: image.file,
-      level: settings.level,
-      targetWidth,
-      targetHeight,
-      outputMime: settings.outputMime,
-      quality: settings.qualityPercent / 100,
-      formatLabel: image.formatLabel,
-    }
-    worker.postMessage(request)
   }, [
-    autoTimestamp,
+    cancelUpscale,
     image,
-    isProcessing,
-    outputFileName,
-    runAiUpscale,
-    runMainThreadUpscale,
+    isPhone,
+    outputMime,
+    refreshCacheStatus,
+    result,
     settings,
+    suggestedStem,
     targetEstimate,
-    terminateWorker,
   ])
 
   const downloadResult = useCallback(() => {
-    if (!result) return
-    const ext = mimeToExt(result.mime)
-    const fallbackBase = image
-      ? defaultOutputStem(image.name, result.level, settings.scale)
-      : extractBaseName(result.fileName, ext) || 'upscaled'
-    const safeName = sanitizeFilename(
-      outputFileName || extractBaseName(result.fileName, ext),
-      ext,
-      {
-        fallbackBase,
-        includeTimestamp: autoTimestamp,
-        timestampDate: new Date(result.completedAt),
-      },
-    )
-    downloadGenericBlob(result.blob, safeName)
-  }, [autoTimestamp, image, outputFileName, result, settings.scale])
+    if (result) downloadGenericBlob(result.blob, resultFileName)
+  }, [result, resultFileName])
 
   return {
     image,
     settings,
-    outputFileName,
-    setOutputFileName,
+    outputMime,
+    typedName,
+    setTypedName,
+    suggestedStem,
+    resultFileName,
     targetEstimate,
     isImporting,
     isProcessing,
     progress,
     result,
-    hasStaleResult: Boolean(result && settingsDirty),
+    hasStaleResult,
     error,
-    isMobileViewport,
+    isPhone,
     cacheStatus,
     clearModelCache,
     loadFiles,

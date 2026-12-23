@@ -22,7 +22,7 @@ import {
   Upload,
   VideoOff,
 } from 'lucide-react'
-import { useEffect, useRef, type ChangeEvent } from 'react'
+import { useRef, type ChangeEvent } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -104,7 +104,7 @@ const SCAN_PRESET_PAPER: Record<ScanPresetId, DocPaperSizePreset> = {
 const IMAGE_EXPORT_FORMATS: readonly DocExportImageFormat[] = ['jpg', 'png', 'webp']
 
 export default function DocScannerPage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
   const {
     captureMode,
@@ -170,13 +170,6 @@ export default function DocScannerPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const addMoreFileInputRef = useRef<HTMLInputElement | null>(null)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Document Scanner (Auto/Manual Camera & PDF) — JunFiles | JunTools'
-        : 'Foto Dokumen (Scan Auto/Manual & PDF) — JunFiles | JunTools'
-  }, [locale])
 
   const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : []
@@ -377,6 +370,8 @@ export default function DocScannerPage() {
         multiple
         accept="image/*,.heic,.heif"
         onChange={handleFileInputChange}
+        tabIndex={-1}
+        aria-hidden="true"
         className="sr-only"
       />
       <input
@@ -387,6 +382,8 @@ export default function DocScannerPage() {
         multiple
         accept="image/*,.heic,.heif"
         onChange={handleFileInputChange}
+        tabIndex={-1}
+        aria-hidden="true"
         className="sr-only"
       />
 

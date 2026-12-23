@@ -1,6 +1,7 @@
 import { ImageDecodeError } from './bitmap-utils'
 import { validateUniversalImageFile } from './file-validator'
 import { decodeHeicSafariSafe, decodeImageSource, type DecodedImageHandle } from './image-decoder'
+import { tr } from './locale'
 
 export const IMAGE_INPUT_ACCEPT = 'image/*,.heic,.heif'
 
@@ -34,7 +35,15 @@ export function imageToCanvas(
   canvas.width = swap ? h : w
   canvas.height = swap ? w : h
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Kanvas tidak tersedia (memori browser penuh).')
+  if (!ctx) {
+    throw new ImageDecodeError(
+      'MEMORY_OR_RESOLUTION_LIMIT',
+      tr(
+        'Kanvas tidak tersedia, kemungkinan karena memori browser penuh. Muat ulang tab lalu coba lagi.',
+        'No canvas is available, probably because browser memory is full. Reload the tab and try again.',
+      ),
+    )
+  }
   ctx.imageSmoothingQuality = 'high'
   ctx.translate(canvas.width / 2, canvas.height / 2)
   ctx.rotate((rotation * Math.PI) / 180)

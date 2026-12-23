@@ -1,4 +1,5 @@
-import { isHeicMagicBytes, verifyHeicFile } from './heic'
+import { isHeicMagicBytes } from './heic'
+import { tr } from './locale'
 
 export type SupportedImageMime = 'image/jpeg' | 'image/png'
 
@@ -36,6 +37,10 @@ export type FileValidationResult<M extends string = SupportedImageMime> =
   | FileValidationFailure
 
 export type PdfValidationResult = { valid: true } | FileValidationFailure
+
+function invalid(idText: string, enText: string, detectedHint?: string): FileValidationFailure {
+  return { valid: false, reason: tr(idText, enText), detectedHint }
+}
 
 // Magic byte signatures
 const JPEG_MAGIC = [0xff, 0xd8, 0xff] as const
@@ -270,22 +275,40 @@ function checkTruncatedImage(
   formatLabel: ImageFormatLabel,
 ): FileValidationFailure | null {
   if (formatLabel === 'JPG' && (file.size < 16 || headerBytes.length < 4)) {
-    return { valid: false, reason: 'File JPG terlalu pendek atau terpotong sehingga tidak valid.' }
+    return invalid(
+      'File JPG terlalu pendek atau terpotong sehingga tidak valid.',
+      'The JPG file is too short or cut off, so it is not valid.',
+    )
   }
   if (formatLabel === 'PNG' && (file.size < 33 || headerBytes.length < 24 || readAscii(headerBytes, 12, 4) !== 'IHDR')) {
-    return { valid: false, reason: 'File PNG terpotong atau tidak memiliki header IHDR yang valid.' }
+    return invalid(
+      'File PNG terpotong atau tidak memiliki header IHDR yang valid.',
+      'The PNG file is cut off or has no valid IHDR header.',
+    )
   }
   if (formatLabel === 'WEBP' && (file.size < 20 || headerBytes.length < 20 || readAscii(headerBytes, 12, 3) !== 'VP8')) {
-    return { valid: false, reason: 'File WebP terpotong atau tidak memiliki chunk VP8 yang valid.' }
+    return invalid(
+      'File WebP terpotong atau tidak memiliki chunk VP8 yang valid.',
+      'The WebP file is cut off or has no valid VP8 chunk.',
+    )
   }
   if (formatLabel === 'GIF' && (file.size < 14 || headerBytes.length < 14)) {
-    return { valid: false, reason: 'File GIF terpotong atau rusak.' }
+    return invalid(
+      'File GIF terpotong atau rusak.',
+      'The GIF file is cut off or damaged.',
+    )
   }
   if (formatLabel === 'BMP' && (file.size < 26 || headerBytes.length < 18)) {
-    return { valid: false, reason: 'File BMP terpotong atau header DIB tidak valid.' }
+    return invalid(
+      'File BMP terpotong atau header DIB tidak valid.',
+      'The BMP file is cut off or its DIB header is not valid.',
+    )
   }
   if ((formatLabel === 'AVIF' || formatLabel === 'HEIC') && (file.size < 24 || headerBytes.length < 16)) {
-    return { valid: false, reason: `File ${formatLabel} terlalu pendek atau terpotong.` }
+    return invalid(
+      `File ${formatLabel} terlalu pendek atau terpotong.`,
+      `The ${formatLabel} file is too short or cut off.`,
+    )
   }
   return null
 }
@@ -339,6 +362,28 @@ async function readHeaderBytes(file: File, byteCount: number = 128): Promise<Uin
   }
 }
 
+function emptyFile(): FileValidationFailure {
+  return invalid(
+    'File kosong (0 byte) dan tidak dapat diproses.',
+    'The file is empty (0 bytes) and cannot be processed.',
+  )
+}
+
+function unreadableFile(): FileValidationFailure {
+  return invalid(
+    'File tidak bisa dibaca. Mungkin sudah dipindah, dihapus, atau tidak dapat diakses.',
+    'The file could not be read. It may have been moved or deleted, or it is not accessible.',
+  )
+}
+
+/** `formats` is the plain list the tool accepts, e.g. "JPG, PNG". */
+function markupFile(formats: string): FileValidationFailure {
+  return invalid(
+    `File SVG/HTML/XML atau skrip teks tidak didukung dan ditolak demi keamanan. Gunakan gambar raster: ${formats}.`,
+    `SVG/HTML/XML files and text scripts are not supported and are refused for safety. Use a raster image: ${formats}.`,
+  )
+}
+
 /**
  * Validates strict JPEG/PNG files via magic bytes.
  */
@@ -346,23 +391,16 @@ export async function validateImageFile(
   file: File,
 ): Promise<FileValidationResult<SupportedImageMime>> {
   if (file.size === 0) {
-    return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat diproses.' }
+    return emptyFile()
   }
 
   const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
-    return {
-      valid: false,
-      reason: 'Gagal membaca header biner file. File mungkin rusak atau tidak dapat diakses.',
-    }
+    return unreadableFile()
   }
 
   if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
-    return {
-      valid: false,
-      reason:
-        'File SVG/HTML/XML atau skrip teks tidak didukung dan ditolak demi keamanan. Gunakan gambar raster JPG atau PNG.',
-    }
+    return markupFile('JPG, PNG')
   }
 
   const detected = detectImageFormatFromBytes(headerBytes)
@@ -379,63 +417,45 @@ export async function validateImageFile(
 
   const other = detectUniversalImageFromBytes(headerBytes)
   if (other) {
-    return {
-      valid: false,
-      detectedHint: other.formatLabel,
-      reason: `Format asli terdeteksi sebagai ${other.formatLabel} — hanya JPG dan PNG yang didukung.`,
-    }
+    return invalid(
+      `Format asli terdeteksi sebagai ${other.formatLabel} — hanya JPG dan PNG yang didukung.`,
+      `This is really a ${other.formatLabel}. Only JPG and PNG are supported.`,
+      other.formatLabel,
+    )
   }
 
   if (isPdfBytes(headerBytes)) {
-    return {
-      valid: false,
-      detectedHint: 'PDF',
-      reason: 'Format asli terdeteksi sebagai PDF — hanya JPG dan PNG yang didukung.',
-    }
+    return invalid(
+      'Format asli terdeteksi sebagai PDF — hanya JPG dan PNG yang didukung.',
+      'This is really a PDF. Only JPG and PNG are supported.',
+      'PDF',
+    )
   }
 
-  return {
-    valid: false,
-    reason:
-      'Format tidak didukung. Signature biner tidak cocok dengan JPG (FF D8 FF) atau PNG (89 50 4E 47).',
-  }
-}
-
-function looksLikeHeicCandidate(file: File, headerBytes: Uint8Array): boolean {
-  if (file.size < 24) return false
-  const hasFtyp = headerBytes.length >= 16 && readAscii(headerBytes, 4, 4) === 'ftyp'
-  const extOrMime =
-    /\.(heic|heif)$/i.test(file.name) ||
-    file.type === 'image/heic' ||
-    file.type === 'image/heif'
-  return hasFtyp && extOrMime
+  return invalid(
+    'Format tidak didukung. Signature biner tidak cocok dengan JPG (FF D8 FF) atau PNG (89 50 4E 47).',
+    'Unsupported format. The file signature matches neither JPG (FF D8 FF) nor PNG (89 50 4E 47).',
+  )
 }
 
 /**
  * Validates images accepted by the upgraded Image-to-PDF converter:
- * JPG, PNG, WebP, and HEIC/HEIF (via ISO BMFF magic bytes or `heic-to/csp` `isHeic`).
+ * JPG, PNG, WebP, and HEIC/HEIF (via ISO BMFF magic bytes).
  */
 export async function validatePdfImageFile(
   file: File,
 ): Promise<FileValidationResult<PdfInputImageMime>> {
   if (file.size === 0) {
-    return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat diproses.' }
+    return emptyFile()
   }
 
   const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
-    return {
-      valid: false,
-      reason: 'Gagal membaca header biner file. File mungkin rusak atau tidak dapat diakses.',
-    }
+    return unreadableFile()
   }
 
   if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
-    return {
-      valid: false,
-      reason:
-        'File SVG/HTML/XML atau skrip teks tidak didukung dan ditolak demi keamanan. Gunakan gambar raster JPG, PNG, WebP, atau HEIC.',
-    }
+    return markupFile('JPG, PNG, WebP, HEIC')
   }
 
   const detected = detectUniversalImageFromBytes(headerBytes)
@@ -456,31 +476,25 @@ export async function validatePdfImageFile(
       }
     }
 
-    return {
-      valid: false,
-      detectedHint: detected.formatLabel,
-      reason: `Format tidak didukung: terdeteksi sebagai ${detected.formatLabel} — hanya JPG, PNG, WebP, dan HEIC/HEIF yang didukung.`,
-    }
-  }
-
-  // Secondary HEIC probe via `heic-to/csp` `isHeic()` for unusual ISO BMFF ftyp layouts
-  if (looksLikeHeicCandidate(file, headerBytes) && (await verifyHeicFile(file))) {
-    return { valid: true, mimeType: 'image/heic', formatLabel: 'HEIC' }
+    return invalid(
+      `Format tidak didukung: terdeteksi sebagai ${detected.formatLabel} — hanya JPG, PNG, WebP, dan HEIC/HEIF yang didukung.`,
+      `Unsupported format: this is a ${detected.formatLabel}. Only JPG, PNG, WebP, and HEIC/HEIF are supported.`,
+      detected.formatLabel,
+    )
   }
 
   if (isPdfBytes(headerBytes)) {
-    return {
-      valid: false,
-      detectedHint: 'PDF',
-      reason: 'File adalah PDF — gunakan tool Merge PDF untuk menggabungkan dokumen PDF.',
-    }
+    return invalid(
+      'File adalah PDF — gunakan tool Merge PDF untuk menggabungkan dokumen PDF.',
+      'This is a PDF. Use the Merge PDF tool to combine PDF documents.',
+      'PDF',
+    )
   }
 
-  return {
-    valid: false,
-    reason:
-      'Format tidak didukung. Signature biner tidak cocok dengan JPG, PNG, WebP, atau HEIC/HEIF.',
-  }
+  return invalid(
+    'Format tidak didukung. Signature biner tidak cocok dengan JPG, PNG, WebP, atau HEIC/HEIF.',
+    'Unsupported format. The file signature does not match JPG, PNG, WebP, or HEIC/HEIF.',
+  )
 }
 
 /**
@@ -491,23 +505,16 @@ export async function validateUniversalImageFile(
   file: File,
 ): Promise<FileValidationResult<UniversalImageMime>> {
   if (file.size === 0) {
-    return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat diproses.' }
+    return emptyFile()
   }
 
   const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
-    return {
-      valid: false,
-      reason: 'Gagal membaca header biner file. File mungkin rusak atau tidak dapat diakses.',
-    }
+    return unreadableFile()
   }
 
   if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
-    return {
-      valid: false,
-      reason:
-        'File SVG/HTML/XML atau skrip teks tidak didukung dan ditolak demi keamanan. Gunakan gambar raster (JPG, PNG, WebP, HEIC, AVIF, BMP, GIF).',
-    }
+    return markupFile('JPG, PNG, WebP, HEIC, AVIF, BMP, GIF')
   }
 
   const detected = detectUniversalImageFromBytes(headerBytes)
@@ -522,24 +529,18 @@ export async function validateUniversalImageFile(
     }
   }
 
-  // Secondary HEIC probe via `heic-to/csp` `isHeic()` for unusual ISO BMFF ftyp layouts
-  if (looksLikeHeicCandidate(file, headerBytes) && (await verifyHeicFile(file))) {
-    return { valid: true, mimeType: 'image/heic', formatLabel: 'HEIC' }
-  }
-
   if (isPdfBytes(headerBytes)) {
-    return {
-      valid: false,
-      detectedHint: 'PDF',
-      reason: 'File ini berformat PDF, bukan gambar.',
-    }
+    return invalid(
+      'File ini berformat PDF, bukan gambar.',
+      'This is a PDF, not an image.',
+      'PDF',
+    )
   }
 
-  return {
-    valid: false,
-    reason:
-      'Format tidak didukung. Signature biner tidak dikenali sebagai JPG, PNG, WebP, HEIC/HEIF, AVIF, BMP, atau GIF.',
-  }
+  return invalid(
+    'Format tidak didukung. Signature biner tidak dikenali sebagai JPG, PNG, WebP, HEIC/HEIF, AVIF, BMP, atau GIF.',
+    'Unsupported format. The file signature is not JPG, PNG, WebP, HEIC/HEIF, AVIF, BMP, or GIF.',
+  )
 }
 
 /**
@@ -547,41 +548,50 @@ export async function validateUniversalImageFile(
  */
 export async function validatePdfFile(file: File): Promise<PdfValidationResult> {
   if (file.size === 0) {
-    return { valid: false, reason: 'File kosong (0 byte) dan tidak dapat dibaca.' }
+    return invalid(
+      'File kosong (0 byte) dan tidak dapat dibaca.',
+      'The file is empty (0 bytes) and cannot be read.',
+    )
   }
 
   const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
-    return { valid: false, reason: 'Gagal membaca header file PDF.' }
+    return invalid(
+      'Gagal membaca header file PDF.',
+      'The PDF file could not be read.',
+    )
   }
 
   if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
-    return {
-      valid: false,
-      reason: 'File HTML/SVG/XML bukan dokumen PDF yang valid.',
-    }
+    return invalid(
+      'File HTML/SVG/XML bukan dokumen PDF yang valid.',
+      'An HTML/SVG/XML file is not a valid PDF document.',
+    )
   }
 
   if (isPdfBytes(headerBytes)) {
     if (file.size < 10) {
-      return { valid: false, reason: 'File PDF terpotong atau rusak.' }
+      return invalid(
+        'File PDF terpotong atau rusak.',
+        'The PDF file is cut off or damaged.',
+      )
     }
     return { valid: true }
   }
 
   const imageMatch = detectUniversalImageFromBytes(headerBytes)
   if (imageMatch) {
-    return {
-      valid: false,
-      detectedHint: imageMatch.formatLabel,
-      reason: `File ini sebenarnya gambar ${imageMatch.formatLabel}, bukan dokumen PDF.`,
-    }
+    return invalid(
+      `File ini sebenarnya gambar ${imageMatch.formatLabel}, bukan dokumen PDF.`,
+      `This is really a ${imageMatch.formatLabel} image, not a PDF document.`,
+      imageMatch.formatLabel,
+    )
   }
 
-  return {
-    valid: false,
-    reason: 'Header biner tidak cocok dengan PDF (%PDF-). File rusak atau bukan PDF asli.',
-  }
+  return invalid(
+    'Header biner tidak cocok dengan PDF (%PDF-). File rusak atau bukan PDF asli.',
+    'The file does not start like a PDF (%PDF-). It is damaged or not a real PDF.',
+  )
 }
 
 export type VideoFormatLabel = 'MP4' | 'MOV' | 'WEBM' | 'MKV'
@@ -598,35 +608,47 @@ const VIDEO_EXT_PATTERN = /\.(mp4|m4v|mov|webm|mkv)$/i
  */
 export async function validateVideoFile(file: File): Promise<VideoValidationResult> {
   if (file.size === 0) {
-    return { valid: false, reason: 'File video kosong (0 byte).' }
+    return invalid(
+      'File video kosong (0 byte).',
+      'The video file is empty (0 bytes).',
+    )
   }
 
   const headerBytes = await readHeaderBytes(file, 128)
   if (!headerBytes) {
-    return { valid: false, reason: 'Gagal membaca header file video.' }
+    return invalid(
+      'Gagal membaca header file video.',
+      'The video file could not be read.',
+    )
   }
 
   if (looksLikeMarkupOrScriptPayload(headerBytes) || isSvgFilenameOrMime(file)) {
-    return { valid: false, reason: 'File HTML/SVG/XML atau skrip teks bukan file video yang valid.' }
+    return invalid(
+      'File HTML/SVG/XML atau skrip teks bukan file video yang valid.',
+      'An HTML/SVG/XML file or text script is not a valid video.',
+    )
   }
 
   if (isPdfBytes(headerBytes)) {
-    return { valid: false, reason: 'File ini berformat PDF, bukan video.' }
+    return invalid(
+      'File ini berformat PDF, bukan video.',
+      'This is a PDF, not a video.',
+    )
   }
 
   const imageMatch = detectUniversalImageFromBytes(headerBytes)
   if (imageMatch) {
-    return {
-      valid: false,
-      reason: `File ini sebenarnya gambar ${imageMatch.formatLabel}, bukan file video.`,
-    }
+    return invalid(
+      `File ini sebenarnya gambar ${imageMatch.formatLabel}, bukan file video.`,
+      `This is really a ${imageMatch.formatLabel} image, not a video.`,
+    )
   }
 
   if (file.size < 32 || headerBytes.length < 16) {
-    return {
-      valid: false,
-      reason: 'File video terlalu pendek atau terpotong sehingga tidak valid.',
-    }
+    return invalid(
+      'File video terlalu pendek atau terpotong sehingga tidak valid.',
+      'The video file is too short or cut off, so it is not valid.',
+    )
   }
 
   // ISO BMFF container (MP4 / MOV / M4V): bytes[4..7] === 'ftyp'
@@ -643,11 +665,10 @@ export async function validateVideoFile(file: File): Promise<VideoValidationResu
     const isNonVideoMajor = NON_VIDEO_FTYP_BRANDS.has(ftyp.major)
 
     if (!hasVideoBrand || isNonVideoMajor) {
-      return {
-        valid: false,
-        reason:
-          'Container ISO BMFF ini bukan video MP4/MOV yang valid (kemungkinan audio M4A atau gambar HEIC/AVIF).',
-      }
+      return invalid(
+        'Container ISO BMFF ini bukan video MP4/MOV yang valid (kemungkinan audio M4A atau gambar HEIC/AVIF).',
+        'This ISO BMFF container is not a valid MP4/MOV video (it may be M4A audio or a HEIC/AVIF image).',
+      )
     }
 
     const isMov = ftyp.major === 'qt  ' || /\.mov$/i.test(file.name)
@@ -690,15 +711,14 @@ export async function validateVideoFile(file: File): Promise<VideoValidationResu
   }
 
   if (VIDEO_EXT_PATTERN.test(file.name) || file.type.startsWith('video/')) {
-    return {
-      valid: false,
-      reason:
-        'Signature biner tidak cocok dengan MP4, MOV, WebM, atau MKV. File mungkin rusak atau bukan video valid.',
-    }
+    return invalid(
+      'Signature biner tidak cocok dengan MP4, MOV, WebM, atau MKV. File mungkin rusak atau bukan video valid.',
+      'The file signature does not match MP4, MOV, WebM, or MKV. The file may be damaged or not a real video.',
+    )
   }
 
-  return {
-    valid: false,
-    reason: 'Format tidak didukung. Pilih file video MP4, MOV, WebM, atau MKV.',
-  }
+  return invalid(
+    'Format tidak didukung. Pilih file video MP4, MOV, WebM, atau MKV.',
+    'Unsupported format. Pick an MP4, MOV, WebM, or MKV video.',
+  )
 }

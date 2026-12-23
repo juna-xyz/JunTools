@@ -632,38 +632,47 @@ html.light [class~="hover:text-zinc-300"]:hover:not([data-theme-preserve="dark"]
   color: #3F3F46;
 }
 
+/* Muted text needs 4.5:1 on every dark surface; #71717A only reaches 3.5 to 4.1 */
+html.dark [class~="text-[#71717A]"],
+html.dark [class~="text-zinc-500"],
+html.dark [class~="text-zinc-600"],
+[data-theme-preserve="dark"] [class~="text-[#71717A]"],
+[data-theme-preserve="dark"] [class~="text-zinc-500"] {
+  color: #92929D;
+}
+
 /* Borders & Dividers */
-html.light [class~="border-white/[0.05]"],
-html.light [class~="border-white/[0.06]"],
-html.light [class~="border-white/[0.07]"] {
+html.light [class~="border-white/[0.05]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/[0.06]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/[0.07]"]:not([data-theme-preserve="dark"] *) {
   border-color: rgba(24, 24, 27, 0.11);
 }
 
-html.light [class~="border-white/[0.08]"],
-html.light [class~="border-white/[0.10]"] {
+html.light [class~="border-white/[0.08]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/[0.10]"]:not([data-theme-preserve="dark"] *) {
   border-color: rgba(24, 24, 27, 0.14);
 }
 
-html.light [class~="border-white/[0.12]"],
-html.light [class~="border-white/[0.13]"],
-html.light [class~="border-white/[0.14]"],
-html.light [class~="border-white/[0.16]"],
-html.light [class~="border-white/[0.20]"],
-html.light [class~="border-white/[0.22]"],
-html.light [class~="border-white/20"],
-html.light [class~="border-white/30"] {
+html.light [class~="border-white/[0.12]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/[0.13]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/[0.14]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/[0.16]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/[0.20]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/[0.22]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/20"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-white/30"]:not([data-theme-preserve="dark"] *) {
   border-color: rgba(24, 24, 27, 0.2);
 }
 
-html.light [class~="hover:border-white/[0.12]"]:hover,
-html.light [class~="hover:border-white/[0.14]"]:hover,
-html.light [class~="hover:border-white/[0.16]"]:hover,
-html.light [class~="hover:border-white/[0.18]"]:hover,
-html.light [class~="hover:border-white/[0.20]"]:hover,
-html.light [class~="hover:border-white/[0.22]"]:hover,
-html.light [class~="hover:border-white/[0.24]"]:hover,
-html.light [class~="hover:border-white/[0.26]"]:hover,
-html.light [class~="hover:border-white/45"]:hover {
+html.light [class~="hover:border-white/[0.12]"]:hover:not([data-theme-preserve="dark"] *),
+html.light [class~="hover:border-white/[0.14]"]:hover:not([data-theme-preserve="dark"] *),
+html.light [class~="hover:border-white/[0.16]"]:hover:not([data-theme-preserve="dark"] *),
+html.light [class~="hover:border-white/[0.18]"]:hover:not([data-theme-preserve="dark"] *),
+html.light [class~="hover:border-white/[0.20]"]:hover:not([data-theme-preserve="dark"] *),
+html.light [class~="hover:border-white/[0.22]"]:hover:not([data-theme-preserve="dark"] *),
+html.light [class~="hover:border-white/[0.24]"]:hover:not([data-theme-preserve="dark"] *),
+html.light [class~="hover:border-white/[0.26]"]:hover:not([data-theme-preserve="dark"] *),
+html.light [class~="hover:border-white/45"]:hover:not([data-theme-preserve="dark"] *) {
   border-color: rgba(24, 24, 27, 0.3);
 }
 
@@ -671,79 +680,79 @@ html.light [class~="divide-white/[0.06]"] > :not(:first-child) {
   border-color: rgba(24, 24, 27, 0.1);
 }
 
-html.light [class~="ring-white/[0.10]"],
-html.light [class~="ring-white/[0.12]"] {
+html.light [class~="ring-white/[0.10]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="ring-white/[0.12]"]:not([data-theme-preserve="dark"] *) {
   --tw-ring-color: rgba(24, 24, 27, 0.16);
 }
 
 /* Accent & Semantic Status Colors */
 /* sky-700 keeps small accent text ≥ 4.5:1 on the stone canvas and on the pale accent tint */
-html.light [class~="text-[#38BDF8]"] {
+html.light [class~="text-[#38BDF8]"]:not([data-theme-preserve="dark"] *) {
   color: #0369A1;
 }
 
-html.light [class~="hover:text-[#38BDF8]"]:hover,
-html.light [class~="group"]:hover [class~="group-hover:text-[#38BDF8]"] {
+html.light [class~="hover:text-[#38BDF8]"]:hover:not([data-theme-preserve="dark"] *),
+html.light [class~="group"]:hover [class~="group-hover:text-[#38BDF8]"]:not([data-theme-preserve="dark"] *) {
   color: #075985;
 }
 
-html.light [class~="border-[#38BDF8]"],
-html.light [class~="focus:border-[#38BDF8]"]:focus {
+html.light [class~="border-[#38BDF8]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="focus:border-[#38BDF8]"]:focus:not([data-theme-preserve="dark"] *) {
   border-color: #0284C7;
 }
 
-html.light [class~="bg-[#38BDF8]/10"] {
+html.light [class~="bg-[#38BDF8]/10"]:not([data-theme-preserve="dark"] *) {
   background-color: rgba(2, 132, 199, 0.1);
 }
 
-html.light [class~="bg-[#38BDF8]/[0.05]"],
-html.light [class~="bg-[#38BDF8]/[0.06]"] {
+html.light [class~="bg-[#38BDF8]/[0.05]"]:not([data-theme-preserve="dark"] *),
+html.light [class~="bg-[#38BDF8]/[0.06]"]:not([data-theme-preserve="dark"] *) {
   background-color: rgba(2, 132, 199, 0.07);
 }
 
-html.light [class~="text-amber-300"],
-html.light [class~="text-amber-400"] {
+html.light [class~="text-amber-300"]:not([data-theme-preserve="dark"] *),
+html.light [class~="text-amber-400"]:not([data-theme-preserve="dark"] *) {
   color: #B45309;
 }
 
-html.light [class~="text-amber-200"],
-html.light [class~="hover:text-amber-200"]:hover {
+html.light [class~="text-amber-200"]:not([data-theme-preserve="dark"] *),
+html.light [class~="hover:text-amber-200"]:hover:not([data-theme-preserve="dark"] *) {
   color: #92400E;
 }
 
-html.light [class~="bg-amber-500/10"] {
+html.light [class~="bg-amber-500/10"]:not([data-theme-preserve="dark"] *) {
   background-color: rgba(217, 119, 6, 0.11);
 }
 
-html.light [class~="border-amber-500/20"],
-html.light [class~="border-amber-500/25"],
-html.light [class~="border-amber-500/30"],
-html.light [class~="border-amber-500/35"] {
+html.light [class~="border-amber-500/20"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-amber-500/25"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-amber-500/30"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-amber-500/35"]:not([data-theme-preserve="dark"] *) {
   border-color: rgba(180, 83, 9, 0.28);
 }
 
-html.light [class~="text-red-300"],
-html.light [class~="text-red-400"],
-html.light [class~="text-red-200"],
-html.light [class~="text-red-200/90"],
-html.light [class~="text-red-100"] {
+html.light [class~="text-red-300"]:not([data-theme-preserve="dark"] *),
+html.light [class~="text-red-400"]:not([data-theme-preserve="dark"] *),
+html.light [class~="text-red-200"]:not([data-theme-preserve="dark"] *),
+html.light [class~="text-red-200/90"]:not([data-theme-preserve="dark"] *),
+html.light [class~="text-red-100"]:not([data-theme-preserve="dark"] *) {
   color: #B91C1C;
 }
 
-html.light [class~="bg-red-500/10"] {
+html.light [class~="bg-red-500/10"]:not([data-theme-preserve="dark"] *) {
   background-color: rgba(220, 38, 38, 0.08);
 }
 
-html.light [class~="border-red-500/25"],
-html.light [class~="border-red-500/30"],
-html.light [class~="border-red-500/35"],
-html.light [class~="border-red-500/40"],
-html.light [class~="border-red-500/50"] {
+html.light [class~="border-red-500/25"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-red-500/30"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-red-500/35"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-red-500/40"]:not([data-theme-preserve="dark"] *),
+html.light [class~="border-red-500/50"]:not([data-theme-preserve="dark"] *) {
   border-color: rgba(185, 28, 28, 0.3);
 }
 
-html.light [class~="text-emerald-400"],
-html.light [class~="text-emerald-200"] {
+html.light [class~="text-emerald-400"]:not([data-theme-preserve="dark"] *),
+html.light [class~="text-emerald-200"]:not([data-theme-preserve="dark"] *) {
   color: #047857;
 }
 

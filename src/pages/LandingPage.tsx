@@ -247,13 +247,6 @@ export function LandingPage() {
   const [pinNotice, setPinNotice] = useState<string | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
 
-  useEffect(() => {
-    document.title = pick(
-      'JunTools v3.0 — Urus PDF, Foto, KTP & Video di HP (Gratis, Tanpa Upload)',
-      'JunTools v3.0 — PDFs, Photos, IDs & Videos on Your Phone (Free, No Uploads)',
-    )
-  }, [pick])
-
   // Keep Favourites / Recent in sync with other open tabs
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {

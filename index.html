@@ -10,10 +10,6 @@
     <meta name="apple-mobile-web-app-title" content="JunTools" />
     <meta name="referrer" content="no-referrer" />
     <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data: https://speed.cloudflare.com https://cloudflare-dns.com https://security.cloudflare-dns.com https://dns.google https://dns.quad9.net https://dns.adguard-dns.com; object-src 'none'; base-uri 'self'; form-action 'self'"
-    />
-    <meta
       name="description"
       content="Kompres PDF, tanda tangan PDF, watermark KTP, pas foto 3×4 &amp; KTP siap cetak, gambar ke PDF, scan dokumen, kompres foto &amp; video — gratis, 100% di browser, file tidak pernah di-upload."
     />
@@ -21,7 +17,7 @@
     <link rel="canonical" href="https://juntools.vercel.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="JunTools" />
-    <meta property="og:title" content="JunTools v3.0 — Urus PDF, Foto &amp; KTP Langsung di HP" />
+    <meta property="og:title" content="JunTools — Urus PDF, Foto &amp; KTP Langsung di HP" />
     <meta
       property="og:description"
       content="Gratis, tanpa daftar, tanpa upload. Kompres PDF, tanda tangan, watermark KTP, pas foto, dan lainnya — semua diproses di perangkatmu."
@@ -31,23 +27,22 @@
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="JunTools v3.0 — utilitas PDF, foto, dan KTP yang berjalan 100% di browser" />
+    <meta property="og:image:alt" content="JunTools — utilitas PDF, foto, dan KTP yang berjalan 100% di browser" />
     <meta property="og:locale" content="id_ID" />
     <meta property="og:locale:alternate" content="en_US" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="JunTools v3.0 — Urus PDF, Foto &amp; KTP Langsung di HP" />
+    <meta name="twitter:title" content="JunTools — Urus PDF, Foto &amp; KTP Langsung di HP" />
     <meta
       name="twitter:description"
       content="Gratis, tanpa daftar, tanpa upload. Kompres PDF, tanda tangan, watermark KTP, pas foto, dan lainnya — semua diproses di perangkatmu."
     />
     <meta name="twitter:image" content="https://juntools.vercel.app/og-image.png" />
-    <meta name="twitter:image:alt" content="JunTools v3.0 — utilitas PDF, foto, dan KTP yang berjalan 100% di browser" />
+    <meta name="twitter:image:alt" content="JunTools — utilitas PDF, foto, dan KTP yang berjalan 100% di browser" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "JunTools",
-        "alternateName": "JunTools v3.0",
         "url": "https://juntools.vercel.app/",
         "description": "Kompres PDF, tanda tangan PDF, watermark KTP, pas foto 3×4 & KTP siap cetak, gambar ke PDF, scan dokumen, kompres foto & video — gratis, 100% di browser, file tidak pernah di-upload.",
         "applicationCategory": "UtilitiesApplication",
@@ -55,7 +50,7 @@
         "browserRequirements": "Requires JavaScript and a modern browser (Chrome, Safari, Firefox, Edge).",
         "inLanguage": ["id", "en"],
         "isAccessibleForFree": true,
-        "softwareVersion": "3.0.2",
+        "softwareVersion": "%VITE_APP_VERSION%",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -81,10 +76,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png" />
     <link rel="preload" href="/src/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-    <title>JunTools v3.0 — Urus PDF, Foto, KTP &amp; Video di HP (Gratis, Tanpa Upload)</title>
+    <title>JunTools — Urus PDF, Foto, KTP &amp; Video di HP (Gratis, Tanpa Upload)</title>
   </head>
   <body class="bg-[#0A0A0C] text-[#F4F4F5] antialiased selection:bg-[#38BDF8]/25 selection:text-[#F4F4F5]">
     <div id="root"></div>
+    <noscript>
+      <p class="mx-auto max-w-xl px-6 py-24 text-center text-sm text-[#A1A1AA]">
+        JunTools memproses file langsung di perangkatmu, jadi JavaScript harus aktif.<br />
+        JunTools processes files on your own device, so JavaScript has to be enabled.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

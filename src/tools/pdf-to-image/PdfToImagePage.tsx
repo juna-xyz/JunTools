@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -43,7 +43,7 @@ const SCALE_OPTIONS: ReadonlyArray<{
 ]
 
 export default function PdfToImagePage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const {
     pdfInfo,
     settings,
@@ -73,10 +73,6 @@ export default function PdfToImagePage() {
 
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
   const wakeLockActive = useWakeLock(isRendering || isZipping)
-
-  useEffect(() => {
-    document.title = locale === 'en' ? 'PDF to Image — JunFiles | JunTools' : 'PDF to Image — JunFiles | JunTools'
-  }, [locale])
 
   const canRender = Boolean(pdfInfo && !isRendering && targetPageNumbers.length > 0)
   const canDownloadMobile = renderedPages.length > 0 && !isRendering && !hasStaleResult
@@ -138,10 +134,6 @@ export default function PdfToImagePage() {
               'PDF → JPG / PNG · Skala 1x, 2x, 3x · Unduh satuan atau ZIP',
               'PDF → JPG / PNG · 1x, 2x, 3x scale · Download individually or ZIP',
             )}
-            ariaLabel={pick(
-              'Pilih 1 file PDF untuk dirender ke gambar',
-              'Choose 1 PDF file to render as images',
-            )}
           />
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -176,8 +168,8 @@ export default function PdfToImagePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-medium text-zinc-50">
                     {pick(
-                      `${renderedPages.length} halaman selesai dirender ke ${formatLabel}`,
-                      `${renderedPages.length} pages rendered to ${formatLabel}`,
+                      `${renderedPages.length} halaman selesai dirender ke ${renderedPages[0].format === 'image/png' ? 'PNG' : 'JPG'}`,
+                      `${renderedPages.length} ${renderedPages.length === 1 ? 'page' : 'pages'} rendered to ${renderedPages[0].format === 'image/png' ? 'PNG' : 'JPG'}`,
                     )}
                   </p>
                   <CompletedTimestampBadge timestamp={completedAt} />
@@ -537,7 +529,7 @@ export default function PdfToImagePage() {
                       <span>
                         {pick(
                           `Render ${targetPageNumbers.length} Halaman ke ${formatLabel}`,
-                          `Render ${targetPageNumbers.length} Pages to ${formatLabel}`,
+                          `Render ${targetPageNumbers.length} ${targetPageNumbers.length === 1 ? 'Page' : 'Pages'} to ${formatLabel}`,
                         )}
                       </span>
                     )}

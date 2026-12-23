@@ -3,16 +3,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadGenericBlob } from '../../../core/download'
 import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import {
+  describeFfmpegLoadError,
+  FfmpegLoadCancelledError,
   getFfmpegInstance,
   getFfmpegRuntimeInfo,
   isFfmpegLoaded,
+  probeVideo,
+  STRIP_METADATA_ARGS,
   terminateFfmpegInstance,
   withThreadBudget,
   type FfmpegRuntimeInfo,
 } from '../../../core/ffmpeg-engine'
 import { validateVideoFile } from '../../../core/file-validator'
 import { formatBytes } from '../../../core/format'
-import { clampCanvasDimensions } from '../../../core/limits'
+import { clampCanvasDimensions, isPhoneScreen } from '../../../core/limits'
+import { tr } from '../../../core/locale'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { useAutoTimestamp } from '../../../core/preferences'
 import {
@@ -46,15 +51,14 @@ import {
 
 const ALLOWED_VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm', 'mkv'])
 
-function detectMobileViewport(): boolean {
-  if (typeof window === 'undefined') return false
-  return window.matchMedia('(max-width: 767px)').matches
-}
-
 function defaultOutputStem(name: string, level: VideoSrLevelId): string {
   const base = name.replace(/\.[^.]+$/, '').trim() || 'video'
   const tag = level === 'l1-fast' ? 'L1' : level === 'l2-balanced' ? 'L2-AI' : 'L3-AI'
   return `${base}-sr-${tag}`
+}
+
+function defaultOutputName(name: string, level: VideoSrLevelId): string {
+  return sanitizeFilename(defaultOutputStem(name, level), 'mp4', { fallbackBase: 'video-sr' })
 }
 
 function formatAiBackendLabel(backend: AiExecutionBackend): string {
@@ -80,7 +84,7 @@ async function decodePngBytesToRgba(
       canvas.height = height
       try {
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
-        if (!ctx) throw new Error('Konteks 2D Canvas tidak tersedia saat dekode frame.')
+        if (!ctx) throw new Error(tr('Canvas tidak tersedia, mungkin memori browser penuh.', 'Canvas is unavailable, browser memory may be full.'))
         ctx.drawImage(bitmap, 0, 0, width, height)
         const data = ctx.getImageData(0, 0, width, height).data
         return { rgba: data, width, height }
@@ -99,7 +103,7 @@ async function decodePngBytesToRgba(
     img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image()
       el.onload = () => resolve(el)
-      el.onerror = () => reject(new Error('Gagal mendekode frame PNG.'))
+      el.onerror = () => reject(new Error(tr('Frame video gagal dibaca.', 'A video frame could not be read.')))
       el.src = url
     })
     const width = img.naturalWidth
@@ -109,7 +113,7 @@ async function decodePngBytesToRgba(
     canvas.height = height
     try {
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx) throw new Error('Konteks 2D Canvas tidak tersedia saat dekode frame.')
+      if (!ctx) throw new Error(tr('Canvas tidak tersedia, mungkin memori browser penuh.', 'Canvas is unavailable, browser memory may be full.'))
       ctx.drawImage(img, 0, 0, width, height)
       return { rgba: ctx.getImageData(0, 0, width, height).data, width, height }
     } finally {
@@ -136,7 +140,7 @@ async function encodeRgbaToPngBytes(
   canvas.height = height
   try {
     const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('Konteks 2D Canvas tidak tersedia saat encode frame.')
+    if (!ctx) throw new Error(tr('Canvas tidak tersedia, mungkin memori browser penuh.', 'Canvas is unavailable, browser memory may be full.'))
     const copy = new Uint8ClampedArray(rgba.length)
     copy.set(rgba)
     ctx.putImageData(new ImageData(copy, width, height), 0, 0)
@@ -144,7 +148,7 @@ async function encodeRgbaToPngBytes(
       canvas.toBlob(
         (resultBlob) => {
           if (!resultBlob) {
-            reject(new Error('Gagal mengkodekan frame AI ke PNG.'))
+            reject(new Error(tr('Frame hasil AI gagal disimpan.', 'An AI frame could not be saved.')))
             return
           }
           resolve(resultBlob)
@@ -176,7 +180,7 @@ export function useVideoUpscaler() {
   const [result, setResult] = useState<VideoSrResult | null>(null)
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
+  const [isPhone] = useState(isPhoneScreen)
   const [aiCacheStatus, setAiCacheStatus] = useState<Record<AiSrModelId, boolean>>({
     'espcn-x3': false,
     'realesr-general-x4v3': false,
@@ -222,13 +226,10 @@ export function useVideoUpscaler() {
       }
       return instance
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Gagal memuat engine FFmpeg WebAssembly di browser.'
-      if (cancelledRef.current || message === 'Pemuatan FFmpeg dibatalkan.') {
+      if (cancelledRef.current || err instanceof FfmpegLoadCancelledError) {
         throw new AiSrAbortedError()
       }
+      const message = describeFfmpegLoadError(err)
       if (isMountedRef.current) {
         setEngineState('error')
         setEngineError(message)
@@ -239,11 +240,6 @@ export function useVideoUpscaler() {
 
   useEffect(() => {
     isMountedRef.current = true
-    const mediaQuery = window.matchMedia('(max-width: 767px)')
-    const handleMediaChange = (event: MediaQueryListEvent) => {
-      setIsMobileViewport(event.matches)
-    }
-    mediaQuery.addEventListener('change', handleMediaChange)
     void refreshAiCacheStatus()
 
     if (!isFfmpegLoaded()) {
@@ -255,13 +251,9 @@ export function useVideoUpscaler() {
           }
         })
         .catch((err: unknown) => {
-          const message =
-            err instanceof Error && err.message
-              ? err.message
-              : 'Gagal memuat engine FFmpeg WebAssembly di browser.'
-          if (isMountedRef.current && message !== 'Pemuatan FFmpeg dibatalkan.') {
+          if (isMountedRef.current && !(err instanceof FfmpegLoadCancelledError)) {
             setEngineState('error')
-            setEngineError(message)
+            setEngineError(describeFfmpegLoadError(err))
           }
         })
     }
@@ -271,7 +263,6 @@ export function useVideoUpscaler() {
       isMountedRef.current = false
       loadSeqRef.current += 1
       activeRunIdRef.current += 1
-      mediaQuery.removeEventListener('change', handleMediaChange)
       aiAbortRef.current?.abort()
       aiAbortRef.current = null
       if (isProcessingRef.current) {
@@ -302,14 +293,15 @@ export function useVideoUpscaler() {
         return
       }
 
-      const hardCap = isMobileViewport
+      const hardCap = isPhone
         ? SR_VIDEO_HARD_MAX_MOBILE_BYTES
         : SR_VIDEO_HARD_MAX_DESKTOP_BYTES
       if (file.size > hardCap) {
         setError(
-          `Ukuran video (${formatBytes(file.size)}) melebihi batas aman Super Resolution ${
-            isMobileViewport ? '40 MB di mobile' : '120 MB di desktop'
-          }. Kompres video terlebih dahulu di Video Compressor agar tab tidak kehabisan RAM.`,
+          tr(
+            `Ukuran video (${formatBytes(file.size)}) melebihi batas aman Super Resolution di perangkat ini (${formatBytes(hardCap)}). Kompres dulu di Video Compressor agar tab tidak kehabisan RAM.`,
+            `The video (${formatBytes(file.size)}) is over the safe Super Resolution limit on this device (${formatBytes(hardCap)}). Compress it in Video Compressor first so the tab does not run out of memory.`,
+          ),
         )
         return
       }
@@ -342,13 +334,9 @@ export function useVideoUpscaler() {
         height: null,
       })
 
-      setOutputFileName(
-        sanitizeFilename(defaultOutputStem(loadedName, settings.level), 'mp4', {
-          fallbackBase: 'video-sr',
-        }),
-      )
+      setOutputFileName(defaultOutputName(loadedName, settings.level))
     },
-    [isMobileViewport, settings.level],
+    [isPhone, settings.level],
   )
 
   const updateVideoMetadata = useCallback((duration: number, width: number, height: number) => {
@@ -366,19 +354,18 @@ export function useVideoUpscaler() {
   const updateSettings = useCallback(
     (partial: Partial<VideoSrSettings>) => {
       if (result) setSettingsDirty(true)
-      setSettings((prev) => {
-        const next = { ...prev, ...partial }
-        if (video && partial.level !== undefined) {
-          setOutputFileName(
-            sanitizeFilename(defaultOutputStem(video.name, partial.level), 'mp4', {
-              fallbackBase: 'video-sr',
-            }),
-          )
-        }
-        return next
-      })
+      setSettings((prev) => ({ ...prev, ...partial }))
+      const nextLevel = partial.level
+      if (video && nextLevel !== undefined) {
+        // The level is part of the suggested name only; a typed name stays
+        setOutputFileName((name) =>
+          name === defaultOutputName(video.name, settings.level)
+            ? defaultOutputName(video.name, nextLevel)
+            : name,
+        )
+      }
     },
-    [result, video],
+    [result, settings.level, video],
   )
 
   const targetEstimate = useMemo(
@@ -387,9 +374,9 @@ export function useVideoUpscaler() {
         video?.width ?? null,
         video?.height ?? null,
         settings.level,
-        isMobileViewport,
+        isPhone,
       ),
-    [isMobileViewport, settings.level, video?.height, video?.width],
+    [isPhone, settings.level, video?.height, video?.width],
   )
 
   const aiGuardrail = useMemo(() => {
@@ -397,11 +384,11 @@ export function useVideoUpscaler() {
     if (!video || spec.engineKind !== 'ai') return null
 
     const maxBytes =
-      (isMobileViewport ? spec.aiMaxBytesMobile : spec.aiMaxBytesDesktop) ?? 50 * 1024 * 1024
+      (isPhone ? spec.aiMaxBytesMobile : spec.aiMaxBytesDesktop) ?? 50 * 1024 * 1024
     const maxDur =
-      (isMobileViewport ? spec.aiMaxDurationMobileSec : spec.aiMaxDurationDesktopSec) ?? 15
+      (isPhone ? spec.aiMaxDurationMobileSec : spec.aiMaxDurationDesktopSec) ?? 15
     const maxFrames =
-      (isMobileViewport ? spec.aiMaxFramesMobile : spec.aiMaxFramesDesktop) ?? 180
+      (isPhone ? spec.aiMaxFramesMobile : spec.aiMaxFramesDesktop) ?? 180
 
     if (video.size > maxBytes) {
       return {
@@ -420,7 +407,7 @@ export function useVideoUpscaler() {
     }
 
     return null
-  }, [isMobileViewport, settings.level, video])
+  }, [isPhone, settings.level, video])
 
   const estimatedAiFrames = useMemo(() => {
     const spec = VIDEO_SR_LEVELS[settings.level]
@@ -549,7 +536,7 @@ export function useVideoUpscaler() {
         const modelId = spec.modelId
         const modelSpec = AI_SR_MODELS[modelId]
         const maxFrames =
-          (isMobileViewport ? spec.aiMaxFramesMobile : spec.aiMaxFramesDesktop) ?? 120
+          (isPhone ? spec.aiMaxFramesMobile : spec.aiMaxFramesDesktop) ?? 120
         const aiFps = settings.aiFps
         const detailBoost = settings.level === 'l3-ultra' ? 'natural-ultra' : 'balanced'
 
@@ -634,7 +621,7 @@ export function useVideoUpscaler() {
           tempAiFiles.delete(inName)
 
           if (typeof rawPng === 'string') {
-            throw new Error('Frame PNG tidak valid dari FFmpeg.')
+            throw new Error(tr('Frame PNG dari FFmpeg tidak valid.', 'FFmpeg returned an invalid PNG frame.'))
           }
 
           let decoded: { rgba: Uint8ClampedArray; width: number; height: number } | null =
@@ -643,12 +630,12 @@ export function useVideoUpscaler() {
             decoded.width,
             decoded.height,
             settings.level,
-            isMobileViewport,
+            isPhone,
           )
           const clamped = clampCanvasDimensions(
             safeTarget?.targetWidth ?? decoded.width * spec.scaleFactor,
             safeTarget?.targetHeight ?? decoded.height * spec.scaleFactor,
-            isMobileViewport,
+            isPhone,
           )
           const dstW = Math.max(2, clamped.width - (clamped.width % 2))
           const dstH = Math.max(2, clamped.height - (clamped.height % 2))
@@ -665,7 +652,7 @@ export function useVideoUpscaler() {
             modelId,
             targetWidth: dstW,
             targetHeight: dstH,
-            isMobile: isMobileViewport,
+            isMobile: isPhone,
             signal: abortController.signal,
             suppressModelProgress: idx > 0,
             detailBoost,
@@ -800,8 +787,10 @@ export function useVideoUpscaler() {
           if (settings.muteAudio) {
             args.push('-an')
           } else {
-            args.push('-c:a', 'aac', '-b:a', spec.audioBitrate, '-shortest')
+            args.push('-c:a', 'aac', '-b:a', spec.audioBitrate)
           }
+          // The picture decides the length: -shortest would cut it when the audio ends earlier
+          args.push(...STRIP_METADATA_ARGS, '-t', String(frameNames.length / aiFps))
           args.push(outputPath)
           return args
         }
@@ -858,7 +847,7 @@ export function useVideoUpscaler() {
 
         const rawOutput = await ffmpeg.readFile(outputPath)
         if (typeof rawOutput === 'string') {
-          throw new Error('Format output FFmpeg tidak valid.')
+          throw new Error(tr('Hasil FFmpeg tidak valid.', 'FFmpeg returned an invalid result.'))
         }
         if (
           !isMountedRef.current ||
@@ -869,11 +858,7 @@ export function useVideoUpscaler() {
           return
         }
 
-        const buffer = rawOutput.buffer.slice(
-          rawOutput.byteOffset,
-          rawOutput.byteOffset + rawOutput.byteLength,
-        ) as ArrayBuffer
-        const mp4Blob = new Blob([buffer], { type: 'video/mp4' })
+        const mp4Blob = new Blob([rawOutput as Uint8Array<ArrayBuffer>], { type: 'video/mp4' })
         const nextResultUrl = urlRegistryRef.current.create(mp4Blob)
         resultPreviewUrlRef.current = nextResultUrl
 
@@ -910,11 +895,29 @@ export function useVideoUpscaler() {
       }
 
       // Level 1: Fast DSP direct FFmpeg WASM filter chain
+      let target = targetEstimate
+      let sourceSize = { width: video.width, height: video.height }
+      if (!target) {
+        // The browser cannot show this codec, so only FFmpeg knows the size
+        const probe = await probeVideo(ffmpeg, inputPath)
+        if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) return
+        sourceSize = probe
+        target = computeSafeSrVideoTarget(probe.width, probe.height, settings.level, isPhone)
+        updateVideoMetadata(probe.duration ?? 0, probe.width ?? 0, probe.height ?? 0)
+      }
+      if (!target) {
+        throw new Error(
+          tr(
+            'Gambar di video ini tidak bisa dibaca. File mungkin rusak atau codec-nya tidak didukung.',
+            'The picture in this video could not be read. The file may be damaged or its codec unsupported.',
+          ),
+        )
+      }
       ffmpeg.on('progress', handleDspProgress)
-      const filterChain = buildSrVideoFilterChain(settings.level, targetEstimate)
+      const filterChain = buildSrVideoFilterChain(settings.level, target)
       const encoding = computeAdaptiveVideoEncodingParams(
-        targetEstimate?.targetWidth ?? video.width,
-        targetEstimate?.targetHeight ?? video.height,
+        target.targetWidth,
+        target.targetHeight,
         null,
         settings.level,
         currentRuntime.mode,
@@ -941,6 +944,7 @@ export function useVideoUpscaler() {
           'yuv420p',
           '-movflags',
           '+faststart',
+          ...STRIP_METADATA_ARGS,
         ]
         if (settings.muteAudio) {
           nextArgs.push('-an')
@@ -964,10 +968,7 @@ export function useVideoUpscaler() {
 
       if (exitCode !== 0) {
         await ffmpeg.deleteFile(outputPath).catch(() => {})
-        const fallbackFilterChain = buildSrVideoFallbackFilterChain(
-          settings.level,
-          targetEstimate,
-        )
+        const fallbackFilterChain = buildSrVideoFallbackFilterChain(settings.level, target)
         setStatusLabel(
           isEn
             ? `Retrying ${spec.badge} with compatibility filter…`
@@ -983,8 +984,8 @@ export function useVideoUpscaler() {
       if (exitCode !== 0) {
         throw new Error(
           isEn
-            ? `FFmpeg exited with code ${exitCode}. Try enabling Mute Audio or Level 1.`
-            : `FFmpeg berhenti dengan kode ${exitCode}. Video mungkin melebihi batas RAM WASM atau codec audio tidak didukung (coba aktifkan Mute Audio).`,
+            ? `FFmpeg exited with code ${exitCode}. The device may be out of memory or the codec unsupported. Try Remove Audio or a shorter clip.`
+            : `FFmpeg berhenti dengan kode ${exitCode}. Memori perangkat mungkin habis atau codec tidak didukung. Coba aktifkan Hapus Audio atau pakai klip yang lebih pendek.`,
         )
       }
 
@@ -993,18 +994,14 @@ export function useVideoUpscaler() {
 
       const rawOutput = await ffmpeg.readFile(outputPath)
       if (typeof rawOutput === 'string') {
-        throw new Error('Format output FFmpeg tidak valid.')
+        throw new Error(tr('Hasil FFmpeg tidak valid.', 'FFmpeg returned an invalid result.'))
       }
 
       if (!isMountedRef.current || cancelledRef.current || activeRunIdRef.current !== runId) {
         return
       }
 
-      const buffer = rawOutput.buffer.slice(
-        rawOutput.byteOffset,
-        rawOutput.byteOffset + rawOutput.byteLength,
-      ) as ArrayBuffer
-      const mp4Blob = new Blob([buffer], { type: 'video/mp4' })
+      const mp4Blob = new Blob([rawOutput as Uint8Array<ArrayBuffer>], { type: 'video/mp4' })
       const nextResultUrl = urlRegistryRef.current.create(mp4Blob)
       resultPreviewUrlRef.current = nextResultUrl
 
@@ -1025,10 +1022,10 @@ export function useVideoUpscaler() {
         fileName: safeName,
         inputSize: video.size,
         outputSize: mp4Blob.size,
-        inputWidth: video.width,
-        inputHeight: video.height,
-        outputWidth: targetEstimate?.targetWidth ?? null,
-        outputHeight: targetEstimate?.targetHeight ?? null,
+        inputWidth: sourceSize.width,
+        inputHeight: sourceSize.height,
+        outputWidth: target.targetWidth,
+        outputHeight: target.targetHeight,
         level: settings.level,
         elapsedMs: Math.round(performance.now() - startTime),
         threadingMode: currentRuntime.mode,
@@ -1044,12 +1041,15 @@ export function useVideoUpscaler() {
       ) {
         return
       }
+      // A crashed or out-of-memory engine cannot be trusted with the next video
+      if (ffmpeg) terminateFfmpegInstance()
       if (isMountedRef.current) {
+        if (ffmpeg) setEngineState('idle')
         setProgressPercent(0)
         setError(
           err instanceof Error && err.message
             ? err.message
-            : 'Terjadi kesalahan saat memproses Super Resolution video.',
+            : tr('Terjadi kesalahan saat memproses video.', 'Something went wrong while processing the video.'),
         )
       }
     } finally {
@@ -1063,7 +1063,7 @@ export function useVideoUpscaler() {
       if (ffmpeg) {
         ffmpeg.off('progress', handleDspProgress)
       }
-      if (ffmpeg && !cancelledRef.current && isCurrentRun) {
+      if (ffmpeg?.loaded && !cancelledRef.current && isCurrentRun) {
         await ffmpeg.deleteFile(inputPath).catch(() => {})
         await ffmpeg.deleteFile(outputPath).catch(() => {})
         for (const tempName of tempAiFiles) {
@@ -1085,13 +1085,14 @@ export function useVideoUpscaler() {
     aiGuardrail,
     autoTimestamp,
     ensureEngineReady,
-    isMobileViewport,
+    isPhone,
     outputFileName,
     refreshAiCacheStatus,
     settings.aiFps,
     settings.level,
     settings.muteAudio,
     targetEstimate,
+    updateVideoMetadata,
     video,
   ])
 
@@ -1100,8 +1101,10 @@ export function useVideoUpscaler() {
     const fallbackBase = video
       ? defaultOutputStem(video.name, result.level)
       : extractBaseName(result.fileName, 'mp4') || 'video-sr'
+    // After a level change the suggested name already describes the next run, not this result
+    const isNextRunName = video && outputFileName === defaultOutputName(video.name, settings.level)
     const safeName = sanitizeFilename(
-      outputFileName || extractBaseName(result.fileName, 'mp4'),
+      (isNextRunName ? fallbackBase : outputFileName) || extractBaseName(result.fileName, 'mp4'),
       'mp4',
       {
         fallbackBase,
@@ -1110,15 +1113,15 @@ export function useVideoUpscaler() {
       },
     )
     downloadGenericBlob(result.blob, safeName)
-  }, [autoTimestamp, outputFileName, result, video])
+  }, [autoTimestamp, outputFileName, result, settings.level, video])
 
   const showSoftWarning = Boolean(
     video &&
       VIDEO_SR_LEVELS[settings.level].engineKind === 'dsp' &&
-      (video.size > (isMobileViewport ? SR_VIDEO_SOFT_BYTES_MOBILE : SR_VIDEO_SOFT_BYTES_DESKTOP) ||
+      (video.size > (isPhone ? SR_VIDEO_SOFT_BYTES_MOBILE : SR_VIDEO_SOFT_BYTES_DESKTOP) ||
         (video.duration !== null &&
           video.duration >
-            (isMobileViewport
+            (isPhone
               ? SR_VIDEO_SOFT_DURATION_MOBILE_SEC
               : SR_VIDEO_SOFT_DURATION_DESKTOP_SEC))),
   )
@@ -1138,7 +1141,7 @@ export function useVideoUpscaler() {
     result,
     hasStaleResult: Boolean(result && settingsDirty),
     error,
-    isMobileViewport,
+    isPhone,
     showSoftWarning,
     aiGuardrail,
     estimatedAiFrames,

@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   Archive,
   Download,
-  File as FileIcon,
-  Folder,
   FolderPlus,
   Info,
   Loader2,
@@ -33,42 +31,34 @@ import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
 import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
-import { sanitizeZipRelativePath } from '../../core/zip'
-import {
-  extractEntriesFromDataTransfer,
-  extractEntriesFromFileList,
-} from './folder-drop'
+import { PathNotice } from './components/PathNotice'
+import { ZipQueueList } from './components/ZipQueueList'
 import { useZipCompressor } from './hooks/useZipCompressor'
 import { ZIP_PRESET_OPTIONS } from './types'
 
-function extractShortExt(path: string): string {
-  const base = path.split('/').pop() ?? ''
-  const dotIdx = base.lastIndexOf('.')
-  if (dotIdx <= 0 || dotIdx === base.length - 1) return 'FILE'
-  return base.slice(dotIdx + 1, dotIdx + 7).toUpperCase()
-}
+// Safari on iOS before 18.4 has no folder picker and would open the ordinary file picker instead
+const CAN_PICK_FOLDER = 'webkitdirectory' in HTMLInputElement.prototype
 
-function computeZipSavings(originalBytes: number, zipBytes: number): {
-  savedBytes: number
-  percent: number
-  isSmaller: boolean
-} {
-  if (originalBytes <= 0) {
-    return { savedBytes: 0, percent: 0, isSmaller: false }
-  }
+/** Size saved by the archive, or null when it is not smaller; the label never rounds to 0% or 100%. */
+function computeZipSavings(
+  originalBytes: number,
+  zipBytes: number,
+): { savedBytes: number; percentLabel: string } | null {
   const savedBytes = originalBytes - zipBytes
-  if (savedBytes <= 0) {
-    return { savedBytes: 0, percent: 0, isSmaller: false }
+  if (savedBytes <= 0) return null
+  const percent = (savedBytes / originalBytes) * 100
+  return {
+    savedBytes,
+    percentLabel: percent < 1 ? '<1%' : `-${Math.min(99, Math.round(percent))}%`,
   }
-  const percent = Math.max(1, Math.round((savedBytes / originalBytes) * 100))
-  return { savedBytes, percent, isSmaller: true }
 }
 
 export default function ZipCompressorPage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const {
     rawItems,
     activeItems,
+    activeFileCount,
     ignoredSystemCount,
     totalActiveBytes,
     preset,
@@ -77,13 +67,16 @@ export default function ZipCompressorPage() {
     defaultBaseName,
     safeOutputFileName,
     isCompressing,
+    isScanning,
     progress,
     result,
     workerError,
+    addNotice,
     showSoftWarning,
     softWarningThreshold,
     setOutputFileName,
-    addEntries,
+    addPickedFiles,
+    addDropped,
     removeItem,
     clearAll,
     updatePreset,
@@ -99,12 +92,6 @@ export default function ZipCompressorPage() {
   const folderInputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
   const [isDraggingOver, setIsDraggingOver] = useState(false)
-  const [isScanningDrop, setIsScanningDrop] = useState(false)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en' ? 'ZIP Compressor — JunFiles | JunTools' : 'ZIP Compressor — JunFiles | JunTools'
-  }, [locale])
 
   // Configure non-standard webkitdirectory attribute cleanly without React JSX TS errors
   useEffect(() => {
@@ -112,6 +99,21 @@ export default function ZipCompressorPage() {
     if (!folderInput) return
     folderInput.setAttribute('webkitdirectory', '')
     folderInput.setAttribute('directory', '')
+  }, [])
+
+  // A file dropped beside the drop area would otherwise replace the app, and the queue with it
+  useEffect(() => {
+    const blockStrayDrop = (event: globalThis.DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'none'
+    }
+    window.addEventListener('dragover', blockStrayDrop)
+    window.addEventListener('drop', blockStrayDrop)
+    return () => {
+      window.removeEventListener('dragover', blockStrayDrop)
+      window.removeEventListener('drop', blockStrayDrop)
+    }
   }, [])
 
   const openFilePicker = () => {
@@ -125,9 +127,8 @@ export default function ZipCompressorPage() {
   }
 
   const handleFileInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files
-    if (files && files.length > 0) {
-      addEntries(extractEntriesFromFileList(files))
+    if (event.target.files) {
+      addPickedFiles(event.target.files)
     }
     event.target.value = ''
   }
@@ -135,7 +136,7 @@ export default function ZipCompressorPage() {
   const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     event.stopPropagation()
-    if (isCompressing) return
+    if (isCompressing || !event.dataTransfer.types.includes('Files')) return
     dragDepthRef.current += 1
     setIsDraggingOver(true)
   }
@@ -161,31 +162,46 @@ export default function ZipCompressorPage() {
     event.stopPropagation()
     dragDepthRef.current = 0
     setIsDraggingOver(false)
-    if (isCompressing) return
-
-    setIsScanningDrop(true)
-    void extractEntriesFromDataTransfer(event.dataTransfer)
-      .then((entries) => {
-        if (entries.length > 0) {
-          addEntries(entries)
-        }
-      })
-      .finally(() => {
-        setIsScanningDrop(false)
-      })
+    if (isCompressing || !event.dataTransfer.types.includes('Files')) return
+    void addDropped(event.dataTransfer)
   }
 
-  const handleDropzoneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (isCompressing) return
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      openFilePicker()
-    }
+  const handlePresetKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step =
+      event.key === 'ArrowDown' || event.key === 'ArrowRight'
+        ? 1
+        : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+          ? -1
+          : 0
+    if (step === 0 || isCompressing) return
+    event.preventDefault()
+    const count = ZIP_PRESET_OPTIONS.length
+    const current = ZIP_PRESET_OPTIONS.findIndex((option) => option.value === preset)
+    const next = (current + step + count) % count
+    updatePreset(ZIP_PRESET_OPTIONS[next].value)
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus()
   }
 
   const hasAnyItems = rawItems.length > 0
   const hasActiveItems = activeItems.length > 0
   const savings = result ? computeZipSavings(result.originalBytes, result.zipBytes) : null
+
+  const describeCount = (files: number, emptyFolders: number): string => {
+    const parts: string[] = []
+    if (files > 0 || emptyFolders === 0) {
+      parts.push(pick(`${files} file`, `${files} ${files === 1 ? 'file' : 'files'}`))
+    }
+    if (emptyFolders > 0) {
+      parts.push(
+        pick(
+          `${emptyFolders} folder kosong`,
+          `${emptyFolders} empty ${emptyFolders === 1 ? 'folder' : 'folders'}`,
+        ),
+      )
+    }
+    return parts.join(' + ')
+  }
+  const queueCount = describeCount(activeFileCount, activeItems.length - activeFileCount)
 
   const progressLabel = progress
     ? progress.stage === 'finalizing'
@@ -213,6 +229,8 @@ export default function ZipCompressorPage() {
         multiple
         disabled={isCompressing}
         onChange={handleFileInputChange}
+        tabIndex={-1}
+        aria-hidden="true"
         className="sr-only"
       />
       <input
@@ -222,6 +240,8 @@ export default function ZipCompressorPage() {
         multiple
         disabled={isCompressing}
         onChange={handleFileInputChange}
+        tabIndex={-1}
+        aria-hidden="true"
         className="sr-only"
       />
 
@@ -255,30 +275,43 @@ export default function ZipCompressorPage() {
         </div>
       )}
 
+      {addNotice && (
+        <PathNotice
+          testId="zip-add-notice"
+          message={
+            addNotice.length > 0
+              ? pick(
+                  `${addNotice.length} file atau folder tidak bisa dibaca, jadi tidak ditambahkan:`,
+                  `${addNotice.length} ${addNotice.length === 1 ? 'item' : 'items'} could not be read and ${addNotice.length === 1 ? 'was' : 'were'} not added:`,
+                )
+              : pick(
+                  'Tidak ada file atau folder yang bisa ditambahkan.',
+                  'There was no file or folder to add.',
+                )
+          }
+          paths={addNotice}
+        />
+      )}
+
       {/* EMPTY STATE */}
       {!hasAnyItems ? (
         <section className="mx-auto max-w-2xl space-y-4 pt-2 sm:pt-6">
           <div
             id="zip-dropzone"
-            role="button"
-            tabIndex={isCompressing ? -1 : 0}
-            aria-disabled={isCompressing}
+            role="group"
             aria-label={pick(
               'Tarik file atau folder ke sini, atau pilih file maupun folder untuk dikompresi ke ZIP',
               'Drop files or folders here, or choose files or folders to compress into ZIP',
             )}
             onClick={openFilePicker}
-            onKeyDown={handleDropzoneKeyDown}
             onDragEnter={handleDragEnter}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            className={`group relative flex min-h-[296px] flex-col items-center justify-center rounded-lg border border-dashed px-6 py-12 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[330px] sm:px-10 ${
-              isCompressing
-                ? 'cursor-not-allowed border-white/[0.06] bg-[#111216] opacity-50'
-                : isDraggingOver
-                  ? 'border-[#38BDF8]/80 bg-[#17191F]'
-                  : 'border-white/[0.14] bg-[#111216] hover:border-white/[0.26] hover:bg-[#14161B]'
+            className={`group relative flex min-h-[296px] flex-col items-center justify-center rounded-lg border border-dashed px-6 py-12 text-center transition-colors sm:min-h-[330px] sm:px-10 ${
+              isDraggingOver
+                ? 'border-[#38BDF8]/80 bg-[#17191F]'
+                : 'border-white/[0.14] bg-[#111216] hover:border-white/[0.26] hover:bg-[#14161B]'
             }`}
           >
             {/* Minimal architectural corner brackets */}
@@ -310,19 +343,24 @@ export default function ZipCompressorPage() {
               aria-hidden="true"
             />
 
-            <p className="max-w-md text-sm font-medium text-[#F4F4F5] sm:text-base">
+            <p
+              role="status"
+              className="max-w-md text-sm font-medium text-[#F4F4F5] sm:text-base"
+            >
               {isDraggingOver
                 ? pick(
                     'Lepaskan file atau folder untuk masuk antrean ZIP',
                     'Release files or folders to queue for ZIP',
                   )
-                : pick(
-                    'Tarik berbagai file atau folder ke sini, atau pilih langsung dari perangkat',
-                    'Drop multiple files or folders here, or select from device',
-                  )}
+                : isScanning
+                  ? pick('Membaca isi folder…', 'Reading the folder…')
+                  : pick(
+                      'Tarik berbagai file atau folder ke sini, atau pilih langsung dari perangkat',
+                      'Drop multiple files or folders here, or select from device',
+                    )}
             </p>
 
-            <p className="mt-1.5 font-mono text-xs text-[#71717A]">
+            <p className="mt-1.5 font-mono text-xs text-[#A1A1AA]">
               {pick(
                 'Semua format · PDF · Office · Foto · Video · Teks · Kode · Struktur subfolder terjaga',
                 'All formats · PDF · Office · Photos · Video · Docs · Code · Subfolder structure preserved',
@@ -343,18 +381,20 @@ export default function ZipCompressorPage() {
                 <span>{pick('Pilih File', 'Choose Files')}</span>
               </button>
 
-              <button
-                type="button"
-                id="zip-pick-folder-btn"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  openFolderPicker()
-                }}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/[0.14] bg-[#17191F] px-4 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.26] sm:min-h-[36px]"
-              >
-                <FolderPlus className="h-3.5 w-3.5 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
-                <span>{pick('Pilih Folder', 'Choose Folder')}</span>
-              </button>
+              {CAN_PICK_FOLDER && (
+                <button
+                  type="button"
+                  id="zip-pick-folder-btn"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    openFolderPicker()
+                  }}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/[0.14] bg-[#17191F] px-4 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.26] sm:min-h-[36px]"
+                >
+                  <FolderPlus className="h-3.5 w-3.5 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
+                  <span>{pick('Pilih Folder', 'Choose Folder')}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -409,7 +449,7 @@ export default function ZipCompressorPage() {
           )}
 
           {/* Result Banner */}
-          {result && !isCompressing && savings && (
+          {result && !isCompressing && (
             <div
               data-testid="zip-result-banner"
               className="space-y-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4"
@@ -417,18 +457,16 @@ export default function ZipCompressorPage() {
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-medium text-[#F4F4F5]">
-                      {pick(
-                        `Arsip ZIP selesai dibuat · ${result.includedCount} file`,
-                        `ZIP archive created · ${result.includedCount} files`,
-                      )}
+                    <p role="status" className="text-sm font-medium text-[#F4F4F5]">
+                      {pick('Arsip ZIP selesai dibuat', 'ZIP archive created')} ·{' '}
+                      {describeCount(result.includedCount, result.folderCount)}
                     </p>
-                    {savings.isSmaller ? (
+                    {savings ? (
                       <span
                         data-testid="zip-savings-badge"
                         className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-xs font-medium text-emerald-400"
                       >
-                        -{savings.percent}%
+                        {savings.percentLabel}
                       </span>
                     ) : (
                       <span
@@ -447,13 +485,13 @@ export default function ZipCompressorPage() {
                   >
                     {formatBytes(result.originalBytes)} →{' '}
                     <span className="text-[#F4F4F5]">{formatBytes(result.zipBytes)}</span>
-                    {savings.isSmaller ? (
-                      <span className="text-[#71717A]">
+                    {savings ? (
+                      <span className="text-[#A1A1AA]">
                         {' '}
                         ({pick('hemat', 'saved')} {formatBytes(savings.savedBytes)})
                       </span>
                     ) : (
-                      <span className="text-[#71717A]">
+                      <span className="text-[#A1A1AA]">
                         {' '}
                         {pick('(sudah terkompresi / overhead header)', '(already compressed / container overhead)')}
                       </span>
@@ -491,21 +529,14 @@ export default function ZipCompressorPage() {
               </div>
 
               {result.skippedFiles.length > 0 && (
-                <div className="rounded-md border border-amber-500/20 bg-[#17191F] px-3 py-2 text-xs text-[#A1A1AA]">
-                  <p className="font-medium text-amber-300">
-                    {pick(
-                      `${result.skippedFiles.length} file dilewati karena tidak dapat dibaca:`,
-                      `${result.skippedFiles.length} unreadable file(s) skipped:`,
-                    )}
-                  </p>
-                  <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-[#71717A]">
-                    {result.skippedFiles.map((item) => (
-                      <li key={item.fileName} className="truncate">
-                        {item.fileName} — {item.reason}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <PathNotice
+                  testId="zip-skipped-files"
+                  message={pick(
+                    `${result.skippedFiles.length} file tidak masuk arsip karena sudah dipindah, dihapus, berubah, atau tidak bisa dibaca:`,
+                    `${result.skippedFiles.length} ${result.skippedFiles.length === 1 ? 'file is' : 'files are'} missing from the archive because ${result.skippedFiles.length === 1 ? 'it was' : 'they were'} moved, deleted, changed or unreadable:`,
+                  )}
+                  paths={result.skippedFiles}
+                />
               )}
             </div>
           )}
@@ -520,18 +551,21 @@ export default function ZipCompressorPage() {
                     data-testid="zip-queue-summary"
                     className="font-mono text-xs tabular-nums text-[#F4F4F5]"
                   >
-                    {activeItems.length} file · {formatBytes(totalActiveBytes)}
+                    {queueCount} · {formatBytes(totalActiveBytes)}
                   </span>
                   {ignoredSystemCount > 0 && (
                     <span
                       data-testid="zip-ignored-system-badge"
                       className="rounded border border-white/[0.08] bg-[#17191F] px-1.5 py-0.5 font-mono text-[11px] text-[#A1A1AA]"
                     >
-                      {ignoredSystemCount} {pick('file sistem diabaikan', 'system files ignored')}
+                      {pick(
+                        `${ignoredSystemCount} file sistem diabaikan`,
+                        `${ignoredSystemCount} system ${ignoredSystemCount === 1 ? 'file' : 'files'} ignored`,
+                      )}
                     </span>
                   )}
-                  {isScanningDrop && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
+                  {isScanning && (
+                    <span role="status" className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
                       <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} aria-hidden="true" />
                       <span>{pick('memindai folder…', 'scanning folder…')}</span>
                     </span>
@@ -586,16 +620,18 @@ export default function ZipCompressorPage() {
                     <Plus className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                     <span>File</span>
                   </button>
-                  <button
-                    type="button"
-                    id="zip-add-folder-btn"
-                    disabled={isCompressing}
-                    onClick={openFolderPicker}
-                    className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] disabled:opacity-40 sm:min-h-[30px] sm:px-2.5"
-                  >
-                    <FolderPlus className="h-3.5 w-3.5 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
-                    <span>Folder</span>
-                  </button>
+                  {CAN_PICK_FOLDER && (
+                    <button
+                      type="button"
+                      id="zip-add-folder-btn"
+                      disabled={isCompressing}
+                      onClick={openFolderPicker}
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-white/[0.12] bg-[#17191F] px-3 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] disabled:opacity-40 sm:min-h-[30px] sm:px-2.5"
+                    >
+                      <FolderPlus className="h-3.5 w-3.5 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
+                      <span>Folder</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -604,11 +640,11 @@ export default function ZipCompressorPage() {
                 <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-5 text-center text-xs text-[#A1A1AA]">
                   <p className="font-medium text-[#F4F4F5]">
                     {pick(
-                      `Semua ${ignoredSystemCount} file yang dimasukkan terdeteksi sebagai file sistem (.DS_Store, ._*, Thumbs.db, atau __MACOSX).`,
-                      `All ${ignoredSystemCount} dropped item(s) matched OS junk filters (.DS_Store, ._*, Thumbs.db, or __MACOSX).`,
+                      'Semua yang ditambahkan adalah file sistem (.DS_Store, ._*, Thumbs.db, dll.).',
+                      'Everything you added is a system file (.DS_Store, ._*, Thumbs.db, etc.).',
                     )}
                   </p>
-                  <p className="mt-1 text-[#71717A]">
+                  <p className="mt-1 text-[#A1A1AA]">
                     {pick(
                       'Tambahkan file lain atau nonaktifkan opsi filter file sistem di panel kanan bila tetap ingin menyertakannya.',
                       'Add other files or disable the system file filter in the right panel if you want to include them.',
@@ -616,64 +652,7 @@ export default function ZipCompressorPage() {
                   </p>
                 </div>
               ) : (
-                <ul data-testid="zip-item-list" className="space-y-1.5">
-                  {activeItems.map((item) => {
-                    const safeDisplayPath = sanitizeZipRelativePath(item.relativePath)
-                    const hasSubfolder = safeDisplayPath.includes('/')
-                    const extLabel = extractShortExt(safeDisplayPath)
-
-                    return (
-                      <li
-                        key={item.id}
-                        data-testid="zip-item-row"
-                        className="animate-enter-up flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#111216] px-3 py-2.5 transition-colors hover:border-white/[0.14]"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#17191F] text-[#A1A1AA]">
-                            {hasSubfolder ? (
-                              <Folder className="h-4 w-4 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
-                            ) : (
-                              <FileIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                            )}
-                          </span>
-
-                          <div className="min-w-0">
-                            <p
-                              title={safeDisplayPath}
-                              className="truncate text-xs font-medium text-[#F4F4F5] sm:text-sm"
-                            >
-                              {safeDisplayPath}
-                            </p>
-                            <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-[#71717A]">
-                              <span className="rounded border border-white/[0.06] bg-[#17191F] px-1.5 py-px text-[10px] text-[#A1A1AA]">
-                                {extLabel}
-                              </span>
-                              <span>{formatBytes(item.size)}</span>
-                              {item.size === 0 && (
-                                <span className="text-[#71717A]">
-                                  · {pick('kosong', 'empty')}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={isCompressing}
-                          onClick={() => removeItem(item.id)}
-                          aria-label={pick(
-                            `Hapus ${safeDisplayPath} dari antrean`,
-                            `Remove ${safeDisplayPath} from queue`,
-                          )}
-                          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md border border-white/[0.06] bg-[#17191F] text-[#71717A] transition-colors hover:border-red-500/30 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[30px] sm:min-w-[30px]"
-                        >
-                          <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
+                <ZipQueueList items={activeItems} disabled={isCompressing} onRemove={removeItem} />
               )}
             </div>
 
@@ -701,6 +680,7 @@ export default function ZipCompressorPage() {
                 <div
                   role="radiogroup"
                   aria-label={pick('Pilih preset kompresi ZIP', 'Choose ZIP compression preset')}
+                  onKeyDown={handlePresetKeyDown}
                   className="space-y-2"
                 >
                   {ZIP_PRESET_OPTIONS.map((option) => {
@@ -712,6 +692,7 @@ export default function ZipCompressorPage() {
                         id={`zip-preset-${option.value}`}
                         role="radio"
                         aria-checked={selected}
+                        tabIndex={selected ? 0 : -1}
                         disabled={isCompressing}
                         onClick={() => updatePreset(option.value)}
                         className={`w-full rounded-md border p-3 text-left transition-colors disabled:opacity-50 ${
@@ -722,20 +703,20 @@ export default function ZipCompressorPage() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-[#F4F4F5]">
-                            {option.label}
+                            {pick(option.label, option.labelEn)}
                           </span>
                           <span
                             className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
                               selected
                                 ? 'bg-[#38BDF8]/15 text-[#38BDF8]'
-                                : 'bg-white/[0.05] text-[#71717A]'
+                                : 'bg-white/[0.05] text-[#A1A1AA]'
                             }`}
                           >
-                            {option.badge}
+                            {pick(option.badge, option.badgeEn)}
                           </span>
                         </div>
                         <p className="mt-1 text-[11px] leading-relaxed text-[#A1A1AA]">
-                          {option.description}
+                          {pick(option.description, option.descriptionEn)}
                         </p>
                       </button>
                     )
@@ -743,7 +724,7 @@ export default function ZipCompressorPage() {
                 </div>
 
                 {/* Honest compression guidance note */}
-                <div className="flex items-start gap-2 rounded-md border border-white/[0.06] bg-[#0A0A0C]/70 px-2.5 py-2 text-[11px] leading-relaxed text-[#71717A]">
+                <div className="flex items-start gap-2 rounded-md border border-white/[0.06] bg-[#0A0A0C]/70 px-2.5 py-2 text-[11px] leading-relaxed text-[#A1A1AA]">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
                   <p>
                     {pick(
@@ -770,8 +751,8 @@ export default function ZipCompressorPage() {
                   />
                   <span className="text-xs leading-relaxed text-[#A1A1AA]">
                     {pick(
-                      'Abaikan file sistem (.DS_Store, ._*, Thumbs.db, __MACOSX)',
-                      'Ignore OS junk files (.DS_Store, ._*, Thumbs.db, __MACOSX)',
+                      'Abaikan file sistem (.DS_Store, ._*, Thumbs.db, desktop.ini, dll.)',
+                      'Ignore system files (.DS_Store, ._*, Thumbs.db, desktop.ini, etc.)',
                     )}
                   </span>
                 </label>
@@ -782,7 +763,7 @@ export default function ZipCompressorPage() {
                 <button
                   type="button"
                   id="zip-compress-btn"
-                  disabled={!hasActiveItems || isCompressing}
+                  disabled={!hasActiveItems || isCompressing || isScanning}
                   onClick={startCompression}
                   className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:cursor-not-allowed disabled:bg-[#17191F] disabled:text-[#71717A]"
                 >
@@ -795,10 +776,7 @@ export default function ZipCompressorPage() {
                     <>
                       <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                       <span>
-                        {pick(
-                          `Kompres ke ZIP (${activeItems.length} file)`,
-                          `Compress to ZIP (${activeItems.length} files)`,
-                        )}
+                        {pick('Kompres ke ZIP', 'Compress to ZIP')} ({queueCount})
                       </span>
                     </>
                   )}
@@ -824,7 +802,7 @@ export default function ZipCompressorPage() {
       {/* Mobile Sticky Bottom Bar */}
       {hasAnyItems && (
         <StickyMobileBar
-          summary={`${activeItems.length} file · ${formatBytes(totalActiveBytes)}`}
+          summary={`${queueCount} · ${formatBytes(totalActiveBytes)}`}
           subsummary={
             result && !isCompressing
               ? `${safeOutputFileName} (${formatBytes(result.zipBytes)})`
@@ -836,7 +814,7 @@ export default function ZipCompressorPage() {
               : pick('Kompres ke ZIP', 'Compress to ZIP')
           }
           onAction={result && !isCompressing ? downloadResult : startCompression}
-          disabled={!result && !hasActiveItems}
+          disabled={!result && (!hasActiveItems || isScanning)}
           isLoading={isCompressing}
           loadingLabel={progress ? `${progress.percent}%…` : pick('Mengompresi…', 'Compressing…')}
           onCancel={isCompressing ? cancelCompression : undefined}

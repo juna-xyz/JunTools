@@ -1,3 +1,5 @@
+import { tr } from '../locale'
+
 /**
  * Strict allow-list validators for every value that can flow into a generated OS script.
  *
@@ -112,12 +114,12 @@ export function isValidMtu(raw: string | number): boolean {
 export function validateDnsServer(raw: string, label: string, required: boolean): ValidationResult {
   const value = raw.trim()
   if (!value) {
-    return required ? { ok: false, error: `${label} wajib diisi.` } : { ok: true, value: '' }
+    return required ? { ok: false, error: tr(`${label} wajib diisi.`, `${label} is required.`) } : { ok: true, value: '' }
   }
   if (!isValidIpAddress(value)) {
     return {
       ok: false,
-      error: `${label} harus berupa alamat IPv4 (mis. 1.1.1.1) atau IPv6 (mis. 2606:4700:4700::1111) yang valid.`,
+      error: tr(`${label} harus berupa alamat IPv4 (mis. 1.1.1.1) atau IPv6 (mis. 2606:4700:4700::1111) yang valid.`, `${label} must be a valid IPv4 (e.g. 1.1.1.1) or IPv6 (e.g. 2606:4700:4700::1111) address.`),
     }
   }
   return { ok: true, value }
@@ -125,11 +127,11 @@ export function validateDnsServer(raw: string, label: string, required: boolean)
 
 export function validateInterfaceName(raw: string, label: string): ValidationResult {
   const value = raw.trim()
-  if (!value) return { ok: false, error: `${label} wajib diisi.` }
+  if (!value) return { ok: false, error: tr(`${label} wajib diisi.`, `${label} is required.`) }
   if (!isValidInterfaceName(value)) {
     return {
       ok: false,
-      error: `${label} hanya boleh berisi huruf, angka, spasi, titik, garis bawah, tanda hubung, dan kurung (maks. 64 karakter).`,
+      error: tr(`${label} hanya boleh berisi huruf, angka, spasi, titik, garis bawah, tanda hubung, dan kurung (maks. 64 karakter).`, `${label} may only contain letters, digits, spaces, dots, underscores, hyphens and parentheses (max 64 characters).`),
     }
   }
   return { ok: true, value }
@@ -138,10 +140,10 @@ export function validateInterfaceName(raw: string, label: string): ValidationRes
 export function validateHostname(raw: string, label: string, required: boolean): ValidationResult {
   const value = raw.trim()
   if (!value) {
-    return required ? { ok: false, error: `${label} wajib diisi.` } : { ok: true, value: '' }
+    return required ? { ok: false, error: tr(`${label} wajib diisi.`, `${label} is required.`) } : { ok: true, value: '' }
   }
   if (!isValidHostname(value)) {
-    return { ok: false, error: `${label} harus berupa hostname valid (mis. dns.google).` }
+    return { ok: false, error: tr(`${label} harus berupa hostname valid (mis. dns.google).`, `${label} must be a valid hostname (e.g. dns.google).`) }
   }
   return { ok: true, value: value.toLowerCase() }
 }
@@ -149,12 +151,12 @@ export function validateHostname(raw: string, label: string, required: boolean):
 export function validateDohTemplate(raw: string, label: string, required: boolean): ValidationResult {
   const value = raw.trim()
   if (!value) {
-    return required ? { ok: false, error: `${label} wajib diisi.` } : { ok: true, value: '' }
+    return required ? { ok: false, error: tr(`${label} wajib diisi.`, `${label} is required.`) } : { ok: true, value: '' }
   }
   if (!isValidDohTemplate(value)) {
     return {
       ok: false,
-      error: `${label} harus berupa URL https:// tanpa query/port (mis. https://dns.google/dns-query).`,
+      error: tr(`${label} harus berupa URL https:// tanpa query/port (mis. https://dns.google/dns-query).`, `${label} must be an https:// URL without query or port (e.g. https://dns.google/dns-query).`),
     }
   }
   return { ok: true, value }
@@ -163,7 +165,7 @@ export function validateDohTemplate(raw: string, label: string, required: boolea
 export function validateMtu(raw: string | number): ValidationResult {
   const text = String(raw).trim()
   if (!isValidMtu(text)) {
-    return { ok: false, error: `MTU harus bilangan bulat ${MTU_MIN}–${MTU_MAX} (umumnya 1500 atau 1492 untuk PPPoE).` }
+    return { ok: false, error: tr(`MTU harus bilangan bulat ${MTU_MIN}–${MTU_MAX} (umumnya 1500 atau 1492 untuk PPPoE).`, `MTU must be a whole number from ${MTU_MIN} to ${MTU_MAX} (usually 1500, or 1492 for PPPoE).`) }
   }
   return { ok: true, value: String(Number(text)) }
 }

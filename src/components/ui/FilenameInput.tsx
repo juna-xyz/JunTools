@@ -126,7 +126,6 @@ export function FilenameInput({
                 type="button"
                 data-testid="filename-timestamp-toggle"
                 aria-pressed={autoTimestamp}
-                aria-label={timestampToggleAriaLabel}
                 title={timestampToggleAriaLabel}
                 onClick={toggleAutoTimestamp}
                 className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-2.5 text-[10px] font-medium transition-colors sm:min-h-[26px] sm:px-2 ${
@@ -137,7 +136,7 @@ export function FilenameInput({
               >
                 <Clock className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span>{pick('Auto Tanggal & Jam', 'Auto Date & Time')}</span>
-                <span className="font-mono text-[9px] uppercase opacity-80">
+                <span className="font-mono text-[9px] uppercase">
                   {autoTimestamp ? 'ON' : 'OFF'}
                 </span>
               </button>

@@ -153,10 +153,6 @@ export default function WatermarkDocPage() {
   const wakeLockActive = useWakeLock(busy === 'saving')
 
   useEffect(() => {
-    document.title = pick('Watermark KTP & Dokumen — JunFiles | JunTools', 'ID & Document Watermark — JunFiles | JunTools')
-  }, [pick])
-
-  useEffect(() => {
     void ensureWatermarkFont().then(() => setFontReady(true))
   }, [])
 
@@ -309,7 +305,6 @@ export default function WatermarkDocPage() {
             title={busy === 'loading' ? pick('Membuka file…', 'Opening the file…') : pick('Tarik foto KTP/dokumen atau PDF ke sini', 'Drop an ID photo, document photo, or PDF here')}
             subtitle={pick('JPG · PNG · WebP · HEIC · PDF multi-halaman', 'JPG · PNG · WebP · HEIC · multi-page PDF')}
             buttonLabel={pick('Pilih File', 'Choose File')}
-            ariaLabel={pick('Pilih foto atau PDF untuk diberi watermark', 'Choose a photo or PDF to watermark')}
           />
           <div className="flex justify-center">
             <PrivacyBadge />

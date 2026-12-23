@@ -9,7 +9,7 @@ import {
   Radio,
   ShieldCheck,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { calculateIpv4Cidr } from '../../core/net/cidr'
@@ -60,19 +60,12 @@ export default function NetInspectorPage() {
   const traceAbortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Subnet/CIDR & Client Privacy Inspector — JunNet | JunTools'
-        : 'Subnet/CIDR & Client Privacy Inspector — JunNet | JunTools'
-  }, [locale])
-
-  useEffect(() => {
     return () => {
       traceAbortRef.current?.abort()
     }
   }, [])
 
-  const cidrOutcome = useMemo(() => calculateIpv4Cidr(cidrInput), [cidrInput])
+  const cidrOutcome = calculateIpv4Cidr(cidrInput)
 
   const handleRunWebRtc = async () => {
     setWebrtcRunning(true)
@@ -170,11 +163,11 @@ export default function NetInspectorPage() {
     },
     {
       label: 'OS & Platform',
-      value: `${device.osLabel} (${device.uaChPlatform ?? device.platform})`,
+      value: `${pick(device.osLabel.id, device.osLabel.en)} (${device.uaChPlatform ?? device.platform ?? pick('tidak diekspos', 'not exposed')})`,
     },
     {
       label: 'Browser & Client Hints',
-      value: device.uaChBrands ? `${device.browser} · ${device.uaChBrands}` : device.browser,
+      value: [device.browser ?? pick('Browser lain', 'Other browser'), device.uaChBrands].filter(Boolean).join(' · '),
     },
     {
       label: 'User-Agent',

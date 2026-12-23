@@ -9,6 +9,7 @@ interface SoftWarningBannerProps {
   exceedsSizeThreshold: boolean
   exceedsMobileFileCount: boolean
   currentCompression: CompressionPreset
+  disabled: boolean
   onSelectCompression: (preset: CompressionPreset) => void
 }
 
@@ -18,6 +19,7 @@ export function SoftWarningBanner({
   exceedsSizeThreshold,
   exceedsMobileFileCount,
   currentCompression,
+  disabled,
   onSelectCompression,
 }: SoftWarningBannerProps) {
   const { pick } = useT()
@@ -65,15 +67,17 @@ export function SoftWarningBanner({
         <div className="flex shrink-0 items-center gap-2 pl-6 sm:pl-0">
           <button
             type="button"
+            disabled={disabled}
             onClick={() => onSelectCompression('balanced')}
-            className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.12] bg-[#17191F] px-3 py-1 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] sm:min-h-[30px] sm:px-2.5"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-white/[0.12] bg-[#17191F] px-3 py-1 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.24] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[30px] sm:px-2.5"
           >
             {pick('Seimbang', 'Balanced')}
           </button>
           <button
             type="button"
+            disabled={disabled}
             onClick={() => onSelectCompression('small')}
-            className="inline-flex min-h-[44px] items-center rounded-md bg-[#F4F4F5] px-3 py-1 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[30px] sm:px-2.5"
+            className="inline-flex min-h-[44px] items-center rounded-md bg-[#F4F4F5] px-3 py-1 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[30px] sm:px-2.5"
           >
             {pick('Kecil / LMS', 'Small / LMS')}
           </button>

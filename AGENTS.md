@@ -8,8 +8,7 @@ Mulai **JunTools v2** (Vercel), setiap perubahan kode, fitur baru, perbaikan bug
    - Seluruh implementasi, audit UI/UX, dan pengujian dilakukan di branch `dev` terlebih dahulu.
    - Pastikan seluruh pengecekan lolos bersih sebelum commit:
      ```bash
-     npx tsc --noEmit
-     npx tsc -b --noEmit
+     npm run typecheck
      npm run lint
      npm run build
      ```
@@ -28,3 +27,7 @@ Mulai **JunTools v2** (Vercel), setiap perubahan kode, fitur baru, perbaikan bug
 - **Privacy-First & Zero Fake Metrics**: `JunFiles` (`Image to PDF` #1, Foto Dokumen, Kompres PDF, Tanda Tangan PDF, Watermark KTP, Pas Foto & KTP, Merge PDF, Split PDF, PDF to Image, ZIP Compressor), `JunPicts / JunVids`, dan `JunSR` (3-level Image & Video Upscaler) berjalan 100% lokal di browser. `JunNet` menghubungi endpoint pengukuran publik hanya setelah persetujuan eksplisit pengguna. Jangan menambah permintaan ke pihak ketiga (CDN, analytics, Google Fonts): font di-host sendiri di `src/assets/fonts` (SIL OFL 1.1, lihat `OFL.txt`) dan CSP `connect-src`/`font-src`/`style-src` hanya `'self'` plus endpoint `JunNet`.
 - **Cross-Origin Isolation & Multi-Threaded FFmpeg**: Header `Cross-Origin-Opener-Policy: same-origin` dan `Cross-Origin-Embedder-Policy: require-corp` di `vercel.json` wajib terjaga pada semua rute agar `@ffmpeg/core-mt` berjalan multi-threaded dengan fallback otomatis ke `@ffmpeg/core`; permintaan eksternal harus kompatibel COEP (tanpa memicu `ERR_BLOCKED_BY_RESPONSE`). Setiap `ffmpeg.exec()` wajib dibungkus `withThreadBudget()` (`src/core/ffmpeg-engine.ts`): pool pthread `@ffmpeg/core-mt` cuma 32, jadi thread "auto" FFmpeg bikin proses macet di 0% pada perangkat ≥ 8 core, dan *lookahead pool* x264 crash (`function signature mismatch`) di build WASM ini.
 - **Dark Functional Minimalism (`impeccable`)**: Gunakan palet dasar `#0A0A0C` / `#111216` / `#17191F` / `#38BDF8` tanpa efek *glassmorphism* berlebihan/AI slop, pertahankan tap target mobile ≥ `44×44px`, dan pastikan `StickyMobileBar` sinkron saat pengaturan berubah.
+- **Sumber Tunggal & Aset**: CSP hanya ditulis di `vercel.json` (meta tag dibuat saat build). Rute, judul, halaman HTML per tool, dan sitemap berasal dari `src/core/registry.ts`; jangan menambah *rewrite* SPA. File model di `public/models` di-cache selamanya, jadi model baru wajib memakai nama file baru dan SHA-256 baru.
+- **Pembaruan Versi**: Service Worker menunggu persetujuan pengguna (`src/core/app-update.ts`). Jangan mengaktifkan `skipWaiting` otomatis, karena tab yang terbuka akan kehilangan chunk dan pekerjaan pengguna.
+- **Dwibahasa**: Semua teks untuk pengguna memakai `pick(id, en)` di komponen dan `tr(id, en)` dari `src/core/locale.ts` di modul inti, hook, dan worker (kirim `locale` lewat pesan worker).
+- **Salinan PDF**: Salin halaman lewat `src/core/pdf-copy-pages.ts`, bukan `copyPages` bawaan pdf-lib, yang ikut menyimpan halaman lain secara tersembunyi.

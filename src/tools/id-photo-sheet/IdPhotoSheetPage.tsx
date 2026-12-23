@@ -34,6 +34,7 @@ import {
   mmToPx,
   PAPER_SIZES,
   PHOTO_SIZES,
+  PRINT_DPI,
   renderSheet,
   replacePlainBackground,
   sheetToPdf,
@@ -43,6 +44,7 @@ import {
   type SheetLayout,
 } from '../../core/id-photo-layout'
 import { decodeUserImageFile, IMAGE_INPUT_ACCEPT, imageToCanvas } from '../../core/image-input'
+import { withJpegDpi } from '../../core/jpeg-metadata'
 import { canvasToBlob, pdfBlob, yieldToBrowser } from '../../core/pdf-render'
 import { useT } from '../../core/preferences'
 import { CropFrame } from './CropFrame'
@@ -133,10 +135,6 @@ export default function IdPhotoSheetPage() {
   const [baseName, setBaseName] = useState('')
   const photoPreviewRef = useRef<HTMLCanvasElement | null>(null)
   const sheetPreviewRef = useRef<HTMLCanvasElement | null>(null)
-
-  useEffect(() => {
-    document.title = pick('Pas Foto & Cetak KTP — JunFiles | JunTools', 'ID Photo & ID Card Print — JunFiles | JunTools')
-  }, [pick])
 
   const photoAspect = PHOTO_SIZES[size].widthMm / PHOTO_SIZES[size].heightMm
   const capacity = useMemo(() => layoutPhotoSheet(paper, size).capacity, [paper, size])
@@ -252,7 +250,7 @@ export default function IdPhotoSheetPage() {
       }
       const sheet = renderSheet(layout, { images: canvases, cutLines, roundedCorners: mode === 'ktp' })
       canvases.push(sheet)
-      const jpg = await canvasToBlob(sheet, 'image/jpeg', 0.92)
+      const jpg = await withJpegDpi(await canvasToBlob(sheet, 'image/jpeg', 0.92), PRINT_DPI)
       const pdf = pdfBlob(await sheetToPdf(jpg, layout))
       setResult({ pdf, jpg, completedAt: Date.now(), key: settingsKey })
     } catch (err) {
@@ -410,7 +408,6 @@ export default function IdPhotoSheetPage() {
                   title={busy === 'loading' ? pick('Membuka foto…', 'Opening the photo…') : pick('Tarik foto wajah ke sini atau pilih dari galeri', 'Drop a face photo here or pick from your gallery')}
                   subtitle={pick('Paling bagus: menghadap depan, latar polos, cahaya rata', 'Best: facing forward, plain backdrop, even light')}
                   buttonLabel={pick('Pilih Foto', 'Choose Photo')}
-                  ariaLabel={pick('Pilih foto untuk pas foto', 'Choose a photo for the ID photo')}
                 />
                 <div className="flex justify-center"><PrivacyBadge /></div>
               </div>

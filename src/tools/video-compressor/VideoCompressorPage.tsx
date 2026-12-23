@@ -15,7 +15,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -77,7 +77,7 @@ export default function VideoCompressorPage() {
     result,
     hasStaleResult,
     error,
-    isMobileViewport,
+    isPhone,
     showSoftWarning,
     targetPlan,
     ensureEngineReady,
@@ -92,13 +92,6 @@ export default function VideoCompressorPage() {
 
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
   const wakeLockActive = useWakeLock(isCompressing)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Video Compressor (FFmpeg WASM) — JunPicts / JunVids | JunTools'
-        : 'Video Compressor (FFmpeg WASM) — JunPicts / JunVids | JunTools'
-  }, [locale])
 
   const getPresetText = (key: VideoCompressionPreset) => {
     if (key === 'wa') {
@@ -261,7 +254,6 @@ export default function VideoCompressorPage() {
               'MP4 · MOV · WebM · MKV → MP4 (H.264) · 1 file per sesi untuk stabilitas RAM',
               'MP4 · MOV · WebM · MKV → MP4 (H.264) · 1 file per session for memory stability',
             )}
-            ariaLabel={pick('Pilih satu file video untuk dikompresi', 'Choose one video file to compress')}
           />
           <div className="flex justify-center">
             <PrivacyBadge />
@@ -283,8 +275,8 @@ export default function VideoCompressorPage() {
               <div className="space-y-0.5">
                 <p className="font-medium text-zinc-100">
                   {pick(
-                    `File video cukup besar (${formatBytes(video.size)} — melebihi batas saran ${isMobileViewport ? '50 MB di mobile' : '100 MB di desktop'})`,
-                    `Large video file (${formatBytes(video.size)} — above recommended ${isMobileViewport ? '50 MB mobile' : '100 MB desktop'} limit)`,
+                    `File video cukup besar (${formatBytes(video.size)} — melebihi batas saran ${isPhone ? '50 MB di mobile' : '100 MB di desktop'})`,
+                    `Large video file (${formatBytes(video.size)} — above recommended ${isPhone ? '50 MB mobile' : '100 MB desktop'} limit)`,
                   )}
                 </p>
                 <p className="text-zinc-400">
@@ -438,6 +430,14 @@ export default function VideoCompressorPage() {
                           {comparison.summary}
                         </span>
                       </div>
+                      {comparison.direction === 'larger' && (
+                        <p role="status" data-testid="video-larger-note" className="pl-7 text-xs text-amber-400">
+                          {pick(
+                            'Video asli sudah lebih kecil daripada hasil preset ini. Pakai file aslinya, atau pilih preset yang lebih kecil.',
+                            'The original is already smaller than what this preset produces. Use the original file, or choose a smaller preset.',
+                          )}
+                        </p>
+                      )}
                       {result.targetBytes !== undefined && result.outputSize > result.targetBytes && (
                         <p
                           role="status"

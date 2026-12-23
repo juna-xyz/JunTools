@@ -11,7 +11,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -26,7 +25,7 @@ import { PdfFileRow } from './components/PdfFileRow'
 import { useMergePdf } from './hooks/useMergePdf'
 
 export default function MergePdfPage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const {
     items,
     rejectedFiles,
@@ -51,10 +50,6 @@ export default function MergePdfPage() {
     cancelMerge,
     downloadResult,
   } = useMergePdf()
-
-  useEffect(() => {
-    document.title = locale === 'en' ? 'Merge PDF — JunFiles | JunTools' : 'Merge PDF — JunFiles | JunTools'
-  }, [locale])
 
   const hasItems = items.length > 0
 
@@ -142,17 +137,13 @@ export default function MergePdfPage() {
             onFilesSelected={addFiles}
             disabled={isMerging}
             accept="application/pdf,.pdf"
-            title={pick(
+            title={isImporting ? pick('Membaca PDF…', 'Reading PDFs…') : pick(
               'Tarik beberapa file PDF ke sini atau pilih file dari perangkat',
               'Drop multiple PDF files here or browse from device',
             )}
             subtitle={pick(
               'PDF · Validasi signature %PDF- · Tanpa batas jumlah dokumen',
               'PDF · %PDF- signature verification · Unlimited documents',
-            )}
-            ariaLabel={pick(
-              'Pilih atau tarik file PDF untuk digabungkan',
-              'Choose or drop PDF files to merge',
             )}
           />
           <div className="flex justify-center">

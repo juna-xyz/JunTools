@@ -8,6 +8,7 @@ import {
   canUseImageWorker,
   decodeHeicSafariSafe,
 } from '../../../core/image-decoder'
+import { getActiveLocale, tr } from '../../../core/locale'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
 import { useAutoTimestamp } from '../../../core/preferences'
@@ -139,7 +140,7 @@ export function useJpgToPdf() {
         if (!validation.valid) {
           failures.push({
             id: createUniqueId(),
-            fileName: file.name || 'file-tanpa-nama',
+            fileName: file.name || tr('file-tanpa-nama', 'unnamed-file'),
             size: file.size,
             reason: validation.reason,
           })
@@ -173,7 +174,7 @@ export function useJpgToPdf() {
           validItems.push({
             id: createUniqueId(),
             file: workingFile,
-            name: file.name || `gambar.${validation.formatLabel.toLowerCase()}`,
+            name: file.name || `${tr('gambar', 'image')}.${validation.formatLabel.toLowerCase()}`,
             size: file.size,
             mimeType: workerMime,
             formatLabel: validation.formatLabel,
@@ -190,7 +191,7 @@ export function useJpgToPdf() {
           })
           failures.push({
             id: createUniqueId(),
-            fileName: file.name || 'file-tanpa-nama',
+            fileName: file.name || tr('file-tanpa-nama', 'unnamed-file'),
             size: file.size,
             reason: classified.message,
           })
@@ -327,7 +328,7 @@ export function useJpgToPdf() {
                 id: createUniqueId(),
                 fileName: info.fileName,
                 size: 0,
-                reason: `Dilewati saat konversi: ${info.reason}`,
+                reason: tr(`Dilewati saat konversi: ${info.reason}`, `Skipped during conversion: ${info.reason}`),
               },
               ...prev,
             ])
@@ -350,7 +351,7 @@ export function useJpgToPdf() {
         setConversionError(
           err instanceof Error && err.message
             ? err.message
-            : 'Terjadi kesalahan saat membangun dokumen PDF.',
+            : tr('PDF gagal dibuat.', 'The PDF could not be created.'),
         )
       } finally {
         if (isMountedRef.current && activeJobIdRef.current === jobId) {
@@ -432,7 +433,7 @@ export function useJpgToPdf() {
             id: createUniqueId(),
             fileName: msg.fileName,
             size: 0,
-            reason: `Dilewati saat konversi: ${msg.reason}`,
+            reason: tr(`Dilewati saat konversi: ${msg.reason}`, `Skipped during conversion: ${msg.reason}`),
           },
           ...prev,
         ])
@@ -483,6 +484,7 @@ export function useJpgToPdf() {
     const request: WorkerRequest = {
       type: 'convert',
       jobId,
+      locale: getActiveLocale(),
       items: workerItems,
       settings,
     }

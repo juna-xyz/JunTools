@@ -1,11 +1,14 @@
 {
   "name": "juntools",
   "private": true,
-  "version": "3.0.2",
+  "version": "3.1.0",
+  "license": "GPL-3.0-or-later",
+  "author": "Achmad Arjuna Nur Syahid (https://github.com/juna-xyz)",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc -b --noEmit tsconfig.json tsconfig.node.json",
     "lint": "oxlint",
     "preview": "vite preview"
   },
@@ -37,5 +40,10 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^15.0.0"
+    }
   }
 }

@@ -1,11 +1,15 @@
 import type { PDFDocument, PDFImage } from 'pdf-lib'
-import { classifyImageDecodeError, safeCreateImageBitmap } from '../core/bitmap-utils'
+import {
+  assertDecodableImageHeader,
+  classifyImageDecodeError,
+  safeCreateImageBitmap,
+} from '../core/bitmap-utils'
+import { computePdfPageLayout } from '../core/image-decoder'
+import { withoutJpegMetadata } from '../core/jpeg-metadata'
 import { assertSafeImageDimensions, clampCanvasDimensions } from '../core/limits'
+import { setWorkerLocale, tr } from '../core/locale'
 import type {
   CompressionPreset,
-  MarginOption,
-  OrientationOption,
-  PageSizeOption,
   PdfConversionSettings,
   RotationDegrees,
   WorkerImageInput,
@@ -20,21 +24,6 @@ interface WorkerGlobal {
 
 const workerScope = self as unknown as WorkerGlobal
 
-const MM_TO_PT = 72 / 25.4
-
-const MARGIN_POINTS: Record<MarginOption, number> = {
-  none: 0,
-  thin: 10 * MM_TO_PT,
-  normal: 20 * MM_TO_PT,
-}
-
-const PAGE_DIMENSIONS: Record<Exclude<PageSizeOption, 'fit'>, { short: number; long: number }> = {
-  a4: { short: 595.28, long: 841.89 },
-  // F4 / Folio, the Indonesian office paper: 215 x 330 mm
-  f4: { short: 609.45, long: 935.43 },
-  letter: { short: 612, long: 792 },
-}
-
 const COMPRESSION_CONFIG: Record<
   Exclude<CompressionPreset, 'original'>,
   { maxDimension: number; quality: number }
@@ -45,78 +34,6 @@ const COMPRESSION_CONFIG: Record<
 
 const cancelledJobIds = new Set<string>()
 let activeJobId: string | null = null
-
-/**
- * Reads JPEG EXIF Orientation tag (0x0112) from APP1 header.
- * Returns 1 (normal) if no EXIF orientation tag is found.
- */
-async function readJpegExifOrientation(file: File): Promise<number> {
-  try {
-    const slice = await file.slice(0, 65_536).arrayBuffer()
-    const view = new DataView(slice)
-    if (view.byteLength < 12 || view.getUint16(0, false) !== 0xffd8) {
-      return 1
-    }
-
-    let offset = 2
-    while (offset + 4 <= view.byteLength) {
-      const marker = view.getUint16(offset, false)
-      offset += 2
-
-      // Stop at Start of Scan (SOS) or End of Image (EOI)
-      if (marker === 0xffda || marker === 0xffd9) {
-        break
-      }
-
-      // Standalone markers without length
-      if (marker >= 0xffd0 && marker <= 0xffd7) {
-        continue
-      }
-
-      const segmentLength = view.getUint16(offset, false)
-      if (segmentLength < 2 || offset + segmentLength > view.byteLength) {
-        break
-      }
-
-      // APP1 Exif header: "Exif\0\0" (0x45786966 0x0000)
-      if (
-        marker === 0xffe1 &&
-        offset + 14 <= view.byteLength &&
-        view.getUint32(offset + 2, false) === 0x45786966 &&
-        view.getUint16(offset + 6, false) === 0x0000
-      ) {
-        const tiffStart = offset + 8
-        const byteOrder = view.getUint16(tiffStart, false)
-        const littleEndian = byteOrder === 0x4949
-        if (!littleEndian && byteOrder !== 0x4d4d) {
-          return 1
-        }
-
-        const firstIfdOffset = view.getUint32(tiffStart + 4, littleEndian)
-        const ifdStart = tiffStart + firstIfdOffset
-        if (ifdStart + 2 > view.byteLength) {
-          return 1
-        }
-
-        const entries = view.getUint16(ifdStart, littleEndian)
-        for (let i = 0; i < entries; i += 1) {
-          const entryOffset = ifdStart + 2 + i * 12
-          if (entryOffset + 12 > view.byteLength) break
-          const tag = view.getUint16(entryOffset, littleEndian)
-          if (tag === 0x0112) {
-            return view.getUint16(entryOffset + 8, littleEndian)
-          }
-        }
-        return 1
-      }
-
-      offset += segmentLength
-    }
-  } catch {
-    // Default safely if header parsing encounters malformed segment
-  }
-  return 1
-}
 
 interface ProcessedImagePayload {
   bytes: Uint8Array
@@ -169,7 +86,7 @@ async function renderNormalizedImage(
     try {
       const ctx = canvas.getContext('2d')
       if (!ctx) {
-        throw new Error('Context 2D OffscreenCanvas tidak tersedia di browser ini.')
+        throw new Error('Canvas memory is full')
       }
 
       // Fill pure white before drawing when outputting JPEG so transparent PNG areas never turn black
@@ -220,12 +137,14 @@ async function embedImageIntoPdf(
     item.rotation === 0 &&
     (item.mimeType === 'image/jpeg' || item.mimeType === 'image/png')
   ) {
-    const exifOrientation =
-      item.mimeType === 'image/jpeg' ? await readJpegExifOrientation(item.file) : 1
+    const header = await assertDecodableImageHeader(item.file)
 
-    if (exifOrientation === 1) {
+    if ((header?.orientation ?? 1) === 1) {
       try {
-        const rawBytes = new Uint8Array(await item.file.arrayBuffer())
+        const original = new Uint8Array(await item.file.arrayBuffer())
+        // The photo's GPS position and camera data have no place in a PDF that gets shared
+        const rawBytes = item.mimeType === 'image/jpeg' ? withoutJpegMetadata(original) : original
+        if (!rawBytes) throw new Error('Unusual JPEG layout')
         const direct =
           item.mimeType === 'image/png'
             ? await pdfDoc.embedPng(rawBytes)
@@ -244,51 +163,6 @@ async function embedImageIntoPdf(
     : await pdfDoc.embedJpg(processed.bytes)
 }
 
-function computePageLayout(
-  imgWidth: number,
-  imgHeight: number,
-  pageSize: PageSizeOption,
-  orientation: OrientationOption,
-  margin: MarginOption,
-): { pageWidth: number; pageHeight: number; x: number; y: number; drawWidth: number; drawHeight: number } {
-  const safeImgW = Math.max(1, imgWidth)
-  const safeImgH = Math.max(1, imgHeight)
-  const marginPt = MARGIN_POINTS[margin]
-
-  if (pageSize === 'fit') {
-    return {
-      pageWidth: safeImgW + marginPt * 2,
-      pageHeight: safeImgH + marginPt * 2,
-      x: marginPt,
-      y: marginPt,
-      drawWidth: safeImgW,
-      drawHeight: safeImgH,
-    }
-  }
-
-  const dim = PAGE_DIMENSIONS[pageSize]
-  const isLandscape =
-    orientation === 'landscape'
-      ? true
-      : orientation === 'portrait'
-        ? false
-        : safeImgW > safeImgH
-
-  const pageWidth = isLandscape ? dim.long : dim.short
-  const pageHeight = isLandscape ? dim.short : dim.long
-
-  const availableWidth = Math.max(1, pageWidth - marginPt * 2)
-  const availableHeight = Math.max(1, pageHeight - marginPt * 2)
-  const scale = Math.min(availableWidth / safeImgW, availableHeight / safeImgH)
-
-  const drawWidth = safeImgW * scale
-  const drawHeight = safeImgH * scale
-  const x = (pageWidth - drawWidth) / 2
-  const y = (pageHeight - drawHeight) / 2
-
-  return { pageWidth, pageHeight, x, y, drawWidth, drawHeight }
-}
-
 async function handleConvert(
   jobId: string,
   items: WorkerImageInput[],
@@ -301,7 +175,7 @@ async function handleConvert(
     workerScope.postMessage({
       type: 'error',
       jobId,
-      message: 'Tidak ada gambar valid untuk dikonversi.',
+      message: tr('Tidak ada gambar valid untuk dikonversi.', 'There are no valid images to convert.'),
     })
     return
   }
@@ -324,7 +198,7 @@ async function handleConvert(
   }
 
   const pdfDoc = await PdfLibDocument.create()
-  pdfDoc.setCreator('JunTools (tools.junspace.dev)')
+  pdfDoc.setCreator('JunTools (juntools.vercel.app)')
   pdfDoc.setProducer('JunTools Client-Side PDF Engine')
   pdfDoc.setCreationDate(new Date())
 
@@ -355,7 +229,7 @@ async function handleConvert(
         return
       }
 
-      const layout = computePageLayout(
+      const layout = computePdfPageLayout(
         embedded.width,
         embedded.height,
         settings.pageSize,
@@ -397,7 +271,10 @@ async function handleConvert(
     workerScope.postMessage({
       type: 'error',
       jobId,
-      message: 'Semua gambar gagal diproses. Pastikan file JPG/PNG tidak rusak.',
+      message: tr(
+        'Semua gambar gagal diproses. Pastikan filenya tidak rusak.',
+        'None of the images could be processed. Check that the files are not damaged.',
+      ),
     })
     return
   }
@@ -447,6 +324,7 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
   }
 
   if (message.type === 'convert') {
+    setWorkerLocale(message.locale)
     activeJobId = message.jobId
     cancelledJobIds.delete(message.jobId)
     handleConvert(message.jobId, message.items, message.settings)
@@ -456,9 +334,9 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
           return
         }
         const errorMessage =
-          err instanceof Error && err.message
-            ? err.message
-            : 'Terjadi kesalahan tak terduga saat membangun PDF.'
+          err instanceof RangeError
+            ? tr('Memori browser tidak cukup. Pilih kompresi Seimbang atau Kecil.', 'Not enough browser memory. Choose the Balanced or Small compression.')
+            : tr('PDF gagal dibuat. Coba lagi dengan lebih sedikit gambar.', 'The PDF could not be created. Try again with fewer images.')
         workerScope.postMessage({
           type: 'error',
           jobId: message.jobId,

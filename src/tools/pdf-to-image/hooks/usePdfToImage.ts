@@ -1,5 +1,3 @@
-import * as pdfjsLib from 'pdfjs-dist'
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadGenericBlob } from '../../../core/download'
 import {
@@ -7,11 +5,20 @@ import {
   formatBatchFilename,
   sanitizeFilename,
 } from '../../../core/filename'
+import { toolErrorMessage } from '../../../components/pdf/pdf-error'
 import { validatePdfFile } from '../../../core/file-validator'
-import { clampPdfRenderScale, MAX_IMAGE_PIXELS } from '../../../core/limits'
+import { clampPdfRenderScale } from '../../../core/limits'
+import { tr } from '../../../core/locale'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { parsePageRangeExpression } from '../../../core/page-range'
 import { useAutoTimestamp } from '../../../core/preferences'
+import {
+  canvasToBlob,
+  findRenderGap,
+  openPdfJsDocument,
+  type OpenedPdfJs,
+  type PdfJsPage,
+} from '../../../core/pdf-render'
 import { createZipBlob, type ZipEntryInput } from '../../../core/zip'
 import {
   DEFAULT_PDF_TO_IMAGE_SETTINGS,
@@ -19,29 +26,6 @@ import {
   type PdfToImageSettings,
   type RenderedPageItem,
 } from '../types'
-
-// Bind PDF.js worker URL resolved through Vite so bundled asset paths work seamlessly
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
-
-function canvasToBlob(
-  canvas: HTMLCanvasElement,
-  mime: 'image/jpeg' | 'image/png',
-  quality: number,
-): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('Gagal menghasilkan gambar dari kanvas halaman PDF.'))
-          return
-        }
-        resolve(blob)
-      },
-      mime,
-      mime === 'image/jpeg' ? quality : undefined,
-    )
-  })
-}
 
 export function usePdfToImage() {
   const { autoTimestamp } = useAutoTimestamp()
@@ -61,32 +45,26 @@ export function usePdfToImage() {
   } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null)
-  const loadingTaskRef = useRef<pdfjsLib.PDFDocumentLoadingTask | null>(null)
-  const activeRenderTaskRef = useRef<pdfjsLib.RenderTask | null>(null)
-  const cancelledRef = useRef(false)
+  const openedRef = useRef<OpenedPdfJs | null>(null)
+  const activeRenderTaskRef = useRef<ReturnType<PdfJsPage['render']> | null>(null)
+  /** The run in progress; a cancelled run keeps its own object, so it can never come back to life. */
+  const runRef = useRef<{ cancelled: boolean } | null>(null)
   const loadSeqRef = useRef(0)
   const urlRegistryRef = useRef<ObjectUrlRegistry>(new ObjectUrlRegistry())
   const isMountedRef = useRef(true)
 
-  const destroyPdfDoc = useCallback(() => {
-    if (activeRenderTaskRef.current) {
-      try {
-        activeRenderTaskRef.current.cancel()
-      } catch {
-        // Ignore already-completed render task cancel
-      }
-      activeRenderTaskRef.current = null
-    }
-    if (pdfDocRef.current) {
-      void pdfDocRef.current.cleanup().catch(() => {})
-      pdfDocRef.current = null
-    }
-    if (loadingTaskRef.current) {
-      void loadingTaskRef.current.destroy().catch(() => {})
-      loadingTaskRef.current = null
-    }
+  const stopRun = useCallback(() => {
+    if (runRef.current) runRef.current.cancelled = true
+    runRef.current = null
+    activeRenderTaskRef.current?.cancel()
+    activeRenderTaskRef.current = null
   }, [])
+
+  const destroyPdfDoc = useCallback(() => {
+    stopRun()
+    openedRef.current?.close()
+    openedRef.current = null
+  }, [stopRun])
 
   useEffect(() => {
     isMountedRef.current = true
@@ -94,7 +72,6 @@ export function usePdfToImage() {
     return () => {
       isMountedRef.current = false
       loadSeqRef.current += 1
-      cancelledRef.current = true
       destroyPdfDoc()
       registry.revokeAll()
     }
@@ -118,7 +95,6 @@ export function usePdfToImage() {
       }
 
       // Clear previous PDF & rendered URLs only after validation passes
-      cancelledRef.current = true
       destroyPdfDoc()
       urlRegistryRef.current.revokeAll()
       setRenderedPages([])
@@ -128,32 +104,13 @@ export function usePdfToImage() {
         const buffer = await file.arrayBuffer()
         if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
 
-        // pdfjs-dist v6+ has completely removed eval()/new Function() glyph compilation;
-        // enforce embedded image pixel cap & disable XFA forms as defense-in-depth.
-        const loadingTask = pdfjsLib.getDocument({
-          data: new Uint8Array(buffer),
-          maxImageSize: MAX_IMAGE_PIXELS,
-          enableXfa: false,
-        })
-        loadingTaskRef.current = loadingTask
-        const doc = await loadingTask.promise
-
+        const opened = await openPdfJsDocument(new Uint8Array(buffer))
         if (!isMountedRef.current || loadSeqRef.current !== loadSeq) {
-          void loadingTask.destroy().catch(() => {})
+          opened.close()
           return
         }
-
-        const pageCount = doc.numPages
-        if (pageCount <= 0) {
-          void loadingTask.destroy().catch(() => {})
-          loadingTaskRef.current = null
-          setPdfInfo(null)
-          setOutputBaseName('')
-          setError('Dokumen PDF tidak memiliki halaman untuk dirender.')
-          return
-        }
-
-        pdfDocRef.current = doc
+        openedRef.current = opened
+        const pageCount = opened.doc.numPages
         const resolvedName = file.name || 'document.pdf'
         const initialBase = extractBaseName(resolvedName, 'pdf') || 'document'
         setPdfInfo({
@@ -169,12 +126,7 @@ export function usePdfToImage() {
         }))
       } catch (err) {
         if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
-        const isPasswordError =
-          err instanceof Error &&
-          (err.name === 'PasswordException' || /password|encrypt/i.test(err.message))
-        const message = isPasswordError
-          ? 'Dokumen PDF dilindungi kata sandi (terenkripsi) dan tidak dapat dirender secara lokal.'
-          : 'Gagal memuat dokumen PDF. Pastikan file tidak korup.'
+        const message = toolErrorMessage(err, tr)
         setPdfInfo(null)
         setOutputBaseName('')
         setError(message)
@@ -215,22 +167,13 @@ export function usePdfToImage() {
 
   const cancelRender = useCallback(() => {
     if (!isRendering) return
-    cancelledRef.current = true
-    if (activeRenderTaskRef.current) {
-      try {
-        activeRenderTaskRef.current.cancel()
-      } catch {
-        // Ignore
-      }
-      activeRenderTaskRef.current = null
-    }
+    stopRun()
     setIsRendering(false)
     setProgress(null)
-  }, [isRendering])
+  }, [isRendering, stopRun])
 
   const reset = useCallback(() => {
     loadSeqRef.current += 1
-    cancelledRef.current = true
     destroyPdfDoc()
     urlRegistryRef.current.revokeAll()
     setPdfInfo(null)
@@ -245,15 +188,17 @@ export function usePdfToImage() {
   }, [destroyPdfDoc])
 
   const renderPages = useCallback(async () => {
-    const doc = pdfDocRef.current
+    const doc = openedRef.current?.doc
     if (!doc || !pdfInfo || isRendering) return
 
     if (targetPageNumbers.length === 0) {
-      setError('Rentang halaman tidak valid atau kosong.')
+      setError(tr('Rentang halaman tidak valid atau kosong.', 'The page range is empty or invalid.'))
       return
     }
 
-    cancelledRef.current = false
+    const run = { cancelled: false }
+    runRef.current = run
+    const isStopped = () => run.cancelled || !isMountedRef.current
     urlRegistryRef.current.revokeAll()
     setRenderedPages([])
     setCompletedAt(null)
@@ -269,7 +214,7 @@ export function usePdfToImage() {
 
     try {
       for (let idx = 0; idx < total; idx += 1) {
-        if (cancelledRef.current || !isMountedRef.current) break
+        if (isStopped()) break
 
         const pageNumber = targetPageNumbers[idx]
         setProgress({ current: idx + 1, total, pageNumber })
@@ -289,7 +234,7 @@ export function usePdfToImage() {
         try {
           const ctx = canvas.getContext('2d', { alpha: settings.format === 'image/png' })
           if (!ctx) {
-            throw new Error('Konteks 2D kanvas tidak tersedia.')
+            throw new RangeError('Canvas memory is full')
           }
 
           // Fill solid white behind JPEG outputs so transparent PDF pages never render black
@@ -303,7 +248,10 @@ export function usePdfToImage() {
           await renderTask.promise
           activeRenderTaskRef.current = null
 
-          if (cancelledRef.current || !isMountedRef.current) break
+          if (isStopped()) break
+          // pdf.js only logs what it could not draw; a page with a hole must not look finished
+          const gap = findRenderGap(doc, page)
+          if (gap) throw gap
 
           const blob = await canvasToBlob(canvas, settings.format, 0.9)
           const thumb = await createDownscaledThumbnail(
@@ -313,7 +261,7 @@ export function usePdfToImage() {
             320,
           )
 
-          if (cancelledRef.current || !isMountedRef.current) {
+          if (isStopped()) {
             urlRegistryRef.current.revoke(thumb.thumbnailUrl)
             break
           }
@@ -345,20 +293,15 @@ export function usePdfToImage() {
           page.cleanup()
         }
       }
-      if (!cancelledRef.current && isMountedRef.current && total > 0) {
+      if (!isStopped() && total > 0) {
         setCompletedAt(Date.now())
       }
     } catch (err) {
-      if (!cancelledRef.current && isMountedRef.current) {
-        setError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Terjadi kesalahan saat merender halaman PDF.',
-        )
-      }
+      if (!isStopped()) setError(toolErrorMessage(err, tr))
     } finally {
-      activeRenderTaskRef.current = null
-      if (isMountedRef.current) {
+      if (!isStopped()) {
+        runRef.current = null
+        activeRenderTaskRef.current = null
         setIsRendering(false)
         setProgress(null)
       }
@@ -420,10 +363,13 @@ export function usePdfToImage() {
         timestampDate: completedDate,
       })
       downloadGenericBlob(zipBlob, zipFileName)
-    } catch (err) {
+    } catch {
       if (isMountedRef.current) {
         setError(
-          err instanceof Error && err.message ? err.message : 'Gagal membuat arsip ZIP.',
+          tr(
+            'Gagal membuat arsip ZIP, kemungkinan memori browser penuh. Unduh halamannya satu per satu.',
+            'The ZIP archive could not be created, browser memory is probably full. Download the pages one by one.',
+          ),
         )
       }
     } finally {

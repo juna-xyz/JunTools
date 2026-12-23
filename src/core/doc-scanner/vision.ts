@@ -1,3 +1,4 @@
+import { tr } from '../locale'
 export interface Point2D {
   x: number
   y: number
@@ -71,16 +72,23 @@ export interface ResolvedAspectRatio {
   snapped: boolean
 }
 
+/** Wide enough for long receipts and screenshots; beyond this a quad is a sliver, not a page. */
+function clampAspect(aspect: number): number {
+  return Math.min(7, Math.max(0.05, aspect))
+}
+
 /**
  * Resolves output aspect ratio (W/H) for warped documents. When preset is `'auto'`,
  * projective ratios within +-8.5% of A4 / F4 / Letter / ID Card snap cleanly to exact
- * physical dimensions while preserving portrait/landscape orientation.
+ * physical dimensions while preserving portrait/landscape orientation. `snapTolerance` is tighter for
+ * a whole photo without a detected page: a 3:4 camera frame is not a Letter sheet.
  */
 export function resolveDocumentAspectRatio(
   rawAspect: number,
   preset: DocPaperSizePreset = 'auto',
+  snapTolerance: number = 0.085,
 ): ResolvedAspectRatio {
-  const clampedRaw = Number.isFinite(rawAspect) ? Math.min(2.4, Math.max(0.42, rawAspect)) : 0.7071
+  const clampedRaw = clampAspect(Number.isFinite(rawAspect) ? rawAspect : 0.7071)
   const isLandscape = clampedRaw > 1.02
 
   if (preset === 'free') {
@@ -110,17 +118,17 @@ export function resolveDocumentAspectRatio(
     }
   }
 
-  if (bestSpec && bestRelDiff <= 0.085) {
+  if (bestSpec && bestRelDiff <= snapTolerance) {
     if (bestSpec.id === 'id-card' && !isLandscape) {
       const f4Spec = DOC_PAPER_SIZES.f4
       const f4Diff = Math.abs(portraitMeasured - f4Spec.portraitAspect) / f4Spec.portraitAspect
-      if (f4Diff <= 0.085 && f4Diff - bestRelDiff < 0.018) {
+      if (f4Diff <= snapTolerance && f4Diff - bestRelDiff < 0.018) {
         bestSpec = f4Spec
       }
     } else if (bestSpec.id === 'f4' && isLandscape) {
       const idSpec = DOC_PAPER_SIZES['id-card']
       const idDiff = Math.abs(portraitMeasured - idSpec.portraitAspect) / idSpec.portraitAspect
-      if (idDiff <= 0.085 && idDiff - bestRelDiff < 0.018) {
+      if (idDiff <= snapTolerance && idDiff - bestRelDiff < 0.018) {
         bestSpec = idSpec
       }
     }
@@ -1347,7 +1355,6 @@ export function detectDocumentQuad(
   }
 
   const meanLuma = sumLum / totalPixels
-  const isLowLight = meanLuma < 68
 
   const lowTarget = Math.floor(totalPixels * 0.02)
   const highTarget = Math.floor(totalPixels * 0.02)
@@ -1369,6 +1376,8 @@ export function detectDocumentQuad(
       break
     }
   }
+  // A dark table around a well-lit card is not low light
+  const isLowLight = meanLuma < 68 && p98 < 150
   const dynRange = p98 - p02
   const stretched = new Float32Array(totalPixels)
   if ((dynRange >= 16 && dynRange < 155) || (meanLuma < 80 && dynRange >= 16)) {
@@ -1616,6 +1625,7 @@ export interface QuadStabilityPushResult {
 export class QuadStabilityTracker {
   private readonly requiredFrames: number
   private readonly maxCornerDrift: number
+  private readonly maxTotalDrift = 0.02
   private readonly minConfidence: number
   private readonly cooldownMs: number
   private readonly maxMissedFrames: number
@@ -1625,6 +1635,8 @@ export class QuadStabilityTracker {
   private missedCount = 0
   private smoothedQuad: DocQuad | null = null
   private history: DocQuad[] = []
+  /** Unsmoothed outlines of the last `requiredFrames` frames. */
+  private recent: DocQuad[] = []
   private cooldownUntilMs = -Infinity
 
   constructor(options?: {
@@ -1648,6 +1660,7 @@ export class QuadStabilityTracker {
     this.missedCount = 0
     this.smoothedQuad = null
     this.history = []
+    this.recent = []
     this.cooldownUntilMs = -Infinity
   }
 
@@ -1656,6 +1669,7 @@ export class QuadStabilityTracker {
     this.stableCount = 0
     this.missedCount = 0
     this.history = []
+    this.recent = []
   }
 
   getCooldownRemainingMs(nowMs: number): number {
@@ -1794,7 +1808,13 @@ export class QuadStabilityTracker {
       }
     }
 
-    if (this.stableCount >= this.requiredFrames) {
+    // Each step alone may be small while the page keeps sliding, and the smoothed outline trails behind
+    const latest = result.quad
+    this.recent.push(latest)
+    if (this.recent.length > this.requiredFrames) this.recent.shift()
+    const drifted = this.recent[0].some((corner, i) => dist(corner, latest[i]) > this.maxTotalDrift)
+
+    if (this.stableCount >= this.requiredFrames && !drifted) {
       const captured = this.smoothedQuad
       this.cooldownUntilMs = nowMs + this.cooldownMs
       this.stableCount = 0
@@ -1843,7 +1863,9 @@ function solve8x8(matrix: number[][], rhs: number[]): number[] {
     }
     const pivot = a[col][col]
     if (Math.abs(pivot) < 1e-12) {
-      throw new Error('Matriks perspektif singular — geser salah satu sudut dokumen.')
+      throw new Error(
+        tr('Sudut dokumen tidak bisa dihitung. Geser salah satu sudutnya.', 'These corners cannot be used. Move one of them.'),
+      )
     }
     for (let j = col; j <= n; j += 1) {
       a[col][j] /= pivot
@@ -1913,7 +1935,9 @@ function rotateCanvas(
   if (!ctx) {
     out.width = 0
     out.height = 0
-    return input
+    input.width = 0
+    input.height = 0
+    throw new Error(tr('Memori browser tidak cukup untuk memproses halaman ini.', 'Not enough browser memory to process this page.'))
   }
 
   try {
@@ -1965,7 +1989,7 @@ export function estimateProjectiveAspectRatio(
   refW: number,
   refH: number,
 ): number {
-  const orthoAspect = Math.min(2.4, Math.max(0.42, refW / Math.max(1, refH)))
+  const orthoAspect = clampAspect(refW / Math.max(1, refH))
   const u0 = srcW * 0.5
   const v0 = srcH * 0.5
 
@@ -2027,7 +2051,7 @@ export function estimateProjectiveAspectRatio(
   const t = Math.min(1, Math.max(0, (conv - 0.02) / 0.06))
   const blend = t * t * (3 - 2 * t)
   const blended = orthoAspect * (1 - blend) + projAspect * blend
-  return Math.min(2.4, Math.max(0.42, blended))
+  return clampAspect(blended)
 }
 
 function sampleBorderPaperRgb(canvas: HTMLCanvasElement): [number, number, number] {
@@ -2250,7 +2274,9 @@ export function warpPerspectiveDocumentWithMeta(
   const srcW = sourceCanvas.width
   const srcH = sourceCanvas.height
   if (srcW < 4 || srcH < 4) {
-    throw new Error('Resolusi sumber gambar terlalu kecil untuk diluruskan.')
+    throw new Error(
+      tr('Resolusi foto terlalu kecil untuk diluruskan.', 'The photo is too small to straighten.'),
+    )
   }
 
   const ordered = orderQuadPoints(quad)
@@ -2259,8 +2285,18 @@ export function warpPerspectiveDocumentWithMeta(
     y: clamp01(p.y) * (srcH - 1),
   }))
   // Concave/collinear corners flip the homography sign mid-page and fold the output silently
-  if (!isConvexQuad(srcPts) || polygonArea(ordered) < 0.002) {
-    throw new Error('Sudut dokumen tidak membentuk segi empat cembung. Atur ulang keempat sudut lalu coba lagi.')
+  if (!isConvexQuad(srcPts)) {
+    throw new Error(
+      tr(
+        'Keempat sudut tidak membentuk segi empat yang wajar. Atur ulang sudutnya lalu coba lagi.',
+        'The four corners do not form a proper rectangle. Adjust them and try again.',
+      ),
+    )
+  }
+  if (polygonArea(ordered) < 0.0005) {
+    throw new Error(
+      tr('Area yang dipilih terlalu kecil. Perlebar sudutnya.', 'The selected area is too small. Move the corners apart.'),
+    )
   }
 
   const topW = dist(srcPts[0], srcPts[1])
@@ -2271,7 +2307,9 @@ export function warpPerspectiveDocumentWithMeta(
   const refW = Math.max(topW, bottomW)
   const refH = Math.max(leftH, rightH)
   const rawAspect = estimateProjectiveAspectRatio(srcPts, srcW, srcH, refW, refH)
-  const resolved = resolveDocumentAspectRatio(rawAspect, paperPreset)
+  // Corners on the photo's own corners: no page was found, or the user wants the whole photo
+  const isWholePhoto = ordered.every((p) => Math.min(p.x, 1 - p.x) < 0.005 && Math.min(p.y, 1 - p.y) < 0.005)
+  const resolved = resolveDocumentAspectRatio(rawAspect, paperPreset, isWholePhoto ? 0.012 : undefined)
   const aspect = resolved.aspect
 
   // Estimate residual skew on a cheap 800 px probe, then bake it into the one full-size resample
@@ -2292,7 +2330,7 @@ export function warpPerspectiveDocumentWithMeta(
     }
   }
   const warped = rotateCanvas(
-    warpPerspectiveCore(sourceCanvas, srcPts, srcW, srcH, refW, refH, aspect, maxLongEdge, skewDeg, fill),
+    warpPerspectiveCore(sourceCanvas, srcPts, srcW, srcH, refW, refH, aspect, maxLongEdge, skewDeg, fill, isWholePhoto),
     rotationDeg,
   )
 
@@ -2333,6 +2371,8 @@ function warpPerspectiveCore(
   maxLongEdge: number,
   skewDeg: number = 0,
   fill: readonly [number, number, number] = [248, 248, 248],
+  /** Shrinks a tilted page a little so its corners stay inside, for photos without a known margin. */
+  keepCorners: boolean = false,
 ): HTMLCanvasElement {
   const rawW = Math.max(refW, refH * aspect)
   const rawH = rawW / aspect
@@ -2381,7 +2421,7 @@ function warpPerspectiveCore(
 
     const srcCtx = sampleCanvas.getContext('2d', { willReadFrequently: true })
     if (!srcCtx) {
-      throw new Error('Konteks 2D Canvas tidak tersedia saat perspective warp.')
+      throw new Error(tr('Memori browser tidak cukup untuk memproses halaman ini.', 'Not enough browser memory to process this page.'))
     }
     const srcData = srcCtx.getImageData(0, 0, sw, sh).data
 
@@ -2393,7 +2433,7 @@ function warpPerspectiveCore(
     if (!outCtx) {
       outCanvas.width = 0
       outCanvas.height = 0
-      throw new Error('Konteks 2D Canvas tidak tersedia untuk hasil scan.')
+      throw new Error(tr('Memori browser tidak cukup untuk memproses halaman ini.', 'Not enough browser memory to process this page.'))
     }
 
     const dstImage = outCtx.createImageData(outW, outH)
@@ -2401,8 +2441,10 @@ function warpPerspectiveCore(
     const useBicubic = outW * outH <= 12_000_000
     const rad = (skewDeg * Math.PI) / 180
     const rotate = skewDeg !== 0
-    const cosA = Math.cos(rad)
-    const sinA = Math.sin(rad)
+    const tilt = Math.abs(Math.tan(rad))
+    const grow = keepCorners ? Math.cos(rad) * (1 + tilt * Math.max(outW / outH, outH / outW)) : 1
+    const cosA = Math.cos(rad) * grow
+    const sinA = Math.sin(rad) * grow
     const cx = (outW - 1) / 2
     const cy = (outH - 1) / 2
     const wx = new Float32Array(4)
@@ -2805,7 +2847,8 @@ function percentileStretchLut(values: Uint8ClampedArray, lowPct: number, highPct
     }
   }
 
-  if (highBin <= lowBin + 12) {
+  // A narrow spread means a blank or nearly blank page: stretching it would only amplify paper grain
+  if (highBin <= lowBin + 48) {
     lowBin = Math.max(0, Math.min(200, lowBin))
     highBin = Math.min(255, lowBin + 40)
   }
@@ -2822,8 +2865,8 @@ function percentileStretchLut(values: Uint8ClampedArray, lowPct: number, highPct
 /**
  * Applies genuine client-side document enhancement filters (v2.2):
  * - `original`: clean unmodified warp
- * - `magic`: morphological per-channel illumination normalization (shadow & color-cast removal) +
- *    adaptive levels/white-paper cleanup + ink chroma preservation + unsharp
+ * - `magic`: one global white balance + luma-only shading correction + adaptive levels +
+ *    ink chroma preservation + unsharp
  * - `grayscale`: partial shadow-lifted luminance + percentile auto-levels + light unsharp
  * - `bw`: shadow-normalized luminance + Sauvola adaptive threshold (mean & variance integrals) +
  *    4-tone edge anti-aliasing + isolated speckle removal for razor-sharp print PDF/PNG
@@ -2831,18 +2874,33 @@ function percentileStretchLut(values: Uint8ClampedArray, lowPct: number, highPct
 export function applyDocumentFilter(
   sourceCanvas: HTMLCanvasElement,
   filter: DocFilterId,
+  /** For ID cards: their background colour is part of the card, not a tint of the light. */
+  keepPaperColor: boolean = false,
+): HTMLCanvasElement {
+  const out = document.createElement('canvas')
+  try {
+    return renderDocumentFilter(sourceCanvas, filter, keepPaperColor, out)
+  } catch (err) {
+    out.width = 0
+    out.height = 0
+    throw err
+  }
+}
+
+function renderDocumentFilter(
+  sourceCanvas: HTMLCanvasElement,
+  filter: DocFilterId,
+  keepPaperColor: boolean,
+  out: HTMLCanvasElement,
 ): HTMLCanvasElement {
   const w = sourceCanvas.width
   const h = sourceCanvas.height
-  const out = document.createElement('canvas')
   out.width = w
   out.height = h
   const outCtx = out.getContext('2d')
   const srcCtx = sourceCanvas.getContext('2d', { willReadFrequently: true })
   if (!outCtx || !srcCtx) {
-    out.width = 0
-    out.height = 0
-    throw new Error('Konteks 2D Canvas tidak tersedia saat menerapkan filter dokumen.')
+    throw new Error(tr('Memori browser tidak cukup untuk memproses halaman ini.', 'Not enough browser memory to process this page.'))
   }
 
   if (filter === 'original') {
@@ -2920,6 +2978,11 @@ export function applyDocumentFilter(
     const sauvolaK = 0.22
     const band = 6
     const grayGrid = new Uint8Array(count)
+    // Inside a large black block the local paper estimate is dark too, so ink is judged on the raw page
+    const pageLum = medianSorted(
+      Array.from(illum.bgR, (v, i) => 0.299 * v + 0.587 * illum.bgG[i] + 0.114 * illum.bgB[i]),
+    )
+    const solidInk = pageLum * 0.3
 
     for (let y = 0; y < h; y += 1) {
       const y0 = Math.max(0, y - r)
@@ -2952,7 +3015,9 @@ export function applyDocumentFilter(
         let val: number
         // Solid near-black areas wider than the window have std≈0 → Sauvola would hollow them out white
         // (mid-gray fills and shadowed paper stay above 50 and keep the adaptive threshold)
-        if (curLum < 50 || delta <= -band) val = 0
+        const p = (y * w + x) * 4
+        const isSolidInk = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2] < solidInk
+        if (curLum < 50 || isSolidInk || delta <= -band) val = 0
         else if (delta < 0) val = 85
         else if (delta < band) val = 170
         else val = 255
@@ -2961,7 +3026,7 @@ export function applyDocumentFilter(
       }
     }
 
-    // Remove isolated single-pixel dark speckles (< 2 dark 8-neighbors) for cleaner text & smaller PNGs
+    // Remove isolated single-pixel dark speckles (no dark 8-neighbor); a two-pixel dot can be a decimal point
     for (let y = 0; y < h; y += 1) {
       for (let x = 0; x < w; x += 1) {
         const idx = y * w + x
@@ -2975,7 +3040,7 @@ export function applyDocumentFilter(
               if (grayGrid[kRow + x + kx] < 200) darkNeighbors += 1
             }
           }
-          if (darkNeighbors < 2) {
+          if (darkNeighbors === 0) {
             v = 255
           }
         }
@@ -3000,9 +3065,9 @@ export function applyDocumentFilter(
   const paperG = Math.max(48, medianSorted(Array.from(illum.bgG)))
   const paperB = Math.max(48, medianSorted(Array.from(illum.bgB)))
   const paperL = 0.299 * paperR + 0.587 * paperG + 0.114 * paperB
-  const wbR = paperL / paperR
-  const wbG = paperL / paperG
-  const wbB = paperL / paperB
+  const wbR = keepPaperColor ? 1 : paperL / paperR
+  const wbG = keepPaperColor ? 1 : paperL / paperG
+  const wbB = keepPaperColor ? 1 : paperL / paperB
 
   for (let y = 0; y < h; y += 1) {
     for (let x = 0; x < w; x += 1) {
@@ -3089,7 +3154,8 @@ function encodeBitsToHex64(bits: Uint8Array): string {
 
 /**
  * Computes upright and 180-degree rotated 64-bit difference hashes (dHash)
- * over a 9x8 grayscale downsampled copy of `canvas`, zeroing temporary canvas dimensions.
+ * over a 9x8 grid of `canvas`. Each cell is measured against its own paper brightness, so uneven room
+ * light does not make different pages look alike. Temporary canvases are released.
  */
 export function computeDocumentPerceptualHashes(canvas: HTMLCanvasElement): {
   hash: string
@@ -3100,25 +3166,34 @@ export function computeDocumentPerceptualHashes(canvas: HTMLCanvasElement): {
     return { hash: zero, hashRotated180: zero }
   }
 
+  const cell = 12
   const tmp = document.createElement('canvas')
-  tmp.width = 9
-  tmp.height = 8
+  tmp.width = 9 * cell
+  tmp.height = 8 * cell
   try {
     const ctx = tmp.getContext('2d', { willReadFrequently: true })
     if (!ctx) {
       return { hash: zero, hashRotated180: zero }
     }
     ctx.imageSmoothingEnabled = true
-    if ('imageSmoothingQuality' in ctx) {
-      ctx.imageSmoothingQuality = 'high' // 2400→9 px: 'medium' aliases noise into the hash
-    }
-    ctx.drawImage(canvas, 0, 0, 9, 8)
-    const rgba = ctx.getImageData(0, 0, 9, 8).data
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(canvas, 0, 0, tmp.width, tmp.height)
+    const rgba = ctx.getImageData(0, 0, tmp.width, tmp.height).data
 
     const gray = new Float32Array(72)
+    const lumas = new Float32Array(cell * cell)
     for (let i = 0; i < 72; i += 1) {
-      const p = i * 4
-      gray[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]
+      const x0 = (i % 9) * cell
+      const y0 = Math.floor(i / 9) * cell
+      let sum = 0
+      for (let k = 0; k < lumas.length; k += 1) {
+        const p = ((y0 + Math.floor(k / cell)) * tmp.width + x0 + (k % cell)) * 4
+        lumas[k] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]
+        sum += lumas[k]
+      }
+      lumas.sort()
+      const paper = lumas[Math.floor(lumas.length * 0.95)]
+      gray[i] = sum / lumas.length / Math.max(1, paper)
     }
 
     const uprightBits = new Uint8Array(64)
