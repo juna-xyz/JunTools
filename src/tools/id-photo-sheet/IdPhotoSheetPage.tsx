@@ -34,6 +34,7 @@ import {
   mmToPx,
   PAPER_SIZES,
   PHOTO_SIZES,
+  PRINT_DPI,
   renderSheet,
   replacePlainBackground,
   sheetToPdf,
@@ -43,6 +44,7 @@ import {
   type SheetLayout,
 } from '../../core/id-photo-layout'
 import { decodeUserImageFile, IMAGE_INPUT_ACCEPT, imageToCanvas } from '../../core/image-input'
+import { withJpegDpi } from '../../core/jpeg-metadata'
 import { canvasToBlob, pdfBlob, yieldToBrowser } from '../../core/pdf-render'
 import { useT } from '../../core/preferences'
 import { CropFrame } from './CropFrame'
@@ -252,7 +254,7 @@ export default function IdPhotoSheetPage() {
       }
       const sheet = renderSheet(layout, { images: canvases, cutLines, roundedCorners: mode === 'ktp' })
       canvases.push(sheet)
-      const jpg = await canvasToBlob(sheet, 'image/jpeg', 0.92)
+      const jpg = await withJpegDpi(await canvasToBlob(sheet, 'image/jpeg', 0.92), PRINT_DPI)
       const pdf = pdfBlob(await sheetToPdf(jpg, layout))
       setResult({ pdf, jpg, completedAt: Date.now(), key: settingsKey })
     } catch (err) {

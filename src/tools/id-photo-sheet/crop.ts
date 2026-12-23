@@ -50,7 +50,7 @@ export function renderCrop(
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Kanvas tidak tersedia (memori browser penuh).')
+  if (!ctx) throw new RangeError('Canvas memory is full')
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(source, r.sx, r.sy, r.sw, r.sh, 0, 0, width, height)
   return canvas

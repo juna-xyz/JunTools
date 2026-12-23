@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadGenericBlob, getDefaultStampedFileName } from '../../../core/download'
 import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { validatePdfFile } from '../../../core/file-validator'
+import { getActiveLocale, tr } from '../../../core/locale'
 import { filterMixedSystemJunk } from '../../../core/platform'
 import { useAutoTimestamp } from '../../../core/preferences'
 import type {
@@ -61,7 +62,7 @@ export function useMergePdf() {
     const aborts = Array.from(pendingInspectAbortsRef.current)
     pendingInspectAbortsRef.current.clear()
     for (const abort of aborts) {
-      abort('Pemeriksaan PDF dibatalkan.')
+      abort(tr('Pemeriksaan PDF dibatalkan.', 'PDF check cancelled.'))
     }
     if (workerRef.current) {
       workerRef.current.terminate()
@@ -111,16 +112,16 @@ export function useMergePdf() {
           } else if (msg.type === 'error') {
             settle(() => reject(new Error(msg.message)))
           } else {
-            settle(() => reject(new Error('Gagal membaca jumlah halaman PDF.')))
+            settle(() => reject(new Error(tr('PDF tidak bisa diproses. Muat ulang halaman lalu coba lagi.', 'The PDF could not be processed. Reload the page and try again.'))))
           }
         }
 
-        const handleError = (err: ErrorEvent) => {
+        const handleError = () => {
           if (workerRef.current === worker) {
             workerRef.current.terminate()
             workerRef.current = null
           }
-          settle(() => reject(new Error(err.message || 'Gagal membaca file PDF.')))
+          settle(() => reject(new Error(tr('PDF tidak bisa diproses. Muat ulang halaman lalu coba lagi.', 'The PDF could not be processed. Reload the page and try again.'))))
         }
 
         pendingInspectAbortsRef.current.add(abortPending)
@@ -128,7 +129,7 @@ export function useMergePdf() {
         worker.addEventListener('error', handleError)
 
         try {
-          const request: PdfToolsWorkerRequest = { type: 'inspect', jobId, file }
+          const request: PdfToolsWorkerRequest = { type: 'inspect', jobId, file, locale: getActiveLocale() }
           worker.postMessage(request)
         } catch (postErr) {
           if (workerRef.current === worker) {
@@ -139,7 +140,7 @@ export function useMergePdf() {
             reject(
               postErr instanceof Error
                 ? postErr
-                : new Error('Gagal mengirim file ke worker PDF.'),
+                : new Error(tr('PDF tidak bisa diproses. Muat ulang halaman lalu coba lagi.', 'The PDF could not be processed. Reload the page and try again.')),
             ),
           )
         }
@@ -187,7 +188,7 @@ export function useMergePdf() {
           if (!validation.valid) {
             rejected.push({
               id: createId(),
-              fileName: file.name || 'file-tanpa-nama.pdf',
+              fileName: file.name || tr('file-tanpa-nama.pdf', 'unnamed-file.pdf'),
               size: file.size,
               reason: validation.reason,
             })
@@ -209,12 +210,12 @@ export function useMergePdf() {
             if (!isMountedRef.current || queueEpochRef.current !== epoch) break
             rejected.push({
               id: createId(),
-              fileName: file.name || 'file-tanpa-nama.pdf',
+              fileName: file.name || tr('file-tanpa-nama.pdf', 'unnamed-file.pdf'),
               size: file.size,
               reason:
                 err instanceof Error && err.message
                   ? err.message
-                  : 'File PDF korup atau tidak dapat dibuka.',
+                  : tr('File PDF rusak atau tidak dapat dibuka.', 'The PDF is damaged or cannot be opened.'),
             })
           }
         }
@@ -299,7 +300,7 @@ export function useMergePdf() {
     const snapshotInputSize = items.reduce((sum, item) => sum + item.size, 0)
     const snapshotFileCount = items.length
 
-    setProgress({ current: 0, total: items.length, label: 'Menyiapkan mesin PDF lokal…' })
+    setProgress({ current: 0, total: items.length, label: tr('Menyiapkan mesin PDF lokal…', 'Preparing the local PDF engine…') })
 
     const worker = ensureWorker()
 
@@ -347,10 +348,10 @@ export function useMergePdf() {
       }
     }
 
-    const handleError = (err: ErrorEvent) => {
+    const handleError = () => {
       cleanup()
       if (!isMountedRef.current) return
-      setMergeError(err.message || 'Terjadi kesalahan pada Web Worker saat menggabungkan PDF.')
+      setMergeError(tr('PDF tidak bisa diproses. Muat ulang halaman lalu coba lagi.', 'The PDF could not be processed. Reload the page and try again.'))
       setIsMerging(false)
       setProgress(null)
       terminateWorker()
@@ -366,6 +367,7 @@ export function useMergePdf() {
 
     const request: PdfToolsWorkerRequest = {
       type: 'merge',
+      locale: getActiveLocale(),
       jobId,
       items: items.map((item) => ({
         id: item.id,

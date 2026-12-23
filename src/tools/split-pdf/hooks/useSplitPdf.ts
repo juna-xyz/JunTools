@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadGenericBlob } from '../../../core/download'
 import {
   extractBaseName,
+  formatBatchFilename,
   sanitizeFilename,
   sanitizeFilenameBase,
 } from '../../../core/filename'
 import { validatePdfFile } from '../../../core/file-validator'
+import { getActiveLocale, tr } from '../../../core/locale'
 import { useAutoTimestamp } from '../../../core/preferences'
 import { createZipBlob } from '../../../core/zip'
 import type {
@@ -85,7 +87,7 @@ export function useSplitPdf() {
     const aborts = Array.from(pendingInspectAbortsRef.current)
     pendingInspectAbortsRef.current.clear()
     for (const abort of aborts) {
-      abort('Pemeriksaan PDF dibatalkan.')
+      abort(tr('Pemeriksaan PDF dibatalkan.', 'PDF check cancelled.'))
     }
     if (workerRef.current) {
       workerRef.current.terminate()
@@ -135,16 +137,16 @@ export function useSplitPdf() {
           } else if (msg.type === 'error') {
             settle(() => reject(new Error(msg.message)))
           } else {
-            settle(() => reject(new Error('Gagal membaca dokumen PDF.')))
+            settle(() => reject(new Error(tr('PDF tidak bisa diproses. Muat ulang halaman lalu coba lagi.', 'The PDF could not be processed. Reload the page and try again.'))))
           }
         }
 
-        const onErr = (err: ErrorEvent) => {
+        const onErr = () => {
           if (workerRef.current === worker) {
             workerRef.current.terminate()
             workerRef.current = null
           }
-          settle(() => reject(new Error(err.message || 'Worker gagal memeriksa PDF.')))
+          settle(() => reject(new Error(tr('PDF tidak bisa diproses. Muat ulang halaman lalu coba lagi.', 'The PDF could not be processed. Reload the page and try again.'))))
         }
 
         pendingInspectAbortsRef.current.add(abortPending)
@@ -152,7 +154,7 @@ export function useSplitPdf() {
         worker.addEventListener('error', onErr)
 
         try {
-          const req: PdfToolsWorkerRequest = { type: 'inspect', jobId, file }
+          const req: PdfToolsWorkerRequest = { type: 'inspect', jobId, file, locale: getActiveLocale() }
           worker.postMessage(req)
         } catch (postErr) {
           if (workerRef.current === worker) {
@@ -163,7 +165,7 @@ export function useSplitPdf() {
             reject(
               postErr instanceof Error
                 ? postErr
-                : new Error('Gagal mengirim file ke worker PDF.'),
+                : new Error(tr('PDF tidak bisa diproses. Muat ulang halaman lalu coba lagi.', 'The PDF could not be processed. Reload the page and try again.')),
             ),
           )
         }
@@ -247,7 +249,7 @@ export function useSplitPdf() {
         setError(
           err instanceof Error && err.message
             ? err.message
-            : 'Dokumen PDF rusak atau tidak dapat dibaca.',
+            : tr('Dokumen PDF rusak atau tidak dapat dibaca.', 'The PDF is damaged or cannot be read.'),
         )
       } finally {
         if (isMountedRef.current && loadSeqRef.current === loadSeq) {
@@ -309,7 +311,7 @@ export function useSplitPdf() {
     if (!pdf || isProcessing) return
 
     if (mode === 'range' && (!parsedRange || !parsedRange.valid)) {
-      setError(parsedRange && !parsedRange.valid ? parsedRange.error : 'Rentang tidak valid.')
+      setError(parsedRange && !parsedRange.valid ? parsedRange.error : tr('Rentang tidak valid.', 'Invalid range.'))
       return
     }
 
@@ -326,7 +328,7 @@ export function useSplitPdf() {
     setProgress({
       current: 0,
       total: mode === 'range' && parsedRange?.valid ? parsedRange.pages.length : pdf.pageCount,
-      label: 'Memproses dokumen PDF…',
+      label: tr('Memproses dokumen PDF…', 'Processing the PDF…'),
     })
 
     const handleMessage = (event: MessageEvent<PdfToolsWorkerResponse>) => {
@@ -366,17 +368,22 @@ export function useSplitPdf() {
         setProgress({
           current: msg.pages.length,
           total: msg.pages.length,
-          label: `Mengemas ${msg.pages.length} file PDF ke dalam .zip…`,
+          label: tr(`Mengemas ${msg.pages.length} file PDF ke dalam .zip…`, `Packing ${msg.pages.length} PDF files into a .zip…`),
         })
+        const completedAt = Date.now()
         const entries = msg.pages.map((p) => ({
-          name: p.fileName,
+          name: formatBatchFilename(effectiveBaseName, p.pageNumber, msg.pages.length, 'pdf', {
+            fallbackBase,
+            suffixLabel: 'halaman',
+            includeTimestamp: autoTimestamp,
+            timestampDate: new Date(completedAt),
+          }),
           data: new Uint8Array(p.bytes),
         }))
         createZipBlob(entries, 0)
           .then((zipBlob) => {
             if (!isMountedRef.current || activeJobIdRef.current !== jobId) return
             activeJobIdRef.current = null
-            const completedAt = Date.now()
             setResult({
               kind: 'zip',
               blob: zipBlob,
@@ -398,7 +405,7 @@ export function useSplitPdf() {
             setError(
               zipErr instanceof Error && zipErr.message
                 ? zipErr.message
-                : 'Gagal membuat arsip ZIP.',
+                : tr('Gagal membuat arsip ZIP.', 'The ZIP archive could not be created.'),
             )
             setIsProcessing(false)
             setProgress(null)
@@ -423,10 +430,10 @@ export function useSplitPdf() {
       }
     }
 
-    const handleError = (err: ErrorEvent) => {
+    const handleError = () => {
       cleanup()
       if (!isMountedRef.current) return
-      setError(err.message || 'Terjadi kesalahan saat memisahkan PDF.')
+      setError(tr('PDF tidak bisa diproses. Muat ulang halaman lalu coba lagi.', 'The PDF could not be processed. Reload the page and try again.'))
       setIsProcessing(false)
       setProgress(null)
       terminateWorker()
@@ -443,6 +450,7 @@ export function useSplitPdf() {
     if (mode === 'range' && parsedRange?.valid) {
       const request: PdfToolsWorkerRequest = {
         type: 'split-range',
+        locale: getActiveLocale(),
         jobId,
         file: pdf.file,
         pages: parsedRange.pages,
@@ -451,9 +459,9 @@ export function useSplitPdf() {
     } else {
       const request: PdfToolsWorkerRequest = {
         type: 'split-all',
+        locale: getActiveLocale(),
         jobId,
         file: pdf.file,
-        baseName: effectiveBaseName,
       }
       worker.postMessage(request)
     }

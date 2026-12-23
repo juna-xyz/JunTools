@@ -142,7 +142,7 @@ export default function MergePdfPage() {
             onFilesSelected={addFiles}
             disabled={isMerging}
             accept="application/pdf,.pdf"
-            title={pick(
+            title={isImporting ? pick('Membaca PDF…', 'Reading PDFs…') : pick(
               'Tarik beberapa file PDF ke sini atau pilih file dari perangkat',
               'Drop multiple PDF files here or browse from device',
             )}

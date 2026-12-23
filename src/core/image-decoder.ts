@@ -588,7 +588,10 @@ const COMPRESSION_CONFIG: Record<
   small: { maxDimension: 1400, quality: 0.65 },
 }
 
-function computePdfPageLayout(
+/** Longest page side the PDF format allows, in points. */
+const MAX_PDF_PAGE_POINTS = 14_400
+
+export function computePdfPageLayout(
   imgWidth: number,
   imgHeight: number,
   pageSize: PageSizeOption,
@@ -597,13 +600,15 @@ function computePdfPageLayout(
 ) {
   const marginPt = MARGIN_POINTS[margin]
   if (pageSize === 'fit') {
+    // Very long screenshots would exceed what PDF readers can open
+    const fit = Math.min(1, (MAX_PDF_PAGE_POINTS - marginPt * 2) / Math.max(imgWidth, imgHeight))
     return {
-      pageWidth: imgWidth + marginPt * 2,
-      pageHeight: imgHeight + marginPt * 2,
+      pageWidth: imgWidth * fit + marginPt * 2,
+      pageHeight: imgHeight * fit + marginPt * 2,
       x: marginPt,
       y: marginPt,
-      drawWidth: imgWidth,
-      drawHeight: imgHeight,
+      drawWidth: imgWidth * fit,
+      drawHeight: imgHeight * fit,
     }
   }
 
@@ -661,7 +666,7 @@ export async function buildPdfOnMainThread(
   if (callbacks.isCancelled()) return null
 
   const pdfDoc = await PDFDocument.create()
-  pdfDoc.setCreator('JunTools (tools.junspace.dev)')
+  pdfDoc.setCreator('JunTools (juntools.vercel.app)')
   pdfDoc.setProducer('JunTools Client-Side PDF Engine')
   pdfDoc.setCreationDate(new Date())
 

@@ -1,10 +1,12 @@
+import type { LocaleCode } from '../core/locale'
+
 export interface MergePdfInputItem {
   id: string
   file: File
   fileName: string
 }
 
-export type PdfToolsWorkerRequest =
+export type PdfToolsWorkerRequest = { locale: LocaleCode } & (
   | {
       type: 'inspect'
       jobId: string
@@ -26,15 +28,14 @@ export type PdfToolsWorkerRequest =
       type: 'split-all'
       jobId: string
       file: File
-      baseName: string
     }
   | {
       type: 'cancel'
       jobId: string
     }
+)
 
 export interface SplitPageOutput {
-  fileName: string
   pageNumber: number
   bytes: ArrayBuffer
 }

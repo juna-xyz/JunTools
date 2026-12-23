@@ -128,7 +128,7 @@ export function renderSheet(layout: SheetLayout, options: SheetRenderOptions): H
   canvas.width = mmToPx(layout.paperWidthMm, dpi)
   canvas.height = mmToPx(layout.paperHeightMm, dpi)
   const ctx = canvas.getContext('2d', { alpha: false })
-  if (!ctx) throw new Error('Kanvas tidak tersedia (memori browser penuh).')
+  if (!ctx) throw new RangeError('Canvas memory is full')
   ctx.fillStyle = '#FFFFFF'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.imageSmoothingQuality = 'high'

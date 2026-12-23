@@ -190,7 +190,7 @@ export default function JpgToPdfPage() {
             onFilesSelected={addFiles}
             disabled={isConverting}
             accept="image/*,.heic,.heif"
-            title={pick(
+            title={isImporting ? pick('Membuka gambar…', 'Opening images…') : pick(
               `Tarik gambar JPG, PNG, WebP, atau HEIC ke sini, pilih file, atau tempel dengan ${getPasteShortcutLabel()}`,
               `Drop JPG, PNG, WebP or HEIC images here, browse files, or paste with ${getPasteShortcutLabel()}`,
             )}
@@ -213,6 +213,7 @@ export default function JpgToPdfPage() {
               exceedsSizeThreshold={exceedsSizeThreshold}
               exceedsMobileFileCount={exceedsMobileFileCount}
               currentCompression={settings.compression}
+              disabled={isConverting}
               onSelectCompression={(compression) => updateSettings({ compression })}
             />
           )}

@@ -176,8 +176,8 @@ export default function PdfToImagePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-medium text-zinc-50">
                     {pick(
-                      `${renderedPages.length} halaman selesai dirender ke ${formatLabel}`,
-                      `${renderedPages.length} pages rendered to ${formatLabel}`,
+                      `${renderedPages.length} halaman selesai dirender ke ${renderedPages[0].format === 'image/png' ? 'PNG' : 'JPG'}`,
+                      `${renderedPages.length} ${renderedPages.length === 1 ? 'page' : 'pages'} rendered to ${renderedPages[0].format === 'image/png' ? 'PNG' : 'JPG'}`,
                     )}
                   </p>
                   <CompletedTimestampBadge timestamp={completedAt} />
@@ -537,7 +537,7 @@ export default function PdfToImagePage() {
                       <span>
                         {pick(
                           `Render ${targetPageNumbers.length} Halaman ke ${formatLabel}`,
-                          `Render ${targetPageNumbers.length} Pages to ${formatLabel}`,
+                          `Render ${targetPageNumbers.length} ${targetPageNumbers.length === 1 ? 'Page' : 'Pages'} to ${formatLabel}`,
                         )}
                       </span>
                     )}

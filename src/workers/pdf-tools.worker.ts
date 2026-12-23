@@ -1,5 +1,6 @@
-import { sanitizeFileStem } from '../core/download'
 import { MAX_PAGE_RANGE_SELECTION } from '../core/limits'
+import { getActiveLocale, setWorkerLocale, tr } from '../core/locale'
+import { copyPagesOnly, isolatePages, LayerCollector } from '../core/pdf-copy-pages'
 import type {
   MergePdfInputItem,
   PdfToolsWorkerRequest,
@@ -14,6 +15,9 @@ interface WorkerGlobal {
 
 const workerScope = self as unknown as WorkerGlobal
 
+const BROKEN = () =>
+  tr('File PDF ini rusak atau tidak bisa dibaca.', 'This PDF is damaged or cannot be read.')
+
 const cancelledJobIds = new Set<string>()
 
 function isCancelled(jobId: string): boolean {
@@ -24,12 +28,17 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 }
 
+class PageRangeError extends Error {}
+
 function formatPdfError(err: unknown, fallback: string): string {
   if (err instanceof Error) {
     if (/encrypt|password/i.test(err.message)) {
-      return 'File PDF diproteksi kata sandi (terenkripsi) sehingga tidak dapat dibuka secara lokal.'
+      return tr(
+        'PDF ini dikunci (kata sandi atau izin pemiliknya), jadi halamannya tidak bisa disalin. Minta versi tanpa kunci.',
+        'This PDF is locked (by a password or its owner’s permissions), so its pages cannot be copied. Ask for an unlocked copy.',
+      )
     }
-    if (err.message) return err.message
+    if (err instanceof PageRangeError) return err.message
   }
   return fallback
 }
@@ -52,7 +61,7 @@ async function handleInspect(jobId: string, file: File): Promise<void> {
   }
   const pageCount = doc.getPageCount()
   if (pageCount <= 0) {
-    throw new Error('Dokumen PDF tidak memiliki halaman.')
+    throw new Error('no pages')
   }
   workerScope.postMessage({
     type: 'inspect-result',
@@ -67,7 +76,7 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
     workerScope.postMessage({
       type: 'error',
       jobId,
-      message: 'Tambahkan minimal satu dokumen PDF untuk digabungkan.',
+      message: tr('Tambahkan minimal satu dokumen PDF.', 'Add at least one PDF document.'),
     })
     return
   }
@@ -77,7 +86,7 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
     jobId,
     current: 0,
     total,
-    label: 'Menyiapkan mesin PDF lokal…',
+    label: tr('Menyiapkan mesin PDF lokal…', 'Preparing the local PDF engine…'),
   })
 
   const { PDFDocument } = await import('pdf-lib')
@@ -87,11 +96,12 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
   }
 
   const merged = await PDFDocument.create()
-  merged.setCreator('JunTools (tools.junspace.dev)')
+  merged.setCreator('JunTools (juntools.vercel.app)')
   merged.setProducer('JunTools Client-Side PDF Engine')
   merged.setCreationDate(new Date())
 
   let totalPages = 0
+  const layers = new LayerCollector()
 
   for (let i = 0; i < total; i += 1) {
     if (isCancelled(jobId)) {
@@ -105,7 +115,10 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
       jobId,
       current: i + 1,
       total,
-      label: `Menggabungkan ${i + 1} dari ${total}: ${item.fileName}`,
+      label: tr(
+        `Menggabungkan ${i + 1} dari ${total}: ${item.fileName}`,
+        `Merging ${i + 1} of ${total}: ${item.fileName}`,
+      ),
     })
 
     const raw = await item.file.arrayBuffer()
@@ -120,17 +133,9 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
       return
     }
 
-    const indices = source.getPageIndices()
-    const copiedPages = await merged.copyPages(source, indices)
-    if (isCancelled(jobId)) {
-      workerScope.postMessage({ type: 'cancelled', jobId })
-      return
-    }
-
-    for (const page of copiedPages) {
-      merged.addPage(page)
-      totalPages += 1
-    }
+    await isolatePages(source)
+    copyPagesOnly(source, merged, source.getPageIndices(), layers)
+    totalPages += source.getPageCount()
   }
 
   if (isCancelled(jobId)) {
@@ -143,9 +148,10 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
     jobId,
     current: total,
     total,
-    label: `Menyusun dokumen akhir (${totalPages} halaman)…`,
+    label: tr(`Menyusun dokumen akhir (${totalPages} halaman)…`, `Building the final document (${totalPages} pages)…`),
   })
 
+  layers.apply(merged)
   const saved = await merged.save({ useObjectStreams: true })
   if (isCancelled(jobId)) {
     workerScope.postMessage({ type: 'cancelled', jobId })
@@ -170,7 +176,7 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
     workerScope.postMessage({
       type: 'error',
       jobId,
-      message: 'Rentang halaman tidak valid atau kosong.',
+      message: tr('Rentang halaman tidak valid atau kosong.', 'The page range is empty or invalid.'),
     })
     return
   }
@@ -178,7 +184,10 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
     workerScope.postMessage({
       type: 'error',
       jobId,
-      message: `Maksimal ${MAX_PAGE_RANGE_SELECTION.toLocaleString('id-ID')} halaman per operasi.`,
+      message: tr(
+        `Maksimal ${MAX_PAGE_RANGE_SELECTION.toLocaleString(getActiveLocale())} halaman per operasi.`,
+        `At most ${MAX_PAGE_RANGE_SELECTION.toLocaleString(getActiveLocale())} pages at a time.`,
+      ),
     })
     return
   }
@@ -188,7 +197,7 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
     jobId,
     current: 0,
     total: pages.length,
-    label: 'Membaca dokumen PDF…',
+    label: tr('Membaca dokumen PDF…', 'Reading the PDF…'),
   })
 
   const { PDFDocument } = await import('pdf-lib')
@@ -214,31 +223,25 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
   const zeroBasedIndices: number[] = []
   for (const pageNum of pages) {
     if (!Number.isInteger(pageNum) || pageNum < 1 || pageNum > sourceCount) {
-      throw new Error(`Halaman ${pageNum} di luar batas dokumen (1–${sourceCount}).`)
+      throw new PageRangeError(
+        tr(
+          `Halaman ${pageNum} di luar batas dokumen (1–${sourceCount}).`,
+          `Page ${pageNum} is outside the document (1–${sourceCount}).`,
+        ),
+      )
     }
     zeroBasedIndices.push(pageNum - 1)
   }
 
   const output = await PDFDocument.create()
-  output.setCreator('JunTools (tools.junspace.dev)')
+  output.setCreator('JunTools (juntools.vercel.app)')
   output.setProducer('JunTools Client-Side PDF Engine')
   output.setCreationDate(new Date())
 
-  const copied = await output.copyPages(source, zeroBasedIndices)
-  for (let i = 0; i < copied.length; i += 1) {
-    if (isCancelled(jobId)) {
-      workerScope.postMessage({ type: 'cancelled', jobId })
-      return
-    }
-    output.addPage(copied[i])
-    workerScope.postMessage({
-      type: 'progress',
-      jobId,
-      current: i + 1,
-      total: copied.length,
-      label: `Mengekstrak halaman ${i + 1} dari ${copied.length}…`,
-    })
-  }
+  await isolatePages(source)
+  const layers = new LayerCollector()
+  copyPagesOnly(source, output, zeroBasedIndices, layers)
+  layers.apply(output)
 
   if (isCancelled(jobId)) {
     workerScope.postMessage({ type: 'cancelled', jobId })
@@ -258,19 +261,19 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
       type: 'split-range-complete',
       jobId,
       pdfBytes: buffer,
-      pageCount: copied.length,
+      pageCount: zeroBasedIndices.length,
     },
     [buffer],
   )
 }
 
-async function handleSplitAll(jobId: string, file: File, baseName: string): Promise<void> {
+async function handleSplitAll(jobId: string, file: File): Promise<void> {
   workerScope.postMessage({
     type: 'progress',
     jobId,
     current: 0,
     total: 1,
-    label: 'Membaca dokumen PDF…',
+    label: tr('Membaca dokumen PDF…', 'Reading the PDF…'),
   })
 
   const { PDFDocument } = await import('pdf-lib')
@@ -293,10 +296,9 @@ async function handleSplitAll(jobId: string, file: File, baseName: string): Prom
 
   const totalPages = source.getPageCount()
   if (totalPages <= 0) {
-    throw new Error('Dokumen PDF tidak memiliki halaman untuk dipisahkan.')
+    throw new Error('no pages')
   }
-  const padWidth = Math.max(2, String(totalPages).length)
-  const cleanStem = sanitizeFileStem(baseName.replace(/\.pdf$/i, ''), 'document')
+  await isolatePages(source)
 
   const outputs: SplitPageOutput[] = []
   const transfers: Transferable[] = []
@@ -313,20 +315,17 @@ async function handleSplitAll(jobId: string, file: File, baseName: string): Prom
       jobId,
       current: pageNum,
       total: totalPages,
-      label: `Memisahkan halaman ${pageNum} dari ${totalPages}…`,
+      label: tr(`Memisahkan halaman ${pageNum} dari ${totalPages}…`, `Splitting page ${pageNum} of ${totalPages}…`),
     })
 
     const singleDoc = await PDFDocument.create()
-    singleDoc.setCreator('JunTools (tools.junspace.dev)')
+    singleDoc.setCreator('JunTools (juntools.vercel.app)')
     singleDoc.setProducer('JunTools Client-Side PDF Engine')
     singleDoc.setCreationDate(new Date())
 
-    const [copiedPage] = await singleDoc.copyPages(source, [idx])
-    if (isCancelled(jobId)) {
-      workerScope.postMessage({ type: 'cancelled', jobId })
-      return
-    }
-    singleDoc.addPage(copiedPage)
+    const layers = new LayerCollector()
+    copyPagesOnly(source, singleDoc, [idx], layers)
+    layers.apply(singleDoc)
 
     const saved = await singleDoc.save({ useObjectStreams: true })
     if (isCancelled(jobId)) {
@@ -336,12 +335,7 @@ async function handleSplitAll(jobId: string, file: File, baseName: string): Prom
     const buffer = toArrayBuffer(saved)
     transfers.push(buffer)
 
-    const padded = String(pageNum).padStart(padWidth, '0')
-    outputs.push({
-      fileName: `${cleanStem}-halaman-${padded}.pdf`,
-      pageNumber: pageNum,
-      bytes: buffer,
-    })
+    outputs.push({ pageNumber: pageNum, bytes: buffer })
   }
 
   if (isCancelled(jobId)) {
@@ -368,6 +362,7 @@ workerScope.onmessage = (event: MessageEvent<PdfToolsWorkerRequest>) => {
   }
 
   cancelledJobIds.delete(msg.jobId)
+  setWorkerLocale(msg.locale)
 
   const run = async () => {
     if (msg.type === 'inspect') {
@@ -377,7 +372,7 @@ workerScope.onmessage = (event: MessageEvent<PdfToolsWorkerRequest>) => {
     } else if (msg.type === 'split-range') {
       await handleSplitRange(msg.jobId, msg.file, msg.pages)
     } else if (msg.type === 'split-all') {
-      await handleSplitAll(msg.jobId, msg.file, msg.baseName)
+      await handleSplitAll(msg.jobId, msg.file)
     }
   }
 
@@ -390,7 +385,7 @@ workerScope.onmessage = (event: MessageEvent<PdfToolsWorkerRequest>) => {
       workerScope.postMessage({
         type: 'error',
         jobId: msg.jobId,
-        message: formatPdfError(err, 'Gagal memproses file PDF.'),
+        message: formatPdfError(err, BROKEN()),
       })
     })
     .finally(() => {
