@@ -8,12 +8,18 @@ import {
   sanitizeFilenameBase,
 } from '../../../core/filename'
 import { validateVideoFile } from '../../../core/file-validator'
+import { isPhoneScreen } from '../../../core/limits'
+import { tr } from '../../../core/locale'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { useAutoTimestamp } from '../../../core/preferences'
 import {
+  describeFfmpegLoadError,
+  FfmpegLoadCancelledError,
   getFfmpegInstance,
   getFfmpegRuntimeInfo,
   isFfmpegLoaded,
+  probeVideo,
+  STRIP_METADATA_ARGS,
   terminateFfmpegInstance,
   withThreadBudget,
   type FfmpegRuntimeInfo,
@@ -25,6 +31,7 @@ import {
   VIDEO_HARD_MAX_MOBILE_BYTES,
   VIDEO_SOFT_WARNING_DESKTOP_BYTES,
   VIDEO_SOFT_WARNING_MOBILE_BYTES,
+  buildScaleFilter,
   planTargetBitrate,
   type EngineLoadState,
   type LoadedVideoInfo,
@@ -33,11 +40,6 @@ import {
 } from '../types'
 
 const ALLOWED_VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm', 'mkv'])
-
-function detectMobileViewport(): boolean {
-  if (typeof window === 'undefined') return false
-  return window.matchMedia('(max-width: 767px)').matches
-}
 
 function defaultCompressedBase(fileName: string): string {
   const base = extractBaseName(fileName) || 'video'
@@ -60,7 +62,7 @@ export function useVideoCompressor() {
   const [result, setResult] = useState<VideoCompressionResult | null>(null)
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileViewport)
+  const [isPhone] = useState(isPhoneScreen)
 
   const targetPlan = useMemo(
     () =>
@@ -102,13 +104,10 @@ export function useVideoCompressor() {
       }
       return instance
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Gagal memuat engine FFmpeg WebAssembly di browser.'
-      if (cancelledRef.current || message === 'Pemuatan FFmpeg dibatalkan.') {
-        throw new Error('Pemuatan FFmpeg dibatalkan.')
+      if (cancelledRef.current || err instanceof FfmpegLoadCancelledError) {
+        throw new FfmpegLoadCancelledError()
       }
+      const message = describeFfmpegLoadError(err)
       if (isMountedRef.current) {
         setEngineState('error')
         setEngineError(message)
@@ -119,11 +118,6 @@ export function useVideoCompressor() {
 
   useEffect(() => {
     isMountedRef.current = true
-    const mediaQuery = window.matchMedia('(max-width: 767px)')
-    const handleMediaChange = (event: MediaQueryListEvent) => {
-      setIsMobileViewport(event.matches)
-    }
-    mediaQuery.addEventListener('change', handleMediaChange)
 
     // Pre-warm FFmpeg engine (multi-thread with automatic single-thread fallback) on route mount
     if (!isFfmpegLoaded()) {
@@ -135,13 +129,9 @@ export function useVideoCompressor() {
           }
         })
         .catch((err: unknown) => {
-          const message =
-            err instanceof Error && err.message
-              ? err.message
-              : 'Gagal memuat engine FFmpeg WebAssembly di browser.'
-          if (isMountedRef.current && message !== 'Pemuatan FFmpeg dibatalkan.') {
+          if (isMountedRef.current && !(err instanceof FfmpegLoadCancelledError)) {
             setEngineState('error')
-            setEngineError(message)
+            setEngineError(describeFfmpegLoadError(err))
           }
         })
     }
@@ -151,7 +141,6 @@ export function useVideoCompressor() {
       isMountedRef.current = false
       loadSeqRef.current += 1
       activeRunIdRef.current += 1
-      mediaQuery.removeEventListener('change', handleMediaChange)
       // Abort active FFmpeg encode on unmount so background CPU/RAM is freed immediately
       if (isCompressingRef.current) {
         cancelledRef.current = true
@@ -179,12 +168,15 @@ export function useVideoCompressor() {
       setError(validation.reason)
       return
     }
-    const hardMax = window.matchMedia('(max-width: 767px)').matches
+    const hardMax = isPhoneScreen()
       ? VIDEO_HARD_MAX_MOBILE_BYTES
       : VIDEO_HARD_MAX_DESKTOP_BYTES
     if (file.size > hardMax) {
       setError(
-        `Video terlalu besar untuk diproses di browser (${formatBytes(file.size)}, maks. ${formatBytes(hardMax)} di perangkat ini). Potong video menjadi beberapa bagian terlebih dahulu.`,
+        tr(
+          `Video terlalu besar untuk diproses di browser (${formatBytes(file.size)}, maks. ${formatBytes(hardMax)} di perangkat ini). Potong video menjadi beberapa bagian terlebih dahulu.`,
+          `This video is too large to process in the browser (${formatBytes(file.size)}, max ${formatBytes(hardMax)} on this device). Cut it into parts first.`,
+        ),
       )
       return
     }
@@ -290,7 +282,7 @@ export function useVideoCompressor() {
     setResult(null)
     setIsCompressing(true)
     setProgressPercent(0)
-    setStatusLabel('Menyiapkan FFmpeg WebAssembly…')
+    setStatusLabel(tr('Menyiapkan FFmpeg WebAssembly…', 'Preparing FFmpeg WebAssembly…'))
 
     const startTime = performance.now()
     // Fixed, allowlist-validated internal virtual FS paths — user filenames NEVER reach FFmpeg CLI
@@ -306,7 +298,7 @@ export function useVideoCompressor() {
       if (!Number.isFinite(progress)) return
       const pct = Math.min(99, Math.max(1, Math.round(progress * 100)))
       setProgressPercent(pct)
-      setStatusLabel(`Mengompresi video (${pct}%)…`)
+      setStatusLabel(tr(`Mengompresi video (${pct}%)…`, `Compressing video (${pct}%)…`))
     }
 
     try {
@@ -315,9 +307,9 @@ export function useVideoCompressor() {
         return
       }
 
-      ffmpeg.on('progress', handleProgress)
-
-      setStatusLabel('Menyalin video ke memori lokal FFmpeg…')
+      setStatusLabel(
+        tr('Menyalin video ke memori lokal FFmpeg…', 'Copying the video into local FFmpeg memory…'),
+      )
       const inputBytes = await fetchFile(video.file)
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
         return
@@ -326,24 +318,35 @@ export function useVideoCompressor() {
       await ffmpeg.writeFile(inputPath, inputBytes)
 
       const spec = VIDEO_PRESETS[settings.preset]
-      const scaleFilter = `scale='min(${spec.maxWidth},iw)':'min(${spec.maxHeight},ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2`
+      let plan = targetPlan
+      if (spec.targetBytes && !plan) {
+        // The browser could not read the length, and without it a size target means nothing
+        const probe = await probeVideo(ffmpeg, inputPath)
+        if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
+          return
+        }
+        plan = planTargetBitrate(spec, probe.duration, settings.muteAudio, video.size)
+        updateVideoMetadata(probe.duration ?? 0, probe.width ?? 0, probe.height ?? 0)
+      }
+      // Attached late, because the probe reports progress of its own
+      ffmpeg.on('progress', handleProgress)
 
       const args: string[] = [
         '-i',
         inputPath,
         '-vf',
-        scaleFilter,
+        buildScaleFilter(spec),
         '-c:v',
         'libx264',
         // Size-targeted presets use a duration-derived bitrate cap; everything else (or unknown duration) stays on CRF
-        ...(targetPlan
+        ...(plan
           ? [
               '-b:v',
-              `${targetPlan.videoKbps}k`,
+              `${plan.videoKbps}k`,
               '-maxrate',
-              `${targetPlan.videoKbps}k`,
+              `${plan.videoKbps}k`,
               '-bufsize',
-              `${targetPlan.videoKbps * 2}k`,
+              `${plan.videoKbps * 2}k`,
             ]
           : ['-crf', String(spec.crf)]),
         '-preset',
@@ -352,6 +355,7 @@ export function useVideoCompressor() {
         'yuv420p',
         '-movflags',
         '+faststart',
+        ...STRIP_METADATA_ARGS,
       ]
 
       if (settings.muteAudio) {
@@ -362,7 +366,7 @@ export function useVideoCompressor() {
 
       args.push(outputPath)
 
-      setStatusLabel(`Mengompresi (${spec.label})…`)
+      setStatusLabel(tr('Mengompresi video…', 'Compressing video…'))
       const exitCode = await ffmpeg.exec(withThreadBudget(args))
 
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
@@ -371,27 +375,26 @@ export function useVideoCompressor() {
 
       if (exitCode !== 0) {
         throw new Error(
-          `FFmpeg berhenti dengan kode ${exitCode}. Pastikan codec video didukung atau coba hapus audio (Mute).`,
+          tr(
+            `FFmpeg berhenti dengan kode ${exitCode}. Codec video mungkin tidak didukung atau memori perangkat habis. Coba aktifkan Hapus Audio atau pakai klip yang lebih pendek.`,
+            `FFmpeg stopped with code ${exitCode}. The video codec may be unsupported or the device ran out of memory. Try Remove Audio or a shorter clip.`,
+          ),
         )
       }
 
       setProgressPercent(100)
-      setStatusLabel('Menyiapkan file MP4 hasil…')
+      setStatusLabel(tr('Menyiapkan file MP4 hasil…', 'Preparing the MP4 file…'))
 
       const rawOutput = await ffmpeg.readFile(outputPath)
       if (typeof rawOutput === 'string') {
-        throw new Error('Format output FFmpeg tidak valid.')
+        throw new Error(tr('Hasil FFmpeg tidak valid.', 'FFmpeg returned an invalid result.'))
       }
 
       if (!isMountedRef.current || cancelledRef.current || activeRunIdRef.current !== runId) {
         return
       }
 
-      const buffer = rawOutput.buffer.slice(
-        rawOutput.byteOffset,
-        rawOutput.byteOffset + rawOutput.byteLength,
-      ) as ArrayBuffer
-      const mp4Blob = new Blob([buffer], { type: 'video/mp4' })
+      const mp4Blob = new Blob([rawOutput as Uint8Array<ArrayBuffer>], { type: 'video/mp4' })
       const nextResultUrl = urlRegistryRef.current.create(mp4Blob)
       resultPreviewUrlRef.current = nextResultUrl
 
@@ -417,15 +420,18 @@ export function useVideoCompressor() {
       if (
         cancelledRef.current ||
         activeRunIdRef.current !== runId ||
-        (err instanceof Error && err.message === 'Pemuatan FFmpeg dibatalkan.')
+        err instanceof FfmpegLoadCancelledError
       ) {
         return
       }
+      // A crashed or out-of-memory engine cannot be trusted with the next video
+      if (ffmpeg) terminateFfmpegInstance()
       if (isMountedRef.current) {
+        if (ffmpeg) setEngineState('idle')
         setError(
           err instanceof Error && err.message
             ? err.message
-            : 'Terjadi kesalahan saat mengompresi video.',
+            : tr('Terjadi kesalahan saat mengompresi video.', 'Something went wrong while compressing the video.'),
         )
       }
     } finally {
@@ -453,6 +459,7 @@ export function useVideoCompressor() {
     settings.muteAudio,
     settings.preset,
     targetPlan,
+    updateVideoMetadata,
     video,
   ])
 
@@ -469,7 +476,7 @@ export function useVideoCompressor() {
     downloadGenericBlob(result.blob, safeName)
   }, [autoTimestamp, outputFileName, result, video])
 
-  const softWarningLimit = isMobileViewport
+  const softWarningLimit = isPhone
     ? VIDEO_SOFT_WARNING_MOBILE_BYTES
     : VIDEO_SOFT_WARNING_DESKTOP_BYTES
   const showSoftWarning = Boolean(video && video.size > softWarningLimit)
@@ -488,7 +495,7 @@ export function useVideoCompressor() {
     result,
     hasStaleResult: Boolean(result && settingsDirty),
     error,
-    isMobileViewport,
+    isPhone,
     showSoftWarning,
     targetPlan,
     ensureEngineReady,

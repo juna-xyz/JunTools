@@ -4,6 +4,7 @@ import stCoreWasmUrl from '@ffmpeg/core/wasm?url'
 import mtCoreJsUrl from '@ffmpeg/core-mt?url'
 import mtCoreWasmUrl from '@ffmpeg/core-mt/wasm?url'
 import mtCoreWorkerUrl from '@ffmpeg/core-mt/worker?url'
+import { tr } from './locale'
 
 export type FfmpegThreadingMode = 'multi-thread' | 'single-thread'
 
@@ -12,6 +13,23 @@ export interface FfmpegRuntimeInfo {
   crossOriginIsolated: boolean
   hasSharedArrayBuffer: boolean
   fallbackReason: string | null
+}
+
+/** Thrown to whoever is still waiting for the engine when a cancel stops the download. */
+export class FfmpegLoadCancelledError extends Error {
+  constructor() {
+    super('FFmpeg load cancelled')
+    this.name = 'FfmpegLoadCancelledError'
+  }
+}
+
+/** Text for a failed engine load; the browser's own message only helps as a detail. */
+export function describeFfmpegLoadError(err: unknown): string {
+  const detail = err instanceof Error && err.message ? ` (${err.message})` : ''
+  return tr(
+    `Engine FFmpeg gagal dimuat${detail}. Periksa koneksi internet lalu coba lagi.`,
+    `The FFmpeg engine could not be loaded${detail}. Check your internet connection and try again.`,
+  )
 }
 
 let cachedInstance: FFmpeg | null = null
@@ -43,7 +61,10 @@ let currentRuntimeInfo: FfmpegRuntimeInfo = (() => {
     hasSharedArrayBuffer: caps.hasSharedArrayBuffer,
     fallbackReason: caps.canMultiThread
       ? null
-      : 'Browser tidak berada dalam mode crossOriginIsolated / SharedArrayBuffer; memakai single-thread fallback.',
+      : tr(
+          'Browser tidak berada dalam mode crossOriginIsolated / SharedArrayBuffer; memakai mode single-thread.',
+          'The browser is not in crossOriginIsolated / SharedArrayBuffer mode; using single-thread mode.',
+        ),
   }
 })()
 
@@ -87,6 +108,42 @@ export function withThreadBudget(args: readonly string[]): string[] {
     budgeted.push(arg)
   })
   return budgeted
+}
+
+/**
+ * Drops title, GPS position, camera model and recording time, which phones write into every clip and
+ * FFmpeg would copy. Rotation is unaffected: FFmpeg turns the picture itself before encoding.
+ */
+export const STRIP_METADATA_ARGS: readonly string[] = ['-map_metadata', '-1', '-map_chapters', '-1']
+
+export interface VideoProbe {
+  /** Display size, after rotation. */
+  width: number | null
+  height: number | null
+  duration: number | null
+}
+
+/** Reads size and length with FFmpeg, for files whose codec the browser itself cannot open. */
+export async function probeVideo(ffmpeg: FFmpeg, inputPath: string): Promise<VideoProbe> {
+  const lines: string[] = []
+  const onLog = ({ message }: { message: string }) => lines.push(message)
+  ffmpeg.on('log', onLog)
+  try {
+    const args = ['-i', inputPath, '-map', '0:v:0', '-frames:v', '1', '-f', 'null', '-']
+    await ffmpeg.exec(withThreadBudget(args))
+  } finally {
+    ffmpeg.off('log', onLog)
+  }
+  const time = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(lines.join('\n'))
+  const duration = time ? Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]) : 0
+  // The stream line of the output comes after FFmpeg has applied the rotation
+  const output = lines.slice(lines.findIndex((line) => line.startsWith('Output #0')))
+  const size = /Video: .*?\b(\d{2,5})x(\d{2,5})\b/.exec(output.find((line) => line.includes('Video:')) ?? '')
+  return {
+    width: size ? Number(size[1]) : null,
+    height: size ? Number(size[2]) : null,
+    duration: duration > 0 ? duration : null,
+  }
 }
 
 function safeTerminate(instance: FFmpeg | null): void {
@@ -161,24 +218,33 @@ export async function getFfmpegInstance(): Promise<FFmpeg> {
         activeMode = 'multi-thread'
       } catch (mtErr) {
         if (generation !== loadGeneration) {
-          throw new Error('Pemuatan FFmpeg dibatalkan.')
+          throw new FfmpegLoadCancelledError()
         }
         const detail = mtErr instanceof Error && mtErr.message ? ` (${mtErr.message})` : ''
-        fallbackReason = `Multi-thread worker gagal dimuat${detail}; beralih ke single-thread fallback.`
+        fallbackReason = tr(
+          `Worker multi-thread gagal dimuat${detail}; memakai mode single-thread.`,
+          `The multi-thread worker failed to load${detail}; using single-thread mode.`,
+        )
         ffmpeg = await loadCore(false)
         activeMode = 'single-thread'
       }
     } else {
       fallbackReason = !caps.crossOriginIsolated
-        ? 'Header COOP/COEP tidak aktif (crossOriginIsolated = false); memakai mode single-thread.'
-        : 'SharedArrayBuffer / Atomics tidak tersedia di browser ini; memakai mode single-thread.'
+        ? tr(
+            'Header COOP/COEP tidak aktif (crossOriginIsolated = false); memakai mode single-thread.',
+            'COOP/COEP headers are not active (crossOriginIsolated = false); using single-thread mode.',
+          )
+        : tr(
+            'SharedArrayBuffer / Atomics tidak tersedia di browser ini; memakai mode single-thread.',
+            'SharedArrayBuffer / Atomics are not available in this browser; using single-thread mode.',
+          )
       ffmpeg = await loadCore(false)
       activeMode = 'single-thread'
     }
 
     if (generation !== loadGeneration) {
       safeTerminate(ffmpeg)
-      throw new Error('Pemuatan FFmpeg dibatalkan.')
+      throw new FfmpegLoadCancelledError()
     }
 
     inFlightInstance = null

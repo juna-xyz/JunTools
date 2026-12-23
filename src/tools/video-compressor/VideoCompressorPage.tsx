@@ -77,7 +77,7 @@ export default function VideoCompressorPage() {
     result,
     hasStaleResult,
     error,
-    isMobileViewport,
+    isPhone,
     showSoftWarning,
     targetPlan,
     ensureEngineReady,
@@ -283,8 +283,8 @@ export default function VideoCompressorPage() {
               <div className="space-y-0.5">
                 <p className="font-medium text-zinc-100">
                   {pick(
-                    `File video cukup besar (${formatBytes(video.size)} — melebihi batas saran ${isMobileViewport ? '50 MB di mobile' : '100 MB di desktop'})`,
-                    `Large video file (${formatBytes(video.size)} — above recommended ${isMobileViewport ? '50 MB mobile' : '100 MB desktop'} limit)`,
+                    `File video cukup besar (${formatBytes(video.size)} — melebihi batas saran ${isPhone ? '50 MB di mobile' : '100 MB di desktop'})`,
+                    `Large video file (${formatBytes(video.size)} — above recommended ${isPhone ? '50 MB mobile' : '100 MB desktop'} limit)`,
                   )}
                 </p>
                 <p className="text-zinc-400">
@@ -438,6 +438,14 @@ export default function VideoCompressorPage() {
                           {comparison.summary}
                         </span>
                       </div>
+                      {comparison.direction === 'larger' && (
+                        <p role="status" data-testid="video-larger-note" className="pl-7 text-xs text-amber-400">
+                          {pick(
+                            'Video asli sudah lebih kecil daripada hasil preset ini. Pakai file aslinya, atau pilih preset yang lebih kecil.',
+                            'The original is already smaller than what this preset produces. Use the original file, or choose a smaller preset.',
+                          )}
+                        </p>
+                      )}
                       {result.targetBytes !== undefined && result.outputSize > result.targetBytes && (
                         <p
                           role="status"

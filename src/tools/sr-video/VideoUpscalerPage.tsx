@@ -68,7 +68,7 @@ export default function VideoUpscalerPage() {
     result,
     hasStaleResult,
     error,
-    isMobileViewport,
+    isPhone,
     showSoftWarning,
     aiGuardrail,
     estimatedAiFrames,
@@ -124,7 +124,7 @@ export default function VideoUpscalerPage() {
     aiCacheStatus['espcn-x3'] || aiCacheStatus['realesr-general-x4v3'],
   )
   const maxAiFrames =
-    (isMobileViewport ? activeLevelSpec.aiMaxFramesMobile : activeLevelSpec.aiMaxFramesDesktop) ??
+    (isPhone ? activeLevelSpec.aiMaxFramesMobile : activeLevelSpec.aiMaxFramesDesktop) ??
     120
 
   const handleClearCache = async () => {
@@ -172,7 +172,7 @@ export default function VideoUpscalerPage() {
         categoryLabel={pick('Super Resolution Video · AI & FFmpeg', 'Video Super Resolution · AI & FFmpeg')}
         title="Video Upscaler"
         description={pick(
-          'Perbesar resolusi video MP4, MOV, WebM, & MKV hingga 1440p/4K langsung di browser memakai Fast DSP FFmpeg WASM atau inferensi AI ONNX per-frame.',
+          'Perbesar resolusi video MP4, MOV, WebM, & MKV hingga 1440p langsung di browser memakai Fast DSP FFmpeg WASM atau inferensi AI ONNX per-frame.',
           'Upscale MP4, MOV, WebM & MKV clips directly in your browser using Fast DSP FFmpeg WASM or per-frame client-side ONNX AI inference.',
         )}
         rightSlot={
@@ -265,8 +265,8 @@ export default function VideoUpscalerPage() {
               'Drop 1 MP4, MOV, WebM, or MKV video here, or browse from device',
             )}
             subtitle={pick(
-              `Batas aman: maks ${isMobileViewport ? '40 MB (mobile)' : '120 MB (desktop)'} · Output MP4 (H.264)`,
-              `Safe limit: max ${isMobileViewport ? '40 MB (mobile)' : '120 MB (desktop)'} · Output MP4 (H.264)`,
+              `Batas aman: maks ${isPhone ? '40 MB (mobile)' : '120 MB (desktop)'} · Output MP4 (H.264)`,
+              `Safe limit: max ${isPhone ? '40 MB (mobile)' : '120 MB (desktop)'} · Output MP4 (H.264)`,
             )}
             ariaLabel={pick('Pilih satu file video untuk di-upscale', 'Choose one video file to upscale')}
           />
@@ -397,6 +397,15 @@ export default function VideoUpscalerPage() {
                 aria-hidden="true"
               />
               <p className="text-[#A1A1AA]">
+                {(targetEstimate.targetWidth < (video.width ?? 0) - 1 ||
+                  targetEstimate.targetHeight < (video.height ?? 0) - 1) && (
+                  <span className="mb-1 block font-medium text-[#F4F4F5]">
+                    {pick(
+                      `Hasilnya akan lebih kecil dari aslinya: ${targetEstimate.targetWidth}×${targetEstimate.targetHeight}.`,
+                      `The result will be smaller than the original: ${targetEstimate.targetWidth}×${targetEstimate.targetHeight}.`,
+                    )}
+                  </span>
+                )}
                 {pick('Resolusi sumber ', 'Source resolution ')}({video.width}×{video.height}){' '}
                 {pick('sudah menyamai atau melewati batas aman ', 'already meets or exceeds the safe limit of ')}{' '}
                 <span className="text-[#F4F4F5]">{activeLevelSpec.badge}</span> ({targetEstimate.capWidth}×

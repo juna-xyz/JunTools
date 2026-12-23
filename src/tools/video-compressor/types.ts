@@ -6,8 +6,9 @@ export interface VideoPresetSpec {
   id: VideoCompressionPreset
   label: string
   specLabel: string
-  maxWidth: number
-  maxHeight: number
+  /** Limits for the long and the short side, so an upright phone video keeps the same quality. */
+  maxLongSide: number
+  maxShortSide: number
   crf: number
   ffmpegPreset: 'ultrafast' | 'veryfast'
   audioBitrate: string
@@ -20,8 +21,8 @@ export const VIDEO_PRESETS: Record<VideoCompressionPreset, VideoPresetSpec> = {
     id: 'wa',
     label: 'Status / Chat WA',
     specLabel: 'Maks 720p · target < 16 MB',
-    maxWidth: 1280,
-    maxHeight: 720,
+    maxLongSide: 1280,
+    maxShortSide: 720,
     crf: 28, // only used when the duration is unknown and no bitrate can be computed
     ffmpegPreset: 'veryfast',
     audioBitrate: '96k',
@@ -31,8 +32,8 @@ export const VIDEO_PRESETS: Record<VideoCompressionPreset, VideoPresetSpec> = {
     id: 'light',
     label: 'Ringan (LMS / Chat)',
     specLabel: 'Maks 720p · H.264 CRF 28 · cepat',
-    maxWidth: 1280,
-    maxHeight: 720,
+    maxLongSide: 1280,
+    maxShortSide: 720,
     crf: 28,
     ffmpegPreset: 'ultrafast',
     audioBitrate: '96k',
@@ -41,8 +42,8 @@ export const VIDEO_PRESETS: Record<VideoCompressionPreset, VideoPresetSpec> = {
     id: 'balanced',
     label: 'Seimbang (HD)',
     specLabel: 'Maks 1080p · H.264 CRF 24 · tajam',
-    maxWidth: 1920,
-    maxHeight: 1080,
+    maxLongSide: 1920,
+    maxShortSide: 1080,
     crf: 24,
     ffmpegPreset: 'veryfast',
     audioBitrate: '128k',
@@ -51,12 +52,19 @@ export const VIDEO_PRESETS: Record<VideoCompressionPreset, VideoPresetSpec> = {
     id: 'extra-small',
     label: 'Ekstra Kecil',
     specLabel: 'Maks 480p · H.264 CRF 32 · hemat kuota',
-    maxWidth: 854,
-    maxHeight: 480,
+    maxLongSide: 854,
+    maxShortSide: 480,
     crf: 32,
     ffmpegPreset: 'ultrafast',
     audioBitrate: '64k',
   },
+}
+
+/** FFmpeg filter that fits the video inside the preset without enlarging it, with even sides for H.264. */
+export function buildScaleFilter({ maxLongSide, maxShortSide }: VideoPresetSpec): string {
+  const width = `if(gte(iw,ih),min(${maxLongSide},iw),min(${maxShortSide},iw))`
+  const height = `if(gte(iw,ih),min(${maxShortSide},ih),min(${maxLongSide},ih))`
+  return `scale='${width}':'${height}':force_original_aspect_ratio=decrease,scale='max(2,trunc(iw/2)*2)':'max(2,trunc(ih/2)*2)'`
 }
 
 /** Leave ~8% of the budget for the MP4 container and rate-control drift. */
