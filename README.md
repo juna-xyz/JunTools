@@ -1,12 +1,12 @@
 <div align="center">
 
-# JunTools `v3.1`
+# JunTools `v3.2`
 
 **Ekosistem utilitas web *privacy-first* (*zero-bloat*, 60fps, PWA offline-ready, *zero fake metrics*)**<br/>
 Bagian dari **`junspace.dev`** (`tools.junspace.dev` menyusul) · **4 Sub-Suite · 18 Utilitas Aktif · 100% Client-Side**<br/>
 JunTools difokuskan untuk pemakaian harian masyarakat Indonesia: PDF, foto, KTP & video langsung di HP — gratis, tanpa upload, tanpa daftar.
 
-[![Release](https://img.shields.io/badge/Release-v3.1-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
+[![Release](https://img.shields.io/badge/Release-v3.2-38BDF8?style=flat-square)](#-riwayat-rilis-changelog)
 [![Suites](https://img.shields.io/badge/Suites-4_Sub--Suites_(18_Tools)-38BDF8?style=flat-square)](#-4-sub-suite--18-utilitas-aktif)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25_Client--Side-34D399?style=flat-square)](#-kenapa-juntools)
 [![Live App](https://img.shields.io/badge/Live-juntools.vercel.app-000000?style=flat-square&logo=vercel&logoColor=white)](https://juntools.vercel.app/)
@@ -226,6 +226,12 @@ JunTools/
 ---
 
 ## 📋 Riwayat Rilis (Changelog)
+
+### `v3.2.0` — FFmpeg 9: Kompres Video Lebih Cepat
+
+- **FFmpeg 5.1 → 9** (`@ffmpeg/core-mt` 0.13): klip 1080p 6 detik di preset *Jernih 1080p* selesai 7,5 detik, sebelumnya 19,7 detik (PC 16-core, Chromium).
+- Core baru mengatur thread sendiri, jadi `withThreadBudget()` dan pengecualian worker di `vite.config.ts` dihapus.
+- Diuji di Chromium, Firefox, dan WebKit, dengan 2–64 core dan mode *single-thread*. Memori saat mesin siap naik sekitar 13–18%.
 
 ### `v3.1.0` — Audit Menyeluruh: Privasi, Keamanan & Keandalan
 
