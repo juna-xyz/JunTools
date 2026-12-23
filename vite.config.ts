@@ -211,6 +211,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ['/sw-migrate.js'],
         // Precache only lightweight app shell, CSS, icons, and core JS — NEVER giant WASM/AI models.
         // Of the HTML files only the shell: it answers every route when offline.
         globPatterns: ['index.html', '**/*.{js,css,svg,png,ico,woff2}'],
@@ -222,6 +223,7 @@ export default defineConfig({
           '**/ffmpeg-core.worker-*.js',
           // Social-preview image is for link crawlers only
           'og-image.png',
+          'sw-migrate.js',
           // Handwriting faces are only needed by Tanda Tangan PDF: cached on first use instead
           '**/caveat-*.woff2',
           '**/dancing-script-*.woff2',
