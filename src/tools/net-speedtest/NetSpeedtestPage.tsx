@@ -1055,10 +1055,6 @@ export default function NetSpeedtestPage() {
   const { pick } = useT()
   const consent = useJunNetConsent()
 
-  useEffect(() => {
-    document.title = 'Real Speedtest & DoH Benchmark — JunNet | JunTools'
-  }, [])
-
   return (
     <div className="space-y-6">
       <ToolHeader

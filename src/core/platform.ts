@@ -83,3 +83,12 @@ export function filterMixedSystemJunk(files: readonly File[]): File[] {
   return nonJunk.length > 0 ? nonJunk : Array.from(files)
 }
 
+/** Phones and tablets without a mouse or trackpad. */
+export function isTouchOnly(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(hover: none) and (pointer: coarse)').matches
+}
+
+/** "Drop images here, or paste with Ctrl+V" becomes "Drop images here". */
+export function withoutPasteHint(text: string): string {
+  return text.replace(/,? (?:atau tempel|or paste)(?: dengan| with)? (?:Ctrl\+V|⌘V)/, '')
+}

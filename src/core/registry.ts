@@ -420,5 +420,6 @@ export function getToolsBySuite(suite: ToolSuiteId): readonly ToolRegistryEntry[
 }
 
 export function getToolByRoute(route: string): ToolRegistryEntry | undefined {
-  return TOOL_REGISTRY.find((tool) => tool.route === route)
+  const path = route.length > 1 ? route.replace(/\/+$/, '') : route
+  return TOOL_REGISTRY.find((tool) => tool.route === path)
 }

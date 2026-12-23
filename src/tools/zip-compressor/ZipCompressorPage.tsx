@@ -54,7 +54,7 @@ function computeZipSavings(
 }
 
 export default function ZipCompressorPage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const {
     rawItems,
     activeItems,
@@ -92,11 +92,6 @@ export default function ZipCompressorPage() {
   const folderInputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
   const [isDraggingOver, setIsDraggingOver] = useState(false)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en' ? 'ZIP Compressor — JunFiles | JunTools' : 'ZIP Compressor — JunFiles | JunTools'
-  }, [locale])
 
   // Configure non-standard webkitdirectory attribute cleanly without React JSX TS errors
   useEffect(() => {

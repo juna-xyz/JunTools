@@ -31,7 +31,7 @@ export function ProgressBar({
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={safeTotal}
-        aria-valuenow={clamped}
+        aria-valuenow={indeterminate ? undefined : clamped}
         className="h-2 w-full overflow-hidden rounded-full border border-white/[0.06] bg-[#0A0A0C] p-px"
       >
         <div

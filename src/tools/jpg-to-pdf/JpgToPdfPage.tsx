@@ -6,7 +6,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
@@ -25,7 +24,7 @@ import { useClipboardPaste } from './hooks/useClipboardPaste'
 import { useJpgToPdf } from './hooks/useJpgToPdf'
 
 export default function JpgToPdfPage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const {
     items,
     rejectedFiles,
@@ -59,13 +58,6 @@ export default function JpgToPdfPage() {
 
   const wakeLockActive = useWakeLock(isConverting)
   useClipboardPaste(addFiles, !isConverting)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Image to PDF (JPG/PNG/WebP/HEIC) — JunFiles | JunTools'
-        : 'Image to PDF (JPG/PNG/WebP/HEIC) — JunFiles | JunTools'
-  }, [locale])
 
   const progressLabel = (() => {
     if (!progress) return ''

@@ -136,10 +136,6 @@ export default function IdPhotoSheetPage() {
   const photoPreviewRef = useRef<HTMLCanvasElement | null>(null)
   const sheetPreviewRef = useRef<HTMLCanvasElement | null>(null)
 
-  useEffect(() => {
-    document.title = pick('Pas Foto & Cetak KTP — JunFiles | JunTools', 'ID Photo & ID Card Print — JunFiles | JunTools')
-  }, [pick])
-
   const photoAspect = PHOTO_SIZES[size].widthMm / PHOTO_SIZES[size].heightMm
   const capacity = useMemo(() => layoutPhotoSheet(paper, size).capacity, [paper, size])
   const copyCount = copies === null ? capacity : Math.min(copies, capacity)
@@ -412,7 +408,6 @@ export default function IdPhotoSheetPage() {
                   title={busy === 'loading' ? pick('Membuka foto…', 'Opening the photo…') : pick('Tarik foto wajah ke sini atau pilih dari galeri', 'Drop a face photo here or pick from your gallery')}
                   subtitle={pick('Paling bagus: menghadap depan, latar polos, cahaya rata', 'Best: facing forward, plain backdrop, even light')}
                   buttonLabel={pick('Pilih Foto', 'Choose Photo')}
-                  ariaLabel={pick('Pilih foto untuk pas foto', 'Choose a photo for the ID photo')}
                 />
                 <div className="flex justify-center"><PrivacyBadge /></div>
               </div>

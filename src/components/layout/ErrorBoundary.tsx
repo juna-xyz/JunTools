@@ -10,6 +10,7 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean
+  isLoadError: boolean
   errorSummary: string
   attemptKey: number
 }
@@ -19,6 +20,12 @@ function isEnglishLocale(): boolean {
     return true
   }
   return false
+}
+
+/** The page's code could not be fetched: offline, or a release removed the files of an old tab. */
+function isLoadError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error)
+  return /dynamically imported module|importing a module script failed|preload css/i.test(text)
 }
 
 function formatSafeErrorSummary(error: unknown): string {
@@ -41,6 +48,7 @@ function formatSafeErrorSummary(error: unknown): string {
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = {
     hasError: false,
+    isLoadError: false,
     errorSummary: '',
     attemptKey: 0,
   }
@@ -48,6 +56,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   static getDerivedStateFromError(error: unknown): Partial<ErrorBoundaryState> {
     return {
       hasError: true,
+      isLoadError: isLoadError(error),
       errorSummary: formatSafeErrorSummary(error),
     }
   }
@@ -57,8 +66,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   private handleReset = (): void => {
+    // The browser remembers a failed import, so only a reload can fetch it again
+    if (this.state.isLoadError) {
+      window.location.reload()
+      return
+    }
     this.setState((prev) => ({
       hasError: false,
+      isLoadError: false,
       errorSummary: '',
       attemptKey: prev.attemptKey + 1,
     }))
@@ -68,6 +83,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (this.props.onNavigateHome) {
       this.setState((prev) => ({
         hasError: false,
+        isLoadError: false,
         errorSummary: '',
         attemptKey: prev.attemptKey + 1,
       }))
@@ -105,7 +121,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
             <div className="min-w-0 space-y-1">
               <h2 className="text-base font-semibold tracking-tight text-[#F4F4F5]">
-                {isAppScope
+                {this.state.isLoadError
+                  ? isEn
+                    ? 'This page could not be loaded'
+                    : 'Halaman ini gagal dimuat'
+                  : isAppScope
                   ? isEn
                     ? 'Unexpected application error occurred'
                     : 'Terjadi gangguan tak terduga pada aplikasi'
@@ -114,7 +134,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                     : 'Utilitas mengalami kendala saat dijalankan'}
               </h2>
               <p className="text-xs leading-relaxed text-[#A1A1AA]">
-                {isEn
+                {this.state.isLoadError
+                  ? isEn
+                    ? 'Check your internet connection, then reload. JunTools may also have been updated since you opened it.'
+                    : 'Periksa koneksi internet, lalu muat ulang. Bisa juga JunTools sudah diperbarui sejak kamu membukanya.'
+                  : isEn
                   ? 'Your files remain safely on your device and are never uploaded. Try resetting the view or returning to the catalog.'
                   : 'File kamu tetap aman di perangkat dan tidak pernah diunggah ke server. Coba reset tampilan utilitas atau kembali ke katalog.'}
               </p>
@@ -123,7 +147,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
           <div className="mt-4 rounded-md border border-white/[0.06] bg-[#0A0A0C] px-3 py-2.5">
             <p className="font-mono text-[11px] leading-relaxed break-words text-[#A1A1AA]">
-              <span className="text-[#71717A]">{isEn ? 'Detail: ' : 'Detail: '}</span>
+              <span className="text-[#71717A]">Detail: </span>
               {this.state.errorSummary}
             </p>
           </div>
@@ -136,7 +160,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px]"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              <span>{isEn ? 'Reset Tool' : 'Reset Tool'}</span>
+              <span>{this.state.isLoadError ? (isEn ? 'Reload' : 'Muat Ulang') : isEn ? 'Reset tool' : 'Reset tool'}</span>
             </button>
 
             <button

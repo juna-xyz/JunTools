@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -47,7 +47,7 @@ const OUTPUT_FORMAT_OPTIONS: ReadonlyArray<{ value: ImageSrOutputMime; label: st
 ]
 
 export default function ImageUpscalerPage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const {
     image,
     settings,
@@ -80,13 +80,6 @@ export default function ImageUpscalerPage() {
   const wakeLockActive = useWakeLock(isProcessing)
 
   useClipboardPaste(loadFiles, !isProcessing && !isImporting)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Image Upscaler (3-Level Super Resolution: DSP & AI) — JunSR | JunTools'
-        : 'Image Upscaler (3-Level Super Resolution: DSP & AI) — JunSR | JunTools'
-  }, [locale])
 
   const activeLevelSpec = IMAGE_SR_LEVELS[settings.level]
   const resultModel = result && IMAGE_SR_LEVELS[result.settings.level].modelId
@@ -157,7 +150,6 @@ export default function ImageUpscalerPage() {
                 isPhone ? '12 MB / max 9 MP output' : '25 MB / max 16 MP output'
               }`,
             )}
-            ariaLabel={pick('Pilih satu gambar untuk di-upscale', 'Choose one image to upscale')}
           />
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">

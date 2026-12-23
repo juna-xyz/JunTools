@@ -18,7 +18,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -51,7 +51,7 @@ function formatDuration(seconds: number | null): string {
 }
 
 export default function VideoUpscalerPage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
   const {
     engineState,
@@ -92,13 +92,6 @@ export default function VideoUpscalerPage() {
   const afterVideoRef = useRef<HTMLVideoElement>(null)
 
   const wakeLockActive = useWakeLock(isProcessing)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Video Upscaler (3-Level AI & FFmpeg) — JunSR | JunTools'
-        : 'Video Upscaler (3-Level AI & FFmpeg) — JunSR | JunTools'
-  }, [locale])
 
   const activeLevelSpec = VIDEO_SR_LEVELS[settings.level]
   const levelTag =
@@ -268,7 +261,6 @@ export default function VideoUpscalerPage() {
               `Batas aman: maks ${isPhone ? '40 MB (mobile)' : '120 MB (desktop)'} · Output MP4 (H.264)`,
               `Safe limit: max ${isPhone ? '40 MB (mobile)' : '120 MB (desktop)'} · Output MP4 (H.264)`,
             )}
-            ariaLabel={pick('Pilih satu file video untuk di-upscale', 'Choose one video file to upscale')}
           />
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">

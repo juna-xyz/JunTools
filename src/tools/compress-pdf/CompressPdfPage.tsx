@@ -70,10 +70,6 @@ export default function CompressPdfPage() {
   const abortRef = useRef<AbortController | null>(null)
   const wakeLockActive = useWakeLock(isRunning)
 
-  useEffect(() => {
-    document.title = pick('Kompres PDF — JunFiles | JunTools', 'Compress PDF — JunFiles | JunTools')
-  }, [pick])
-
   useEffect(() => () => abortRef.current?.abort(), [])
 
   const customKb = Math.round(Number(customValue.replace(',', '.')) * (customUnit === 'MB' ? 1000 : 1))
@@ -241,7 +237,6 @@ export default function CompressPdfPage() {
               `Max ${formatBytes(MAX_COMPRESS_INPUT_BYTES)} · processed in your browser, never uploaded`,
             )}
             buttonLabel={pick('Pilih PDF', 'Choose PDF')}
-            ariaLabel={pick('Pilih 1 file PDF untuk dikompres', 'Choose 1 PDF file to compress')}
           />
           <div className="flex justify-center">
             <PrivacyBadge />

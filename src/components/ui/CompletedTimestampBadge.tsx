@@ -1,4 +1,6 @@
 import { Clock } from 'lucide-react'
+import { useEffect } from 'react'
+import { announce } from '../../core/announce'
 import { formatCompletedTimestamp } from '../../core/format'
 import { useLocale } from '../../core/preferences'
 
@@ -18,6 +20,14 @@ export function CompletedTimestampBadge({
   testId = 'completed-timestamp-badge',
 }: CompletedTimestampBadgeProps) {
   const { locale } = useLocale()
+
+  const time = timestamp instanceof Date ? timestamp.getTime() : timestamp
+
+  useEffect(() => {
+    if (time) announce(locale === 'en' ? 'Done. The result is ready.' : 'Selesai. Hasilnya sudah siap.')
+    // Only a new result is worth announcing, not a language change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [time])
 
   if (timestamp === null || timestamp === undefined) {
     return null

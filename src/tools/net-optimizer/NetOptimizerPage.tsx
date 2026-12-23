@@ -10,7 +10,7 @@ import {
   Terminal,
   Wifi,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -114,13 +114,6 @@ export default function NetOptimizerPage() {
   )
   const [presetBadgeKey, setPresetBadgeKey] = useState<'doh' | 'profile' | null>(null)
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Network Optimizer & OS Script Generator — JunNet | JunTools'
-        : 'Network Optimizer & OS Script Generator — JunNet | JunTools'
-  }, [locale])
 
   const regDomain = useMemo(() => getWifiRegDomain(consent.regionCode), [consent.regionCode])
   const bandChannels = useMemo(

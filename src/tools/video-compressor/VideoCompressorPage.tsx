@@ -15,7 +15,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -92,13 +92,6 @@ export default function VideoCompressorPage() {
 
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
   const wakeLockActive = useWakeLock(isCompressing)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Video Compressor (FFmpeg WASM) — JunPicts / JunVids | JunTools'
-        : 'Video Compressor (FFmpeg WASM) — JunPicts / JunVids | JunTools'
-  }, [locale])
 
   const getPresetText = (key: VideoCompressionPreset) => {
     if (key === 'wa') {
@@ -261,7 +254,6 @@ export default function VideoCompressorPage() {
               'MP4 · MOV · WebM · MKV → MP4 (H.264) · 1 file per sesi untuk stabilitas RAM',
               'MP4 · MOV · WebM · MKV → MP4 (H.264) · 1 file per session for memory stability',
             )}
-            ariaLabel={pick('Pilih satu file video untuk dikompresi', 'Choose one video file to compress')}
           />
           <div className="flex justify-center">
             <PrivacyBadge />

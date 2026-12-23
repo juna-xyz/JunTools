@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -59,7 +59,7 @@ const CUSTOM_WIDTH_PRESETS: ReadonlyArray<{ value: number | null; label: string 
 ]
 
 export default function ImageCompressorPage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const {
     items,
     completedItems,
@@ -96,13 +96,6 @@ export default function ImageCompressorPage() {
   const wakeLockActive = useWakeLock(isCompressing || isZipping)
 
   useClipboardPaste(addFiles, !isCompressing)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Image Compressor — JunPicts | JunTools'
-        : 'Image Compressor — JunPicts | JunTools'
-  }, [locale])
 
   const presetOptions: ReadonlyArray<{
     value: CompressorPreset
@@ -259,7 +252,6 @@ export default function ImageCompressorPage() {
               'JPG · PNG · WebP · HEIC · Preset Balanced, LMS-Ready, & Custom',
               'JPG · PNG · WebP · HEIC · Balanced, LMS-Ready & Custom presets',
             )}
-            ariaLabel={pick('Pilih atau tarik gambar untuk dikompresi', 'Choose or drop images to compress')}
           />
           <div className="flex justify-center">
             {importProgress ? <ImportStatus progress={importProgress} /> : <PrivacyBadge />}

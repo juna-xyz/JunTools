@@ -8,7 +8,6 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
-import { useEffect } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -22,7 +21,7 @@ import { useT } from '../../core/preferences'
 import { useSplitPdf } from './hooks/useSplitPdf'
 
 export default function SplitPdfPage() {
-  const { locale, pick } = useT()
+  const { pick } = useT()
   const {
     pdf,
     mode,
@@ -45,13 +44,6 @@ export default function SplitPdfPage() {
     reset,
     downloadResult,
   } = useSplitPdf()
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Split & Extract PDF — JunFiles | JunTools'
-        : 'Split & Extract PDF — JunFiles | JunTools'
-  }, [locale])
 
   const applyOddPages = () => {
     if (!pdf) return
@@ -122,10 +114,6 @@ export default function SplitPdfPage() {
             subtitle={pick(
               'PDF · Extract rentang (1-3, 5, 8-10) atau Split All Pages ke .zip',
               'PDF · Extract ranges (1-3, 5, 8-10) or Split All Pages into .zip',
-            )}
-            ariaLabel={pick(
-              'Pilih satu file PDF untuk dipisahkan',
-              'Choose one PDF file to split',
             )}
           />
           <div className="flex justify-center">

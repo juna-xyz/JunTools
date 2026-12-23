@@ -60,13 +60,6 @@ export default function NetInspectorPage() {
   const traceAbortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Subnet/CIDR & Client Privacy Inspector — JunNet | JunTools'
-        : 'Subnet/CIDR & Client Privacy Inspector — JunNet | JunTools'
-  }, [locale])
-
-  useEffect(() => {
     return () => {
       traceAbortRef.current?.abort()
     }

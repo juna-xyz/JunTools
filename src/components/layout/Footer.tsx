@@ -142,18 +142,28 @@ export function Footer() {
         {/* Bottom colophon strip */}
         <div className="flex flex-col items-start justify-between gap-2 text-xs text-[#71717A] sm:flex-row sm:items-center">
           <p>
-            <span className="font-medium text-[#A1A1AA]">JunTools v3.0</span> ·{' '}
+            <span className="font-medium text-[#A1A1AA]">JunTools v{import.meta.env.VITE_APP_VERSION}</span> ·{' '}
             <span className="font-mono">juntools.vercel.app</span> —{' '}
             {pick('4 Sub-Suite · 100% lokal di browser.', '4 Sub-Suites · 100% client-side in your browser.')}
           </p>
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center font-mono text-[#71717A] transition-colors hover:text-[#F4F4F5] sm:min-h-0"
-          >
-            juna-xyz/JunTools
-          </a>
+          <div className="flex flex-wrap items-center gap-x-4">
+            <a
+              href="/licenses/THIRD-PARTY-NOTICES.txt"
+              target="_blank"
+              rel="noopener"
+              className="inline-flex min-h-[44px] items-center text-[#A1A1AA] transition-colors hover:text-[#F4F4F5] sm:min-h-0"
+            >
+              {pick('Lisensi pihak ketiga', 'Third-party licences')}
+            </a>
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center font-mono text-[#A1A1AA] transition-colors hover:text-[#F4F4F5] sm:min-h-0"
+            >
+              juna-xyz/JunTools
+            </a>
+          </div>
         </div>
       </div>
     </footer>

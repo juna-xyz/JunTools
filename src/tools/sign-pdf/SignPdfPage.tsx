@@ -109,10 +109,6 @@ export default function SignPdfPage() {
   const creatorRef = useRef<HTMLDivElement | null>(null)
   const previewRef = useRef<HTMLDivElement | null>(null)
 
-  useEffect(() => {
-    document.title = pick('Tanda Tangan PDF — JunFiles | JunTools', 'Sign PDF — JunFiles | JunTools')
-  }, [pick])
-
   useEffect(() => () => pdf?.close(), [pdf])
   useEffect(() => () => { if (stamp) URL.revokeObjectURL(stamp.url) }, [stamp])
 
@@ -347,7 +343,6 @@ export default function SignPdfPage() {
             title={busy === 'loading' ? pick('Membuka PDF…', 'Opening the PDF…') : pick('Tarik PDF yang mau ditandatangani ke sini', 'Drop the PDF you want to sign here')}
             subtitle={pick('Surat, formulir, kontrak · diproses di browser, tidak di-upload', 'Letters, forms, contracts · processed in your browser, never uploaded')}
             buttonLabel={pick('Pilih PDF', 'Choose PDF')}
-            ariaLabel={pick('Pilih 1 file PDF untuk ditandatangani', 'Choose 1 PDF file to sign')}
           />
           <div className="flex justify-center">
             <PrivacyBadge />

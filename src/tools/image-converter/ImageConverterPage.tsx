@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
@@ -97,13 +97,6 @@ export default function ImageConverterPage() {
   const wakeLockActive = useWakeLock(isProcessing || isZipping)
 
   useClipboardPaste(addFiles, !isProcessing)
-
-  useEffect(() => {
-    document.title =
-      locale === 'en'
-        ? 'Image Converter (HEIC, WebP, PNG, JPG) — JunPicts | JunTools'
-        : 'Image Converter (HEIC, WebP, PNG, JPG) — JunPicts | JunTools'
-  }, [locale])
 
   const hasItems = items.length > 0
   const isLosslessPng = settings.outputMime === 'image/png'
@@ -236,7 +229,6 @@ export default function ImageConverterPage() {
               `Drop HEIC, WebP, AVIF, PNG, or JPG images here, or paste with ${getPasteShortcutLabel()}`,
             )}
             subtitle="HEIC · HEIF · WebP · AVIF · BMP · GIF · JPG · PNG"
-            ariaLabel={pick('Pilih atau tarik gambar untuk dikonversi', 'Choose or drop images to convert')}
           />
           <div className="flex justify-center">
             {importProgress ? <ImportStatus progress={importProgress} /> : <PrivacyBadge />}
