@@ -28,9 +28,12 @@ import { formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
+import { canEncodeWebp } from '../../core/webp-support'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
-import { SizeLimitControl, TargetMissNote, TargetResultLine } from './components/SizeLimitControl'
+import { ImportStatus, ItemNotes, WebpFallbackNote } from './components/BatchNotes'
+import { SizeLimitControl, TargetResultLine } from './components/SizeLimitControl'
 import { useImageCompressor } from './hooks/useImageCompressor'
+import { formatSizeDelta } from './image-batch'
 import {
   COMPRESSOR_QUICK_PRESETS,
   formatSizeLimit,
@@ -55,45 +58,41 @@ const CUSTOM_WIDTH_PRESETS: ReadonlyArray<{ value: number | null; label: string 
   { value: 1080, label: '1080px' },
 ]
 
-function formatDeltaBadge(inputBytes: number, outputBytes: number): { text: string; saved: boolean } {
-  if (inputBytes <= 0) return { text: '0%', saved: false }
-  const pct = Math.round(((outputBytes - inputBytes) / inputBytes) * 100)
-  if (pct < 0) return { text: `${pct}%`, saved: true }
-  if (pct > 0) return { text: `+${pct}%`, saved: false }
-  return { text: '0%', saved: false }
-}
-
 export default function ImageCompressorPage() {
   const { locale, pick } = useT()
   const {
     items,
     completedItems,
+    targetItems,
+    pendingCount,
     completedAt,
     rejectedFiles,
     settings,
     outputBaseName,
     setOutputBaseName,
     totals,
-    isImporting,
-    isCompressing,
+    importProgress,
+    isProcessing: isCompressing,
     isZipping,
     progress,
-    workerError,
+    error,
     addFiles,
     removeItem,
     updateSettings,
     dismissRejected,
     clearRejected,
     clearAll,
-    compressAll,
-    cancelCompression,
-    getPredictedItemExt,
+    processAll: compressAll,
+    cancelProcessing: cancelCompression,
+    getItemMime,
+    getItemExt,
     getOutputFileName,
     downloadSingle,
-    downloadAllZip,
+    downloadResults,
   } = useImageCompressor()
 
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
+  const isImporting = importProgress !== null
   const wakeLockActive = useWakeLock(isCompressing || isZipping)
 
   useClipboardPaste(addFiles, !isCompressing)
@@ -123,26 +122,21 @@ export default function ImageCompressorPage() {
     {
       value: 'custom',
       label: 'Custom',
-      spec: pick('Atur kualitas & lebar maksimal sendiri', 'Set custom quality & max width'),
+      spec: pick('Atur kualitas & ukuran maksimal sendiri', 'Set your own quality & max size'),
     },
   ]
 
   const hasItems = items.length > 0
   const isBatch = items.length > 1
   const singleItem = items.length === 1 ? items[0] : null
-  const singleTargetExt = singleItem
-    ? getPredictedItemExt(singleItem)
-    : settings.formatStrategy === 'image/webp'
-      ? 'webp'
-      : 'jpg'
   const singleFallback = singleItem
     ? extractBaseName(singleItem.name) || 'juntools-compressed'
     : 'juntools-compressed'
-  const batchExts = isBatch ? new Set(items.map((item) => getPredictedItemExt(item))) : null
-  const batchItemExt = isBatch ? getPredictedItemExt(items[0]) : undefined
-  const hasMixedAutoExts = Boolean(
-    isBatch && settings.formatStrategy === 'auto' && batchExts && batchExts.size > 1,
-  )
+  const outputExts = [...new Set(items.map(getItemExt))]
+  const totalDelta = formatSizeDelta(totals.completedInputBytes, totals.completedOutputBytes)
+  const savedBytes = totals.completedInputBytes - totals.completedOutputBytes
+  const hasOneResult = completedItems.length === 1
+  const canDownload = completedItems.length > 0 && pendingCount === 0 && !isCompressing
   const quickPresetOptions: ReadonlyArray<PresetChipOption<CompressorQuickPresetId>> = [
     {
       id: 'wa',
@@ -181,8 +175,8 @@ export default function ImageCompressorPage() {
         categoryLabel={pick('Gambar', 'Images')}
         title="Image Compressor"
         description={pick(
-          'Kompresi batch JPG, PNG, WebP, & HEIC di Web Worker dengan metrik penghematan ukuran real-time.',
-          'Batch compress JPG, PNG, WebP & HEIC in a Web Worker with real-time size-savings metrics.',
+          'Kompresi batch JPG, PNG, WebP, & HEIC langsung di browser, lengkap dengan penghematan per foto.',
+          'Batch compress JPG, PNG, WebP & HEIC right in your browser, with the savings shown per photo.',
         )}
         rightSlot={
           hasItems ? (
@@ -240,13 +234,13 @@ export default function ImageCompressorPage() {
         </section>
       )}
 
-      {workerError && (
+      {error && (
         <div
           role="alert"
           className="flex items-center gap-2.5 rounded-lg border border-red-500/25 bg-[#111216] px-3.5 py-3 text-xs text-[#F4F4F5]"
         >
           <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
-          <span>{workerError}</span>
+          <span>{error}</span>
         </div>
       )}
 
@@ -268,7 +262,7 @@ export default function ImageCompressorPage() {
             ariaLabel={pick('Pilih atau tarik gambar untuk dikompresi', 'Choose or drop images to compress')}
           />
           <div className="flex justify-center">
-            <PrivacyBadge />
+            {importProgress ? <ImportStatus progress={importProgress} /> : <PrivacyBadge />}
           </div>
         </section>
       ) : (
@@ -282,7 +276,7 @@ export default function ImageCompressorPage() {
                   `Mengompresi ${progress.current} dari ${progress.total}...`,
                   `Compressing ${progress.current} of ${progress.total}...`,
                 )}
-                sublabel={progress.fileName || pick('Memproses di Web Worker', 'Processing in Web Worker')}
+                sublabel={progress.fileName || pick('Menyiapkan…', 'Preparing…')}
               />
               <WakeLockNotice active={wakeLockActive} />
             </div>
@@ -301,12 +295,12 @@ export default function ImageCompressorPage() {
                       `${completedItems.length} image(s) compressed`,
                     )}
                   </p>
-                  {totals.savingsPercent > 0 && (
+                  {savedBytes > 0 && (
                     <span
                       data-testid="compressor-total-savings"
                       className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-xs font-medium text-emerald-400"
                     >
-                      -{totals.savingsPercent}%
+                      {totalDelta}
                     </span>
                   )}
                   <CompletedTimestampBadge timestamp={completedAt} />
@@ -314,10 +308,14 @@ export default function ImageCompressorPage() {
                 <p className="font-mono text-xs tabular-nums text-[#A1A1AA]">
                   {formatBytes(totals.completedInputBytes)} →{' '}
                   <span className="text-[#F4F4F5]">{formatBytes(totals.completedOutputBytes)}</span>
-                  {totals.savedBytes > 0 && (
+                  {savedBytes !== 0 && (
                     <span className="text-[#71717A]">
                       {' '}
-                      ({pick('hemat', 'saved')} {formatBytes(totals.savedBytes)})
+                      (
+                      {savedBytes > 0
+                        ? `${pick('hemat', 'saved')} ${formatBytes(savedBytes)}`
+                        : `+${formatBytes(-savedBytes)}`}
+                      )
                     </span>
                   )}
                 </p>
@@ -334,15 +332,21 @@ export default function ImageCompressorPage() {
                 type="button"
                 id="compressor-download-zip-btn"
                 disabled={isZipping}
-                onClick={downloadAllZip}
+                onClick={downloadResults}
                 className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50 sm:min-h-[36px]"
               >
                 {isZipping ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                ) : hasOneResult ? (
+                  <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 ) : (
                   <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 )}
-                <span>Download All (.zip)</span>
+                <span>
+                  {hasOneResult
+                    ? pick('Unduh', 'Download')
+                    : pick('Unduh Semua (.zip)', 'Download All (.zip)')}
+                </span>
               </button>
             </div>
           )}
@@ -355,12 +359,7 @@ export default function ImageCompressorPage() {
                   <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
                     {items.length} {pick('gambar', 'images')} · {formatBytes(totals.inputBytes)}
                   </span>
-                  {isImporting && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
-                      <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} aria-hidden="true" />
-                      <span>{pick('memuat…', 'loading…')}</span>
-                    </span>
-                  )}
+                  {importProgress && <ImportStatus progress={importProgress} />}
                 </div>
 
                 <button
@@ -390,9 +389,7 @@ export default function ImageCompressorPage() {
 
               <ul data-testid="compressor-item-list" className="space-y-2">
                 {items.map((item) => {
-                  const badge = item.output
-                    ? formatDeltaBadge(item.size, item.output.size)
-                    : null
+                  const badge = item.output ? formatSizeDelta(item.size, item.output.size) : null
 
                   return (
                     <li
@@ -404,9 +401,7 @@ export default function ImageCompressorPage() {
                         <div
                           data-theme-preserve="dark"
                           className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/[0.06] ${
-                            item.sourceMime === 'image/png' || item.sourceMime === 'image/webp'
-                              ? 'checker-preview'
-                              : 'bg-[#0A0A0C]'
+                            item.hasTransparency ? 'checker-preview' : 'bg-[#0A0A0C]'
                           }`}
                         >
                           <img
@@ -430,12 +425,12 @@ export default function ImageCompressorPage() {
                               <span
                                 data-testid="compressor-item-delta"
                                 className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${
-                                  badge.saved
+                                  badge.startsWith('-')
                                     ? 'border border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
                                     : 'border border-white/[0.08] bg-[#17191F] text-[#A1A1AA]'
                                 }`}
                               >
-                                {badge.text}
+                                {badge}
                               </span>
                             )}
                           </div>
@@ -460,9 +455,12 @@ export default function ImageCompressorPage() {
                           </div>
 
                           {item.error && <p className="text-[11px] text-red-400">{item.error}</p>}
-                          {item.output?.metTarget === false && settings.targetBytes !== null && (
-                            <TargetMissNote limitBytes={settings.targetBytes} />
-                          )}
+                          <ItemNotes
+                            item={item}
+                            mime={getItemMime(item)}
+                            targetBytes={settings.targetBytes}
+                            explainGrowth
+                          />
                         </div>
                       </div>
 
@@ -625,10 +623,10 @@ export default function ImageCompressorPage() {
                         />
                       </div>
 
-                      <div className="space-y-1.5">
-                        <span className="block text-[11px] font-medium text-[#A1A1AA]">
-                          {pick('Lebar Maksimal', 'Max Width')}
-                        </span>
+                      <fieldset className="space-y-1.5">
+                        <legend className="text-[11px] font-medium text-[#A1A1AA]">
+                          {pick('Maksimal Sisi Terpanjang', 'Max Longest Side')}
+                        </legend>
                         <div className="grid grid-cols-2 gap-1.5">
                           {CUSTOM_WIDTH_PRESETS.map((w) => {
                             const active = settings.customMaxWidth === w.value
@@ -636,6 +634,7 @@ export default function ImageCompressorPage() {
                               <button
                                 key={w.label}
                                 type="button"
+                                aria-pressed={active}
                                 disabled={isCompressing}
                                 onClick={() => updateSettings({ customMaxWidth: w.value })}
                                 className={`min-h-[44px] rounded border font-mono text-[11px] transition-colors sm:min-h-[30px] ${
@@ -649,7 +648,7 @@ export default function ImageCompressorPage() {
                             )
                           })}
                         </div>
-                      </div>
+                      </fieldset>
                     </div>
                   )}
 
@@ -688,12 +687,16 @@ export default function ImageCompressorPage() {
                         )
                       })}
                     </div>
-                    <p className="font-mono text-[10px] text-[#71717A]">
-                      {pick(
-                        'Mode Auto menjaga transparansi PNG lewat WebP dan mengompresi foto ke JPG.',
-                        'Auto preserves PNG transparency via WebP and compresses photos to JPG.',
-                      )}
-                    </p>
+                    {canEncodeWebp() ? (
+                      <p className="font-mono text-[10px] text-[#71717A]">
+                        {pick(
+                          'Auto: foto JPG, HEIC, dan BMP jadi JPG; PNG, WebP, AVIF, dan GIF jadi WebP supaya transparansinya tetap.',
+                          'Auto: JPG, HEIC, and BMP photos become JPG; PNG, WebP, AVIF, and GIF become WebP to keep transparency.',
+                        )}
+                      </p>
+                    ) : (
+                      settings.formatStrategy !== 'image/jpeg' && <WebpFallbackNote />
+                    )}
                   </fieldset>
 
                   <FilenameInput
@@ -701,18 +704,18 @@ export default function ImageCompressorPage() {
                     testId="compress-img-filename-input"
                     value={outputBaseName}
                     onChange={setOutputBaseName}
-                    extension={isBatch ? 'zip' : singleTargetExt}
+                    extension={singleItem ? getItemExt(singleItem) : 'zip'}
                     fallbackBase={isBatch ? 'juntools-compressed' : singleFallback}
                     timestampDate={completedAt ? new Date(completedAt) : undefined}
                     disabled={isCompressing}
                     batchCount={isBatch ? items.length : undefined}
-                    batchItemExt={batchItemExt}
+                    batchItemExt={isBatch ? outputExts[0] : undefined}
                     extraHint={
                       isBatch
-                        ? hasMixedAutoExts
+                        ? outputExts.length > 1
                           ? pick(
-                              'Kosongkan untuk menjaga nama asli; mode Auto memakai .webp (PNG/WebP) & .jpg (foto).',
-                              'Leave blank to keep original names; Auto uses .webp (PNG/WebP) & .jpg (photos).',
+                              `Kosongkan untuk menjaga nama asli; ekstensi mengikuti format tiap foto (.${outputExts.join(', .')}).`,
+                              `Leave blank to keep original names; the extension follows each photo's format (.${outputExts.join(', .')}).`,
                             )
                           : pick(
                               'Kosongkan untuk menjaga nama asli tiap file; isi nama baru untuk penomoran otomatis (-01, -02, …).',
@@ -739,8 +742,8 @@ export default function ImageCompressorPage() {
                     ) : (
                       <span>
                         {pick(
-                          `Kompres ${items.length} Gambar`,
-                          `Compress ${items.length} Image(s)`,
+                          `Kompres ${targetItems.length} Gambar`,
+                          `Compress ${targetItems.length} Image(s)`,
                         )}
                       </span>
                     )}
@@ -756,6 +759,12 @@ export default function ImageCompressorPage() {
                       <span>{pick('Batalkan', 'Cancel')}</span>
                     </button>
                   )}
+                  <p className="text-[10px] leading-relaxed text-[#71717A]">
+                    {pick(
+                      'Info foto (EXIF, lokasi, tanggal) tidak ikut tersimpan, kecuali pada file yang dipakai apa adanya karena sudah optimal.',
+                      'Photo info (EXIF, location, date) is not saved, except in files kept unchanged because they are already optimal.',
+                    )}
+                  </p>
                 </div>
               </div>
             </aside>
@@ -765,7 +774,7 @@ export default function ImageCompressorPage() {
             summary={`${items.length} ${pick('gambar', 'images')} · ${formatBytes(totals.inputBytes)}`}
             subsummary={
               completedItems.length > 0
-                ? `${totals.savingsPercent > 0 ? `-${totals.savingsPercent}% · ` : ''}${formatBytes(totals.completedOutputBytes)}${
+                ? `${totalDelta} · ${formatBytes(totals.completedOutputBytes)}${
                     totals.missedTargetCount > 0
                       ? pick(` · ${totals.missedTargetCount} lewat batas`, ` · ${totals.missedTargetCount} over limit`)
                       : ''
@@ -773,13 +782,13 @@ export default function ImageCompressorPage() {
                 : presetLabel
             }
             actionLabel={
-              completedItems.length > 0 && !isCompressing
-                ? pick('Unduh ZIP', 'Download ZIP')
-                : pick(`Kompres (${items.length})`, `Compress (${items.length})`)
+              canDownload
+                ? hasOneResult
+                  ? pick('Unduh', 'Download')
+                  : pick('Unduh ZIP', 'Download ZIP')
+                : pick(`Kompres (${targetItems.length})`, `Compress (${targetItems.length})`)
             }
-            onAction={
-              completedItems.length > 0 && !isCompressing ? downloadAllZip : compressAll
-            }
+            onAction={canDownload ? downloadResults : compressAll}
             disabled={isImporting || items.length === 0 || isZipping}
             isLoading={isCompressing || isZipping}
             loadingLabel={isZipping ? 'ZIP…' : pick('Kompres…', 'Compress…')}

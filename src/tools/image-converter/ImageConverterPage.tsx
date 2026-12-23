@@ -30,10 +30,12 @@ import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import type { OutputImageMime } from '../../workers/image-process.types'
 import {
-  SizeLimitControl,
-  TargetMissNote,
-  TargetResultLine,
-} from '../image-compressor/components/SizeLimitControl'
+  ImportStatus,
+  ItemNotes,
+  WebpFallbackNote,
+} from '../image-compressor/components/BatchNotes'
+import { SizeLimitControl, TargetResultLine } from '../image-compressor/components/SizeLimitControl'
+import { formatNames, formatSizeDelta } from '../image-compressor/image-batch'
 import { formatSizeLimit } from '../image-compressor/types'
 import { useClipboardPaste } from '../jpg-to-pdf/hooks/useClipboardPaste'
 import { useImageConverter } from './hooks/useImageConverter'
@@ -57,48 +59,41 @@ const RESIZE_OPTIONS: ReadonlyArray<{ value: ResizeOption; label: string }> = [
   { value: '1280', label: '1280px' },
 ]
 
-function formatShortTarget(mime: OutputImageMime): string {
-  if (mime === 'image/png') return 'PNG'
-  if (mime === 'image/webp') return 'WebP'
-  return 'JPG'
-}
-
-function mimeToExt(mime: OutputImageMime): string {
-  if (mime === 'image/png') return 'png'
-  if (mime === 'image/webp') return 'webp'
-  return 'jpg'
-}
-
 export default function ImageConverterPage() {
   const { locale, pick } = useT()
   const {
     items,
     completedItems,
+    targetItems,
+    pendingCount,
     completedAt,
     rejectedFiles,
     settings,
     outputBaseName,
     setOutputBaseName,
     totals,
-    isImporting,
+    importProgress,
     isProcessing,
     isZipping,
     progress,
-    workerError,
+    error,
     addFiles,
     removeItem,
     updateSettings,
     dismissRejected,
     clearRejected,
     clearAll,
-    convertAll,
+    processAll: convertAll,
     cancelProcessing,
+    getItemMime,
+    getItemExt,
     getOutputFileName,
     downloadSingle,
-    downloadAllZip,
+    downloadResults,
   } = useImageConverter()
 
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false)
+  const isImporting = importProgress !== null
   const wakeLockActive = useWakeLock(isProcessing || isZipping)
 
   useClipboardPaste(addFiles, !isProcessing)
@@ -112,10 +107,13 @@ export default function ImageConverterPage() {
 
   const hasItems = items.length > 0
   const isLosslessPng = settings.outputMime === 'image/png'
-  const targetExt = mimeToExt(settings.outputMime)
+  const outputExts = [...new Set(items.map(getItemExt))]
+  // What the photos really become: Safari cannot write WebP
+  const targetLabel = formatNames(items.map(getItemMime))
+  const hasOneResult = completedItems.length === 1
+  const canDownload = completedItems.length > 0 && pendingCount === 0 && !isProcessing
   const isBatch = items.length > 1
   const singleItem = items.length === 1 ? items[0] : null
-  const singleExt = singleItem?.output ? mimeToExt(singleItem.output.mime) : targetExt
   const singleFallback = singleItem
     ? extractBaseName(singleItem.name) || 'juntools-converted'
     : 'juntools-converted'
@@ -215,13 +213,13 @@ export default function ImageConverterPage() {
         </section>
       )}
 
-      {workerError && (
+      {error && (
         <div
           role="alert"
           className="flex items-center gap-2.5 rounded-lg border border-red-500/25 bg-[#111216] px-3.5 py-3 text-xs text-[#F4F4F5]"
         >
           <AlertCircle className="h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
-          <span>{workerError}</span>
+          <span>{error}</span>
         </div>
       )}
 
@@ -241,7 +239,7 @@ export default function ImageConverterPage() {
             ariaLabel={pick('Pilih atau tarik gambar untuk dikonversi', 'Choose or drop images to convert')}
           />
           <div className="flex justify-center">
-            <PrivacyBadge />
+            {importProgress ? <ImportStatus progress={importProgress} /> : <PrivacyBadge />}
           </div>
         </section>
       ) : (
@@ -256,7 +254,7 @@ export default function ImageConverterPage() {
                   `Mengonversi ${progress.current} dari ${progress.total}...`,
                   `Converting ${progress.current} of ${progress.total}...`,
                 )}
-                sublabel={progress.fileName || pick('Memproses di Web Worker', 'Processing in Web Worker')}
+                sublabel={progress.fileName || pick('Menyiapkan…', 'Preparing…')}
               />
               <WakeLockNotice active={wakeLockActive} />
             </div>
@@ -271,8 +269,8 @@ export default function ImageConverterPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-medium text-[#F4F4F5]">
                     {pick(
-                      `${completedItems.length} gambar selesai dikonversi ke ${formatShortTarget(settings.outputMime)}`,
-                      `${completedItems.length} image(s) converted to ${formatShortTarget(settings.outputMime)}`,
+                      `${completedItems.length} gambar selesai dikonversi ke ${formatNames(completedItems.map(getItemMime))}`,
+                      `${completedItems.length} image(s) converted to ${formatNames(completedItems.map(getItemMime))}`,
                     )}
                   </p>
                   <CompletedTimestampBadge timestamp={completedAt} />
@@ -295,15 +293,21 @@ export default function ImageConverterPage() {
                 type="button"
                 id="converter-download-zip-btn"
                 disabled={isZipping}
-                onClick={downloadAllZip}
+                onClick={downloadResults}
                 className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50 sm:min-h-[36px]"
               >
                 {isZipping ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                ) : hasOneResult ? (
+                  <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 ) : (
                   <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 )}
-                <span>{pick('Download All (.zip)', 'Download All (.zip)')}</span>
+                <span>
+                  {hasOneResult
+                    ? pick('Unduh', 'Download')
+                    : pick('Unduh Semua (.zip)', 'Download All (.zip)')}
+                </span>
               </button>
             </div>
           )}
@@ -316,12 +320,7 @@ export default function ImageConverterPage() {
                   <span className="font-mono text-xs tabular-nums text-[#F4F4F5]">
                     {items.length} {pick('gambar', 'images')} · {formatBytes(totals.inputBytes)}
                   </span>
-                  {isImporting && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#A1A1AA]">
-                      <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} aria-hidden="true" />
-                      <span>{pick('memuat…', 'loading…')}</span>
-                    </span>
-                  )}
+                  {importProgress && <ImportStatus progress={importProgress} />}
                 </div>
 
                 <button
@@ -351,9 +350,7 @@ export default function ImageConverterPage() {
 
               <ul data-testid="converter-item-list" className="space-y-2">
                 {items.map((item) => {
-                  const delta = item.output
-                    ? compareByteSizes(item.size, item.output.size, locale)
-                    : null
+                  const delta = item.output ? formatSizeDelta(item.size, item.output.size) : null
 
                   return (
                     <li
@@ -365,9 +362,7 @@ export default function ImageConverterPage() {
                         <div
                           data-theme-preserve="dark"
                           className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/[0.06] ${
-                            item.sourceMime === 'image/png' || item.sourceMime === 'image/webp'
-                              ? 'checker-preview'
-                              : 'bg-[#0A0A0C]'
+                            item.hasTransparency ? 'checker-preview' : 'bg-[#0A0A0C]'
                           }`}
                         >
                           <img
@@ -404,26 +399,24 @@ export default function ImageConverterPage() {
                                 </span>
                                 <span
                                   className={
-                                    delta.direction === 'smaller'
-                                      ? 'text-emerald-400'
-                                      : 'text-[#A1A1AA]'
+                                    delta.startsWith('-') ? 'text-emerald-400' : 'text-[#A1A1AA]'
                                   }
                                 >
-                                  ({delta.direction === 'smaller'
-                                    ? `-${delta.percentChange}%`
-                                    : delta.direction === 'larger'
-                                      ? `+${delta.percentChange}%`
-                                      : '0%'}
-                                  )
+                                  ({delta})
+                                </span>
+                                <span>
+                                  {item.output.width}×{item.output.height}
                                 </span>
                               </>
                             )}
                           </div>
 
                           {item.error && <p className="text-[11px] text-red-400">{item.error}</p>}
-                          {item.output?.metTarget === false && settings.targetBytes !== null && (
-                            <TargetMissNote limitBytes={settings.targetBytes} />
-                          )}
+                          <ItemNotes
+                            item={item}
+                            mime={getItemMime(item)}
+                            targetBytes={settings.targetBytes}
+                          />
                         </div>
                       </div>
 
@@ -472,7 +465,7 @@ export default function ImageConverterPage() {
                     {pick('Pengaturan Output', 'Output Settings')}
                   </h2>
                   <span className="font-mono text-[11px] text-[#71717A]">
-                    {formatShortTarget(settings.outputMime)}
+                    {targetLabel}
                     {limitLabel}
                   </span>
                 </div>
@@ -504,7 +497,7 @@ export default function ImageConverterPage() {
                         {pick('Pengaturan Output', 'Output Settings')}
                       </p>
                       <p className="truncate font-mono text-[11px] text-[#71717A]">
-                        {formatShortTarget(settings.outputMime)} ·{' '}
+                        {targetLabel} ·{' '}
                         {isLosslessPng ? 'Lossless' : `${settings.qualityPercent}%`} ·{' '}
                         {settings.resize === 'original' ? 'Original' : `Max ${settings.resize}px`}
                         {limitLabel}
@@ -555,6 +548,7 @@ export default function ImageConverterPage() {
                         )}
                       </p>
                     )}
+                    {settings.outputMime === 'image/webp' && <WebpFallbackNote />}
                   </fieldset>
 
                   {/* Quality Slider (50% - 100%) */}
@@ -635,12 +629,12 @@ export default function ImageConverterPage() {
                     testId="convert-filename-input"
                     value={outputBaseName}
                     onChange={setOutputBaseName}
-                    extension={isBatch ? 'zip' : singleExt}
+                    extension={singleItem ? getItemExt(singleItem) : 'zip'}
                     fallbackBase={isBatch ? 'juntools-converted' : singleFallback}
                     timestampDate={completedAt ? new Date(completedAt) : undefined}
                     disabled={isProcessing}
                     batchCount={isBatch ? items.length : undefined}
-                    batchItemExt={isBatch ? targetExt : undefined}
+                    batchItemExt={isBatch ? outputExts[0] : undefined}
                     extraHint={
                       isBatch
                         ? pick(
@@ -669,8 +663,8 @@ export default function ImageConverterPage() {
                     ) : (
                       <span>
                         {pick(
-                          `Konversi ${items.length} Gambar ke ${formatShortTarget(settings.outputMime)}`,
-                          `Convert ${items.length} Image(s) to ${formatShortTarget(settings.outputMime)}`,
+                          `Konversi ${targetItems.length} Gambar ke ${targetLabel}`,
+                          `Convert ${targetItems.length} Image(s) to ${targetLabel}`,
                         )}
                       </span>
                     )}
@@ -686,6 +680,12 @@ export default function ImageConverterPage() {
                       <span>{pick('Batalkan', 'Cancel')}</span>
                     </button>
                   )}
+                  <p className="text-[10px] leading-relaxed text-[#71717A]">
+                    {pick(
+                      'Info foto (EXIF, lokasi, tanggal) tidak ikut tersimpan di file hasil.',
+                      'Photo info (EXIF, location, date) is not saved in the converted file.',
+                    )}
+                  </p>
                 </div>
               </div>
             </aside>
@@ -703,19 +703,16 @@ export default function ImageConverterPage() {
                       totals.missedTargetCount > 0 ? ` · ${totals.missedTargetCount} over limit` : ''
                     }`,
                   )
-                : `Output ${formatShortTarget(settings.outputMime)}${limitLabel}`
+                : `Output ${targetLabel}${limitLabel}`
             }
             actionLabel={
-              completedItems.length > 0 && !isProcessing
-                ? pick('Unduh ZIP', 'Download ZIP')
-                : pick(
-                    `Konversi ${formatShortTarget(settings.outputMime)}`,
-                    `Convert to ${formatShortTarget(settings.outputMime)}`,
-                  )
+              canDownload
+                ? hasOneResult
+                  ? pick('Unduh', 'Download')
+                  : pick('Unduh ZIP', 'Download ZIP')
+                : pick(`Konversi (${targetItems.length})`, `Convert (${targetItems.length})`)
             }
-            onAction={
-              completedItems.length > 0 && !isProcessing ? downloadAllZip : convertAll
-            }
+            onAction={canDownload ? downloadResults : convertAll}
             disabled={isImporting || items.length === 0 || isZipping}
             isLoading={isProcessing || isZipping}
             loadingLabel={isZipping ? 'ZIP…' : pick('Proses…', 'Working…')}

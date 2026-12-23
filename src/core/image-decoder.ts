@@ -40,6 +40,8 @@ export interface SafariThumbnailResult {
   /** True when WebKit lacked `OffscreenCanvas` or `createImageBitmap` failed on this image. */
   usedMainThreadFallback: boolean
   hasTransparency: boolean
+  /** Not a single pixel was drawn. */
+  isEmpty: boolean
 }
 
 export interface HeicDecodeResult {
@@ -70,6 +72,8 @@ export interface MainThreadEncodeResult {
   height: number
   /** Present only when `targetBytes` was requested. */
   metTarget?: boolean
+  /** Present only when the quality had to drop to stay under `belowBytes`. */
+  loweredQuality?: number
 }
 
 const DEFAULT_THUMBNAIL_MAX_WIDTH = 320
@@ -299,16 +303,24 @@ function renderToHtmlCanvasBlob(
   })
 }
 
-function hasTransparentPixels(
+interface AlphaSummary {
+  hasTransparency: boolean
+  isEmpty: boolean
+}
+
+function readAlpha(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   width: number,
   height: number,
-): boolean {
+): AlphaSummary {
   const { data } = ctx.getImageData(0, 0, width, height)
+  let min = 255
+  let max = 0
   for (let i = 3; i < data.length; i += 4) {
-    if (data[i] < 255) return true
+    if (data[i] < min) min = data[i]
+    if (data[i] > max) max = data[i]
   }
-  return false
+  return { hasTransparency: min < 255, isEmpty: max === 0 }
 }
 
 async function renderThumbnailBlob(
@@ -316,11 +328,11 @@ async function renderThumbnailBlob(
   targetWidth: number,
   targetHeight: number,
   sourceMime: string,
-): Promise<{ blob: Blob; usedHtmlCanvas: boolean; hasTransparency: boolean }> {
+): Promise<{ blob: Blob; usedHtmlCanvas: boolean; alpha: AlphaSummary }> {
   const preserveAlpha = supportsAlphaChannel(sourceMime)
   const preferredMime: OutputImageMime = preserveAlpha ? 'image/webp' : 'image/jpeg'
   const fallbackMime: OutputImageMime = preserveAlpha ? 'image/png' : 'image/jpeg'
-  let hasTransparency = false
+  let alpha: AlphaSummary = { hasTransparency: false, isEmpty: false }
 
   if (!decoded.usedHtmlFallback && typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(targetWidth, targetHeight)
@@ -334,14 +346,14 @@ async function renderThumbnailBlob(
         ctx.imageSmoothingEnabled = true
         ctx.imageSmoothingQuality = 'high'
         ctx.drawImage(decoded.source, 0, 0, targetWidth, targetHeight)
-        hasTransparency = preserveAlpha && hasTransparentPixels(ctx, targetWidth, targetHeight)
+        if (preserveAlpha) alpha = readAlpha(ctx, targetWidth, targetHeight)
 
         try {
           const blob = await canvas.convertToBlob({ type: preferredMime, quality: 0.78 })
-          return { blob, usedHtmlCanvas: false, hasTransparency }
+          return { blob, usedHtmlCanvas: false, alpha }
         } catch {
           const blob = await canvas.convertToBlob({ type: fallbackMime, quality: 0.8 })
-          return { blob, usedHtmlCanvas: false, hasTransparency }
+          return { blob, usedHtmlCanvas: false, alpha }
         }
       }
     } catch {
@@ -361,11 +373,11 @@ async function renderThumbnailBlob(
     0,
     preserveAlpha
       ? (ctx) => {
-          hasTransparency = hasTransparentPixels(ctx, targetWidth, targetHeight)
+          alpha = readAlpha(ctx, targetWidth, targetHeight)
         }
       : undefined,
   )
-  return { blob, usedHtmlCanvas: true, hasTransparency }
+  return { blob, usedHtmlCanvas: true, alpha }
 }
 
 /** False when a browser reports a picture as loaded but draws nothing. */
@@ -491,7 +503,7 @@ export async function createSafariSafeThumbnail(
     const scale = naturalWidth > maxWidth ? maxWidth / naturalWidth : 1
     const target = clampCanvasDimensions(naturalWidth * scale, naturalHeight * scale)
 
-    const { blob: thumbnailBlob, usedHtmlCanvas, hasTransparency } = await renderThumbnailBlob(
+    const { blob: thumbnailBlob, usedHtmlCanvas, alpha } = await renderThumbnailBlob(
       decoded,
       target.width,
       target.height,
@@ -504,7 +516,7 @@ export async function createSafariSafeThumbnail(
       naturalWidth,
       naturalHeight,
       usedMainThreadFallback: decoded.usedHtmlFallback || usedHtmlCanvas || !canUseImageWorker(),
-      hasTransparency,
+      ...alpha,
     }
   } catch (err) {
     throw classifyImageDecodeError(err, { formatLabel })

@@ -60,6 +60,8 @@ export type ImageProcessWorkerResponse =
       outputHeight: number
       /** Present only when `targetBytes` was requested: false = smallest result still above target. */
       metTarget?: boolean
+      /** Present only when the quality had to drop to stay under `belowBytes`. */
+      loweredQuality?: number
     }
   | {
       type: 'item-error'

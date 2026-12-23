@@ -36,6 +36,7 @@ async function encodeSingleImage(
   width: number
   height: number
   metTarget?: boolean
+  loweredQuality?: number
 }> {
   const bitmap = await safeCreateImageBitmap(item.file)
 
@@ -101,6 +102,7 @@ async function encodeSingleImage(
       width: result.width,
       height: result.height,
       metTarget: result.metTarget,
+      loweredQuality: result.loweredQuality,
     }
   } finally {
     bitmap.close()
@@ -160,6 +162,7 @@ async function handleProcess(
           outputWidth: encoded.width,
           outputHeight: encoded.height,
           metTarget: encoded.metTarget,
+          loweredQuality: encoded.loweredQuality,
         },
         [encoded.bytes],
       )

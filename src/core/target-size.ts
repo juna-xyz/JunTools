@@ -116,14 +116,21 @@ export interface EncodeLimits {
   isCancelled?: () => boolean
 }
 
+export interface LimitedEncodeResult extends SizedEncodeResult {
+  /** Present only with `targetBytes`: false = smallest result still above it. */
+  metTarget?: boolean
+  /** Present only when the quality had to drop to stay under `belowBytes`. */
+  loweredQuality?: number
+}
+
 /** Encodes once at `quality`, or as often as it takes to respect the size limits. */
 export async function encodeWithinLimits(
   encode: (scale: number, quality: number) => Promise<SizedEncodeResult>,
   limits: EncodeLimits,
-): Promise<SizedEncodeResult & { metTarget?: boolean }> {
+): Promise<LimitedEncodeResult> {
   const { quality, targetBytes, minQuality, belowBytes, lossless, isCancelled } = limits
   const startQuality = clampUnit(quality, 0.1)
-  const result: SizedEncodeResult & { metTarget?: boolean } =
+  const result: LimitedEncodeResult =
     typeof targetBytes === 'number' && targetBytes > 0
       ? await encodeToFitBytes(encode, { targetBytes, startQuality, minQuality, lossless, isCancelled })
       : await encode(1, startQuality)
@@ -136,7 +143,9 @@ export async function encodeWithinLimits(
     keepPixels: true,
     isCancelled,
   })
-  return smaller.blob.size < belowBytes ? { ...smaller, metTarget: result.metTarget } : result
+  return smaller.blob.size < belowBytes
+    ? { ...smaller, metTarget: result.metTarget, loweredQuality: smaller.quality }
+    : result
 }
 
 /** Decimal KB (1 KB = 1000 B): stricter than 1024-based limits, so either portal definition passes. */
