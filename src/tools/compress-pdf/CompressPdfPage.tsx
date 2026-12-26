@@ -17,17 +17,13 @@ import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { downloadGenericBlob } from '../../core/download'
 import { extractBaseName } from '../../core/filename'
 import { formatBytes, formatTargetSize } from '../../core/format'
-import {
-  compressPdf,
-  MAX_COMPRESS_INPUT_BYTES,
-  type CompressProgress,
-  type CompressPdfResult,
-  type PhotoQuality,
-} from '../../core/pdf-compress'
+import type { CompressPdfResult, CompressProgress, PhotoQuality } from '../../core/pdf-compress'
 import { openPdfJsDocument, pdfBlob, PdfToolError, readPdfFile } from '../../core/pdf-render'
 import { useT } from '../../core/preferences'
 import { kbToBytes } from '../../core/target-size'
 import { useWakeLock } from '../../core/useWakeLock'
+
+const MAX_COMPRESS_INPUT_BYTES = 150 * 1024 * 1024
 
 type Mode = 'sharp' | 'target'
 type TargetChoice = '300' | '500' | '1000' | '2000' | 'custom'
@@ -120,6 +116,7 @@ export default function CompressPdfPage() {
     setError(null)
     setProgress({ phase: 'reading', done: 0, total: 1 })
     try {
+      const { compressPdf } = await import('../../core/pdf-compress')
       const { bytes, ...summary } = await compressPdf(pdf.bytes, {
         mode,
         photoQuality,

@@ -1,4 +1,3 @@
-import { degrees } from 'pdf-lib'
 import caveatLatinExtUrl from '../assets/fonts/caveat-latin-ext.woff2?url'
 import caveatLatinUrl from '../assets/fonts/caveat-latin.woff2?url'
 import dancingLatinExtUrl from '../assets/fonts/dancing-script-latin-ext.woff2?url'
@@ -86,6 +85,7 @@ export interface PdfStamp {
 
 /** Embeds transparent PNG stamps on top of the original (vector) page content. */
 export async function stampPngsOnPdf(pdfBytes: Uint8Array, stamps: readonly PdfStamp[]): Promise<Uint8Array> {
+  const { degrees } = await import('pdf-lib')
   const doc = await loadPdfLibDocument(pdfBytes)
   const embedded = new Map<Uint8Array, Awaited<ReturnType<typeof doc.embedPng>>>()
   const pages = doc.getPages()
@@ -239,6 +239,7 @@ export async function watermarkPdf(
     }
   }
 
+  const { degrees } = await import('pdf-lib')
   const doc = await loadPdfLibDocument(pdfBytes)
   const pages = doc.getPages()
   const overlays = new Map<string, Awaited<ReturnType<typeof doc.embedPng>>>()

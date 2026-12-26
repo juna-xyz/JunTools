@@ -55,8 +55,6 @@ export const RASTER_LADDER: ReadonlyArray<{ dpi: number; quality: number }> = [
   { dpi: 50, quality: 0.3 },
 ]
 
-export const MAX_COMPRESS_INPUT_BYTES = 150 * 1024 * 1024
-
 export type CompressPhase = 'reading' | 'photos' | 'saving' | 'measuring' | 'rendering'
 
 export interface CompressProgress {
