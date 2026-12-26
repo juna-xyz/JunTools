@@ -61,7 +61,7 @@ video diunduh saat pertama dipakai, lalu disimpan.
 
 ### v3.1.2: lebih ringan dibuka
 
-- **Halaman PDF sekitar 80–90% lebih ringan saat dibuka.** Kompres PDF turun dari 338 KB ke 33 KB, Tanda Tangan dari
+- **Halaman PDF sampai 90% lebih ringan saat dibuka.** Kompres PDF turun dari 338 KB ke 33 KB, Tanda Tangan dari
   344 KB ke 41 KB. Mesin PDF baru diunduh saat kamu memilih file.
 - **Alat AI mengunduh separuhnya di perangkat tanpa WebGPU**: mesinnya 14,8 MB, dulu 29,5 MB. Hasilnya sama.
 - **Kunjungan pertama 18% lebih hemat kuota**: 1,09 MB, dulu 1,33 MB.
