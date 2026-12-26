@@ -1,4 +1,4 @@
-import { createReadStream, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, runnerImport, type Plugin } from 'vite'
@@ -59,28 +59,6 @@ function cspMetaPlugin(): Plugin {
           `${charset}\n    <meta http-equiv="Content-Security-Policy" content="${content}" />`,
         )
       },
-    },
-  }
-}
-
-/**
- * `vite dev` adds an `import` statement to every script with a dynamic `import()`. FFmpeg's pthread
- * worker is a classic worker and cannot run that, so video jobs never finished in development.
- * This serves that one file untouched, as the production build does.
- */
-function rawFfmpegWorkerPlugin(): Plugin {
-  const workerFile = '@ffmpeg/core-mt/dist/esm/ffmpeg-core.worker.js'
-  return {
-    name: 'juntools-raw-ffmpeg-worker',
-    apply: 'serve',
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        const [path, query = ''] = (req.url ?? '').split('?')
-        // With ?url the request is for the module that exports the address, not for the file itself
-        if (!path.endsWith(workerFile) || new URLSearchParams(query).has('url')) return next()
-        res.writeHead(200, { ...ISOLATION_HEADERS, 'Content-Type': 'text/javascript' })
-        createReadStream(new URL(`./node_modules/${workerFile}`, import.meta.url)).pipe(res)
-      })
     },
   }
 }
@@ -163,7 +141,6 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    rawFfmpegWorkerPlugin(),
     cspMetaPlugin(),
     routePagesPlugin(),
     VitePWA({
@@ -222,7 +199,6 @@ export default defineConfig({
           // pdf.js: useless without its worker, which is not precached either
           '**/pdf-????????.js',
           '**/ffmpeg-core-*.js',
-          '**/ffmpeg-core.worker-*.js',
           // Social-preview image is for link crawlers only
           'og-image.png',
           'sw-migrate.js',

@@ -20,7 +20,6 @@ import {
   probeVideo,
   STRIP_METADATA_ARGS,
   terminateFfmpegInstance,
-  withThreadBudget,
   type FfmpegRuntimeInfo,
 } from '../../../core/ffmpeg-engine'
 import {
@@ -366,7 +365,7 @@ export function useVideoCompressor() {
       args.push(outputPath)
 
       setStatusLabel(tr('Mengompresi video…', 'Compressing video…'))
-      const exitCode = await ffmpeg.exec(withThreadBudget(args))
+      const exitCode = await ffmpeg.exec(args)
 
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
         return

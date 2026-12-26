@@ -59,18 +59,13 @@ video diunduh saat pertama dipakai, lalu disimpan.
 
 ## Yang baru
 
-### v3.1.2: lebih ringan dibuka
+### v3.2.0: kompres video lebih cepat
 
-- **Halaman PDF sampai 90% lebih ringan saat dibuka.** Kompres PDF turun dari 338 KB ke 33 KB, Tanda Tangan dari
-  344 KB ke 41 KB. Mesin PDF baru diunduh saat kamu memilih file.
-- **Alat AI mengunduh separuhnya di perangkat tanpa WebGPU**: mesinnya 14,8 MB, dulu 29,5 MB. Hasilnya sama.
-- **Kunjungan pertama 18% lebih hemat kuota**: 1,09 MB, dulu 1,33 MB.
-- **Lebih aman dan terbaru**: TypeScript 7.1, Node.js 24 untuk build, semua paket diperbarui ke rilis yang sudah
-  berumur minimal 7 hari, dan satu paket yang tidak perlu (`@ffmpeg/util`) dihapus.
-- README disederhanakan. Rilis sebelumnya pindah ke [CHANGELOG.md](CHANGELOG.md).
+- **Mesin video baru (FFmpeg 9, dulu 5.1), sampai 2,6× lebih cepat**: klip 1080p 6 detik di preset *Jernih 1080p*
+  selesai 7,5 detik, dulu 19,7 detik (PC 16-core, Chromium).
+- Memori yang dipakai mesin video naik sekitar 13–18%.
 
-<sub>Ukuran halaman dan kunjungan pertama dihitung setelah kompresi Brotli. Ukuran halaman tidak termasuk kerangka
-aplikasi (103 KB) yang dipakai bersama.</sub>
+Rilis sebelumnya ada di [CHANGELOG.md](CHANGELOG.md).
 
 ## Untuk pengembang
 
