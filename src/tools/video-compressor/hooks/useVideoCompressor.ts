@@ -17,9 +17,11 @@ import {
   getFfmpegInstance,
   getFfmpegRuntimeInfo,
   isFfmpegLoaded,
+  mountInputFile,
   probeVideo,
   STRIP_METADATA_ARGS,
   terminateFfmpegInstance,
+  unmountInputFile,
   type FfmpegRuntimeInfo,
 } from '../../../core/ffmpeg-engine'
 import {
@@ -46,9 +48,7 @@ function defaultCompressedBase(fileName: string): string {
 
 export function useVideoCompressor() {
   const { autoTimestamp } = useAutoTimestamp()
-  const [engineState, setEngineState] = useState<EngineLoadState>(() =>
-    isFfmpegLoaded() ? 'ready' : 'loading',
-  )
+  const [engineState, setEngineState] = useState<EngineLoadState>('idle')
   const [runtimeInfo, setRuntimeInfo] = useState<FfmpegRuntimeInfo>(() => getFfmpegRuntimeInfo())
   const [engineError, setEngineError] = useState<string | null>(null)
   const [video, setVideo] = useState<LoadedVideoInfo | null>(null)
@@ -117,34 +117,15 @@ export function useVideoCompressor() {
   useEffect(() => {
     isMountedRef.current = true
 
-    // Pre-warm FFmpeg engine (multi-thread with automatic single-thread fallback) on route mount
-    if (!isFfmpegLoaded()) {
-      getFfmpegInstance()
-        .then(() => {
-          if (isMountedRef.current) {
-            setRuntimeInfo(getFfmpegRuntimeInfo())
-            setEngineState('ready')
-          }
-        })
-        .catch((err: unknown) => {
-          if (isMountedRef.current && !(err instanceof FfmpegLoadCancelledError)) {
-            setEngineState('error')
-            setEngineError(describeFfmpegLoadError(err))
-          }
-        })
-    }
-
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
       loadSeqRef.current += 1
       activeRunIdRef.current += 1
-      // Abort active FFmpeg encode on unmount so background CPU/RAM is freed immediately
-      if (isCompressingRef.current) {
-        cancelledRef.current = true
-        isCompressingRef.current = false
-        terminateFfmpegInstance()
-      }
+      // Stops a running encode and frees the engine's memory (1 GB and its threads) for the next page
+      cancelledRef.current = true
+      isCompressingRef.current = false
+      terminateFfmpegInstance()
       videoPreviewUrlRef.current = null
       resultPreviewUrlRef.current = null
       registry.revokeAll()
@@ -207,7 +188,11 @@ export function useVideoCompressor() {
     })
 
     setOutputFileName(defaultCompressedBase(loadedName))
-  }, [])
+
+    // Loads while the user picks the settings; a failure shows in the engine status
+    cancelledRef.current = false
+    void ensureEngineReady().catch(() => {})
+  }, [ensureEngineReady])
 
   const updateVideoMetadata = useCallback((duration: number, width: number, height: number) => {
     setVideo((prev) => {
@@ -285,7 +270,6 @@ export function useVideoCompressor() {
     const startTime = performance.now()
     // Fixed, allowlist-validated internal virtual FS paths — user filenames NEVER reach FFmpeg CLI
     const safeExt = ALLOWED_VIDEO_EXTENSIONS.has(video.extension) ? video.extension : 'mp4'
-    const inputPath = `input.${safeExt}`
     const outputPath = 'output.mp4'
 
     let ffmpeg: Awaited<ReturnType<typeof getFfmpegInstance>> | null = null
@@ -305,15 +289,10 @@ export function useVideoCompressor() {
         return
       }
 
-      setStatusLabel(
-        tr('Menyalin video ke memori lokal FFmpeg…', 'Copying the video into local FFmpeg memory…'),
-      )
-      const inputBytes = new Uint8Array(await video.file.arrayBuffer())
+      const inputPath = await mountInputFile(ffmpeg, video.file, `input.${safeExt}`)
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
         return
       }
-
-      await ffmpeg.writeFile(inputPath, inputBytes)
 
       const spec = VIDEO_PRESETS[settings.preset]
       let plan = targetPlan
@@ -441,7 +420,7 @@ export function useVideoCompressor() {
         ffmpeg.off('progress', handleProgress)
         if (ffmpeg.loaded) {
           // Always purge input & output files from FFmpeg virtual FS to release browser RAM immediately
-          await ffmpeg.deleteFile(inputPath).catch(() => {})
+          await unmountInputFile(ffmpeg)
           await ffmpeg.deleteFile(outputPath).catch(() => {})
         }
       }

@@ -59,11 +59,16 @@ video diunduh saat pertama dipakai, lalu disimpan.
 
 ## Yang baru
 
-### v3.2.0: kompres video lebih cepat
+### v3.2.0: kompres video lebih cepat dan hemat memori
 
-- **Mesin video baru (FFmpeg 9, dulu 5.1), sampai 2,6× lebih cepat**: klip 1080p 6 detik di preset *Jernih 1080p*
-  selesai 7,5 detik, dulu 19,7 detik (PC 16-core, Chromium).
-- Memori yang dipakai mesin video naik sekitar 13–18%.
+- **Mesin video baru (FFmpeg 9, dulu 5.1).** Preset *Jernih 1080p* selesai sekitar 1,7× lebih cepat di PC 16 core dan
+  1,2× di perangkat 4 core. Video 90 detik dengan preset WhatsApp: 142 detik, dulu 172 detik (4 core).
+- **Halaman video jauh lebih ringan dibuka.** Mesinnya (33 MB) baru diunduh saat kamu memilih video, jadi memori browser
+  saat halaman dibuka turun dari 1,4 GB ke 0,15 GB.
+- **Memori langsung dilepas** begitu kamu pindah ke alat lain.
+- **Video besar lebih aman di HP**: file dibaca sedikit demi sedikit, tidak lagi disalin utuh ke memori.
+
+<sub>Diukur di Chromium pada PC, klip 1080p. Belum diuji di HP asli.</sub>
 
 Rilis sebelumnya ada di [CHANGELOG.md](CHANGELOG.md).
 

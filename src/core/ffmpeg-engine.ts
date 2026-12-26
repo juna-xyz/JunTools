@@ -1,4 +1,4 @@
-import { FFmpeg } from '@ffmpeg/ffmpeg'
+import { FFFSType, FFmpeg } from '@ffmpeg/ffmpeg'
 import stCoreJsUrl from '@ffmpeg/core?url'
 import stCoreWasmUrl from '@ffmpeg/core/wasm?url'
 import mtCoreJsUrl from '@ffmpeg/core-mt?url'
@@ -85,6 +85,20 @@ export function isFfmpegLoaded(): boolean {
  */
 export const STRIP_METADATA_ARGS: readonly string[] = ['-map_metadata', '-1', '-map_chapters', '-1']
 
+const INPUT_DIR = '/input'
+
+/** Lets FFmpeg read the chosen file piece by piece, instead of holding the whole video in memory. */
+export async function mountInputFile(ffmpeg: FFmpeg, file: File, name: string): Promise<string> {
+  await ffmpeg.createDir(INPUT_DIR)
+  await ffmpeg.mount(FFFSType.WORKERFS, { blobs: [{ name, data: file }] }, INPUT_DIR)
+  return `${INPUT_DIR}/${name}`
+}
+
+export async function unmountInputFile(ffmpeg: FFmpeg): Promise<void> {
+  await ffmpeg.unmount(INPUT_DIR).catch(() => {})
+  await ffmpeg.deleteDir(INPUT_DIR).catch(() => {})
+}
+
 export interface VideoProbe {
   /** Display size, after rotation. */
   width: number | null
@@ -136,17 +150,10 @@ async function loadCore(multiThread: boolean): Promise<FFmpeg> {
   inFlightInstance = ffmpeg
 
   try {
-    if (multiThread) {
-      await ffmpeg.load({
-        coreURL: resolveAssetUrl(mtCoreJsUrl),
-        wasmURL: resolveAssetUrl(mtCoreWasmUrl),
-      })
-    } else {
-      await ffmpeg.load({
-        coreURL: resolveAssetUrl(stCoreJsUrl),
-        wasmURL: resolveAssetUrl(stCoreWasmUrl),
-      })
-    }
+    await ffmpeg.load({
+      coreURL: resolveAssetUrl(multiThread ? mtCoreJsUrl : stCoreJsUrl),
+      wasmURL: resolveAssetUrl(multiThread ? mtCoreWasmUrl : stCoreWasmUrl),
+    })
     return ffmpeg
   } catch (err) {
     safeTerminate(ffmpeg)
