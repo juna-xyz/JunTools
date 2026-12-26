@@ -1,10 +1,13 @@
 {
   "name": "juntools",
   "private": true,
-  "version": "3.1.1",
+  "version": "3.1.2",
   "license": "GPL-3.0-or-later",
   "author": "Achmad Arjuna Nur Syahid (https://github.com/juna-xyz)",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
@@ -18,11 +21,10 @@
     "@ffmpeg/core": "^0.12.10",
     "@ffmpeg/core-mt": "^0.12.10",
     "@ffmpeg/ffmpeg": "^0.12.15",
-    "@ffmpeg/util": "^0.12.2",
     "@tailwindcss/vite": "^4.3.5",
     "fflate": "^0.8.3",
     "heic-to": "^1.6.7",
-    "lucide-react": "^1.86.0",
+    "lucide-react": "^1.94.0",
     "onnxruntime-web": "^1.31.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
@@ -32,12 +34,12 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "oxlint": "^1.94.0",
-    "typescript": "~7.0.2",
+    "oxlint": "^1.98.0",
+    "typescript": "~7.1.2",
     "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0"
   },

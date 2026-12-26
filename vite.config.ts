@@ -217,14 +217,18 @@ export default defineConfig({
         globPatterns: ['index.html', '**/*.{js,css,svg,png,ico,woff2}'],
         globIgnores: [
           '**/models/**',
-          '**/ort.bundle*.js',
+          '**/ort.*.js',
           '**/heic-to-*.js',
+          // pdf.js: useless without its worker, which is not precached either
+          '**/pdf-????????.js',
           '**/ffmpeg-core-*.js',
           '**/ffmpeg-core.worker-*.js',
           // Social-preview image is for link crawlers only
           'og-image.png',
           'sw-migrate.js',
-          // Handwriting faces are only needed by Tanda Tangan PDF: cached on first use instead
+          // Letters that Indonesian and English do not use, and the handwriting faces of Tanda Tangan
+          // PDF: cached on first use instead
+          '**/*-latin-ext-*.woff2',
           '**/caveat-*.woff2',
           '**/dancing-script-*.woff2',
           '**/great-vibes-*.woff2',
@@ -238,10 +242,10 @@ export default defineConfig({
         navigateFallbackDenylist: [/\/[^/?]+\.[^/?]+$/],
         runtimeCaching: [
           {
-            // Self-hosted heavy lazy engines (FFmpeg ST/MT WASM, ONNX Runtime Web WASM/MJS, HEIC decoder, PDF.js worker)
+            // Self-hosted heavy lazy engines (FFmpeg ST/MT WASM, ONNX Runtime Web WASM/MJS, HEIC decoder, PDF.js)
             urlPattern: ({ url }) =>
               /\/assets\/.+\.(?:wasm|mjs)$/i.test(url.pathname) ||
-              /\/assets\/(?:heic-to|ort\.bundle\.min|ffmpeg-core(?:\.worker)?)-.+\.js$/i.test(url.pathname),
+              /\/assets\/(?:heic-to|ort(?:\.wasm)?\.bundle\.min|pdf|ffmpeg-core(?:\.worker)?)-[\w-]{8}\.js$/i.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'juntools-heavy-engines-v2',
@@ -256,8 +260,8 @@ export default defineConfig({
             },
           },
           {
-            // Self-hosted handwriting fonts (hashed, immutable) once Tanda Tangan PDF has used them
-            urlPattern: /\/assets\/(?:caveat|dancing-script|great-vibes)-.+\.woff2$/i,
+            // Self-hosted fonts outside the precache (hashed, immutable) once a page has used them
+            urlPattern: /\/assets\/(?:caveat|dancing-script|great-vibes|.+-latin-ext)-.+\.woff2$/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'juntools-fonts-v1',
@@ -288,7 +292,6 @@ export default defineConfig({
   optimizeDeps: {
     exclude: [
       '@ffmpeg/ffmpeg',
-      '@ffmpeg/util',
       '@ffmpeg/core',
       '@ffmpeg/core-mt',
       'onnxruntime-web',

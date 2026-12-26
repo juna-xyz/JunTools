@@ -1,6 +1,5 @@
 import type { PDFDocument as PdfLibDocument } from 'pdf-lib'
-// The legacy build polyfills APIs (Iterator, Promise.withResolvers, ...) that Safari only has since 18.4
-import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import dingbatsFontUrl from 'pdfjs-dist/standard_fonts/FoxitDingbats.pfb?url&no-inline'
 import symbolFontUrl from 'pdfjs-dist/standard_fonts/FoxitSymbol.pfb?url&no-inline'
@@ -45,14 +44,32 @@ function addMissingBuiltins(): void {
   }
 }
 
-if ('withResolvers' in Promise && 'transferToFixedLength' in ArrayBuffer.prototype) {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
-} else {
-  addMissingBuiltins()
-  const workerHref = JSON.stringify(new URL(pdfWorkerUrl, window.location.href).href)
-  pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(
-    new Blob([`(${addMissingBuiltins})();await import(${workerHref})`], { type: 'text/javascript' }),
+type PdfJs = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
+let pdfJs: Promise<PdfJs> | null = null
+
+/** Loads pdf.js with the first PDF, so opening a tool page does not download it. */
+function loadPdfJs(): Promise<PdfJs> {
+  // The legacy build polyfills APIs (Iterator, Promise.withResolvers, ...) that Safari only has since 18.4
+  pdfJs ??= import('pdfjs-dist/legacy/build/pdf.mjs').then(
+    (lib) => {
+      if ('withResolvers' in Promise && 'transferToFixedLength' in ArrayBuffer.prototype) {
+        lib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+      } else {
+        addMissingBuiltins()
+        const workerHref = JSON.stringify(new URL(pdfWorkerUrl, window.location.href).href)
+        lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(
+          new Blob([`(${addMissingBuiltins})();await import(${workerHref})`], { type: 'text/javascript' }),
+        )
+      }
+      return lib
+    },
+    () => {
+      // Offline or an interrupted download: let the next file try again
+      pdfJs = null
+      throw engineError()
+    },
   )
+  return pdfJs
 }
 
 /** Encodings for Chinese/Japanese/Korean text (second pattern: a hoisted node_modules). */
@@ -70,8 +87,8 @@ const pdfAssetUrls = new Map<string, string>([
   ...Object.entries(cmapUrls).map(([path, url]): [string, string] => [path.slice(path.lastIndexOf('/') + 1), url]),
 ])
 
-export type PdfJsDocument = pdfjsLib.PDFDocumentProxy
-export type PdfJsPage = pdfjsLib.PDFPageProxy
+export type PdfJsDocument = PDFDocumentProxy
+export type PdfJsPage = PDFPageProxy
 
 export type PdfToolErrorCode =
   | 'encrypted'
@@ -161,6 +178,7 @@ function scanPdfBytes(bytes: Uint8Array, maxImagePixels: number): { oversizedIma
 
 /** Opens a PDF with pdf.js. `bytes` is copied: pdf.js transfers (detaches) the buffer it receives. */
 export async function openPdfJsDocument(bytes: Uint8Array): Promise<OpenedPdfJs> {
+  const { getDocument } = await loadPdfJs()
   const maxImageSize = isPhoneScreen() ? MAX_IMAGE_PIXELS : MAX_DECODE_PIXELS
   const { oversizedImage, isSigned } = scanPdfBytes(bytes, maxImageSize)
   const gaps: DocumentGaps = { assetFailed: false, oversizedImage }
@@ -178,7 +196,7 @@ export async function openPdfJsDocument(bytes: Uint8Array): Promise<OpenedPdfJs>
       }
     }
   }
-  const task = pdfjsLib.getDocument({
+  const task = getDocument({
     data: bytes.slice(),
     maxImageSize,
     enableXfa: false,
