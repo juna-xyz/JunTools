@@ -207,7 +207,7 @@ export default function VideoCompressorPage() {
               <>
                 <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" aria-hidden="true" />
                 <span className="text-zinc-500">
-                  {pick('FFmpeg siap dimuat ulang', 'FFmpeg ready to load')}
+                  {pick('FFmpeg siap dimuat', 'FFmpeg ready to load')}
                 </span>
               </>
             )}

@@ -59,18 +59,18 @@ video diunduh saat pertama dipakai, lalu disimpan.
 
 ## Yang baru
 
-### v3.1.2: lebih ringan dibuka
+### v3.2.0: kompres video lebih cepat dan hemat memori
 
-- **Halaman PDF sampai 90% lebih ringan saat dibuka.** Kompres PDF turun dari 338 KB ke 33 KB, Tanda Tangan dari
-  344 KB ke 41 KB. Mesin PDF baru diunduh saat kamu memilih file.
-- **Alat AI mengunduh separuhnya di perangkat tanpa WebGPU**: mesinnya 14,8 MB, dulu 29,5 MB. Hasilnya sama.
-- **Kunjungan pertama 18% lebih hemat kuota**: 1,09 MB, dulu 1,33 MB.
-- **Lebih aman dan terbaru**: TypeScript 7.1, Node.js 24 untuk build, semua paket diperbarui ke rilis yang sudah
-  berumur minimal 7 hari, dan satu paket yang tidak perlu (`@ffmpeg/util`) dihapus.
-- README disederhanakan. Rilis sebelumnya pindah ke [CHANGELOG.md](CHANGELOG.md).
+- **Mesin video baru (FFmpeg 9, dulu 5.1).** Preset *Jernih 1080p* selesai sekitar 1,7× lebih cepat di PC 16 core dan
+  1,2× di perangkat 4 core. Video 90 detik dengan preset WhatsApp: 142 detik, dulu 172 detik (4 core).
+- **Halaman video jauh lebih ringan dibuka.** Mesinnya (33 MB) baru diunduh saat kamu memilih video, jadi memori browser
+  saat halaman dibuka turun dari 1,4 GB ke 0,15 GB.
+- **Memori langsung dilepas** begitu kamu pindah ke alat lain.
+- **Video besar lebih aman di HP**: file dibaca sedikit demi sedikit, tidak lagi disalin utuh ke memori.
 
-<sub>Ukuran halaman dan kunjungan pertama dihitung setelah kompresi Brotli. Ukuran halaman tidak termasuk kerangka
-aplikasi (103 KB) yang dipakai bersama.</sub>
+<sub>Diukur di Chromium pada PC, klip 1080p. Belum diuji di HP asli.</sub>
+
+Rilis sebelumnya ada di [CHANGELOG.md](CHANGELOG.md).
 
 ## Untuk pengembang
 

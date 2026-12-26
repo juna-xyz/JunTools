@@ -1,9 +1,8 @@
-import { FFmpeg } from '@ffmpeg/ffmpeg'
+import { FFFSType, FFmpeg } from '@ffmpeg/ffmpeg'
 import stCoreJsUrl from '@ffmpeg/core?url'
 import stCoreWasmUrl from '@ffmpeg/core/wasm?url'
 import mtCoreJsUrl from '@ffmpeg/core-mt?url'
 import mtCoreWasmUrl from '@ffmpeg/core-mt/wasm?url'
-import mtCoreWorkerUrl from '@ffmpeg/core-mt/worker?url'
 import { tr } from './locale'
 
 export type FfmpegThreadingMode = 'multi-thread' | 'single-thread'
@@ -81,40 +80,24 @@ export function isFfmpegLoaded(): boolean {
 }
 
 /**
- * Adds explicit thread caps to an FFmpeg command for `@ffmpeg/core-mt`.
- *
- * The multi-thread core pre-spawns a fixed pool of 32 pthread workers and cannot grow it while
- * `exec()` blocks its worker. FFmpeg 5.1's "auto" counts (decoder: cores + 1, every filter graph:
- * cores + 1, x264: 1.5 × cores) exhaust that pool from about 8 logical cores, so the encode hangs
- * at 0% on most phones and PCs. x264's lookahead thread pool also traps with
- * "function signature mismatch" in this wasm build (veryfast and slower presets), so it is kept
- * at one thread. Worst case with these caps is about 19 threads, leaving headroom in the pool.
- * Single-thread mode returns the arguments unchanged.
- */
-export function withThreadBudget(args: readonly string[]): string[] {
-  if (currentRuntimeInfo.mode !== 'multi-thread') return [...args]
-  const cores = Math.max(1, Math.floor(globalThis.navigator?.hardwareConcurrency || 4))
-  const decode = String(Math.min(4, cores))
-  const encode = String(Math.min(6, cores))
-  const usesX264 = args.includes('libx264')
-  const budgeted = ['-filter_threads', String(Math.min(4, cores))]
-  args.forEach((arg, index) => {
-    if (arg === '-i') budgeted.push('-threads', decode)
-    // The output path is always last: encoder options must precede it
-    if (index === args.length - 1) {
-      budgeted.push('-threads', encode)
-      if (usesX264) budgeted.push('-x264-params', 'lookahead-threads=1')
-    }
-    budgeted.push(arg)
-  })
-  return budgeted
-}
-
-/**
  * Drops title, GPS position, camera model and recording time, which phones write into every clip and
  * FFmpeg would copy. Rotation is unaffected: FFmpeg turns the picture itself before encoding.
  */
 export const STRIP_METADATA_ARGS: readonly string[] = ['-map_metadata', '-1', '-map_chapters', '-1']
+
+const INPUT_DIR = '/input'
+
+/** Lets FFmpeg read the chosen file piece by piece, instead of holding the whole video in memory. */
+export async function mountInputFile(ffmpeg: FFmpeg, file: File, name: string): Promise<string> {
+  await ffmpeg.createDir(INPUT_DIR)
+  await ffmpeg.mount(FFFSType.WORKERFS, { blobs: [{ name, data: file }] }, INPUT_DIR)
+  return `${INPUT_DIR}/${name}`
+}
+
+export async function unmountInputFile(ffmpeg: FFmpeg): Promise<void> {
+  await ffmpeg.unmount(INPUT_DIR).catch(() => {})
+  await ffmpeg.deleteDir(INPUT_DIR).catch(() => {})
+}
 
 export interface VideoProbe {
   /** Display size, after rotation. */
@@ -130,7 +113,7 @@ export async function probeVideo(ffmpeg: FFmpeg, inputPath: string): Promise<Vid
   ffmpeg.on('log', onLog)
   try {
     const args = ['-i', inputPath, '-map', '0:v:0', '-frames:v', '1', '-f', 'null', '-']
-    await ffmpeg.exec(withThreadBudget(args))
+    await ffmpeg.exec(args)
   } finally {
     ffmpeg.off('log', onLog)
   }
@@ -167,18 +150,10 @@ async function loadCore(multiThread: boolean): Promise<FFmpeg> {
   inFlightInstance = ffmpeg
 
   try {
-    if (multiThread) {
-      await ffmpeg.load({
-        coreURL: resolveAssetUrl(mtCoreJsUrl),
-        wasmURL: resolveAssetUrl(mtCoreWasmUrl),
-        workerURL: resolveAssetUrl(mtCoreWorkerUrl),
-      })
-    } else {
-      await ffmpeg.load({
-        coreURL: resolveAssetUrl(stCoreJsUrl),
-        wasmURL: resolveAssetUrl(stCoreWasmUrl),
-      })
-    }
+    await ffmpeg.load({
+      coreURL: resolveAssetUrl(multiThread ? mtCoreJsUrl : stCoreJsUrl),
+      wasmURL: resolveAssetUrl(multiThread ? mtCoreWasmUrl : stCoreWasmUrl),
+    })
     return ffmpeg
   } catch (err) {
     safeTerminate(ffmpeg)

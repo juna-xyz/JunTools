@@ -2,6 +2,19 @@
 
 Rilis terbaru ada di [README](README.md#yang-baru). Halaman ini menyimpan rilis sebelumnya.
 
+## `v3.1.2` — Lebih Ringan Dibuka
+
+- **Halaman PDF sampai 90% lebih ringan saat dibuka.** Kompres PDF turun dari 338 KB ke 33 KB, Tanda Tangan dari
+  344 KB ke 41 KB. Mesin PDF baru diunduh saat kamu memilih file.
+- **Alat AI mengunduh separuhnya di perangkat tanpa WebGPU**: mesinnya 14,8 MB, dulu 29,5 MB. Hasilnya sama.
+- **Kunjungan pertama 18% lebih hemat kuota**: 1,09 MB, dulu 1,33 MB.
+- **Lebih aman dan terbaru**: TypeScript 7.1, Node.js 24 untuk build, semua paket diperbarui ke rilis yang sudah
+  berumur minimal 7 hari, dan satu paket yang tidak perlu (`@ffmpeg/util`) dihapus.
+- README disederhanakan. Rilis lama pindah ke halaman ini.
+
+<sub>Ukuran halaman dan kunjungan pertama dihitung setelah kompresi Brotli. Ukuran halaman tidak termasuk kerangka
+aplikasi (103 KB) yang dipakai bersama.</sub>
+
 ## `v3.1.1` — Pengunjung Lama Pindah Versi Otomatis
 
 - Browser yang pernah membuka v3.0 tertahan di versi lama sampai semua tabnya ditutup. Kini pindah otomatis setelah satu kali muat ulang; rilis berikutnya tetap menunggu persetujuan lewat banner.

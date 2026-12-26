@@ -7,10 +7,11 @@ import {
   getFfmpegInstance,
   getFfmpegRuntimeInfo,
   isFfmpegLoaded,
+  mountInputFile,
   probeVideo,
   STRIP_METADATA_ARGS,
   terminateFfmpegInstance,
-  withThreadBudget,
+  unmountInputFile,
   type FfmpegRuntimeInfo,
 } from '../../../core/ffmpeg-engine'
 import { validateVideoFile } from '../../../core/file-validator'
@@ -165,9 +166,7 @@ async function encodeRgbaToPngBytes(
 
 export function useVideoUpscaler() {
   const { autoTimestamp } = useAutoTimestamp()
-  const [engineState, setEngineState] = useState<EngineLoadState>(() =>
-    isFfmpegLoaded() ? 'ready' : 'loading',
-  )
+  const [engineState, setEngineState] = useState<EngineLoadState>('idle')
   const [runtimeInfo, setRuntimeInfo] = useState<FfmpegRuntimeInfo>(() => getFfmpegRuntimeInfo())
   const [engineError, setEngineError] = useState<string | null>(null)
   const [video, setVideo] = useState<LoadedSrVideoInfo | null>(null)
@@ -241,22 +240,6 @@ export function useVideoUpscaler() {
     isMountedRef.current = true
     void refreshAiCacheStatus()
 
-    if (!isFfmpegLoaded()) {
-      getFfmpegInstance()
-        .then(() => {
-          if (isMountedRef.current) {
-            setRuntimeInfo(getFfmpegRuntimeInfo())
-            setEngineState('ready')
-          }
-        })
-        .catch((err: unknown) => {
-          if (isMountedRef.current && !(err instanceof FfmpegLoadCancelledError)) {
-            setEngineState('error')
-            setEngineError(describeFfmpegLoadError(err))
-          }
-        })
-    }
-
     const registry = urlRegistryRef.current
     return () => {
       isMountedRef.current = false
@@ -264,11 +247,10 @@ export function useVideoUpscaler() {
       activeRunIdRef.current += 1
       aiAbortRef.current?.abort()
       aiAbortRef.current = null
-      if (isProcessingRef.current) {
-        cancelledRef.current = true
-        isProcessingRef.current = false
-        terminateFfmpegInstance()
-      }
+      // Stops a running job and frees the engine's memory (1 GB and its threads) for the next page
+      cancelledRef.current = true
+      isProcessingRef.current = false
+      terminateFfmpegInstance()
       videoPreviewUrlRef.current = null
       resultPreviewUrlRef.current = null
       registry.revokeAll()
@@ -334,8 +316,12 @@ export function useVideoUpscaler() {
       })
 
       setOutputFileName(defaultOutputName(loadedName, settings.level))
+
+      // Loads while the user picks the settings; a failure shows in the engine status
+      cancelledRef.current = false
+      void ensureEngineReady().catch(() => {})
     },
-    [isPhone, settings.level],
+    [ensureEngineReady, isPhone, settings.level],
   )
 
   const updateVideoMetadata = useCallback((duration: number, width: number, height: number) => {
@@ -481,7 +467,6 @@ export function useVideoUpscaler() {
 
     const startTime = performance.now()
     const safeExt = ALLOWED_VIDEO_EXTENSIONS.has(video.extension) ? video.extension : 'mp4'
-    const inputPath = `sr_input.${safeExt}`
     const outputPath = 'sr_output.mp4'
     const spec = VIDEO_SR_LEVELS[settings.level]
     const abortController = new AbortController()
@@ -514,12 +499,7 @@ export function useVideoUpscaler() {
       const currentRuntime = getFfmpegRuntimeInfo()
       setRuntimeInfo(currentRuntime)
 
-      setStatusLabel(
-        isEn
-          ? 'Copying video into FFmpeg virtual memory…'
-          : 'Menyalin video ke memori virtual FFmpeg…',
-      )
-      const inputBytes = new Uint8Array(await video.file.arrayBuffer())
+      const inputPath = await mountInputFile(ffmpeg, video.file, `input.${safeExt}`)
       if (
         cancelledRef.current ||
         abortController.signal.aborted ||
@@ -528,8 +508,6 @@ export function useVideoUpscaler() {
       ) {
         return
       }
-
-      await ffmpeg.writeFile(inputPath, inputBytes)
 
       if (spec.engineKind === 'ai' && spec.modelId) {
         const modelId = spec.modelId
@@ -546,7 +524,7 @@ export function useVideoUpscaler() {
             : `Mengekstrak frame video (${aiFps} fps)…`,
         )
 
-        const extractExit = await ffmpeg.exec(withThreadBudget([
+        const extractExit = await ffmpeg.exec([
           '-y',
           '-i',
           inputPath,
@@ -555,7 +533,7 @@ export function useVideoUpscaler() {
           '-frames:v',
           String(maxFrames + 1),
           'ai_in_%04d.png',
-        ]))
+        ])
 
         if (
           cancelledRef.current ||
@@ -804,7 +782,7 @@ export function useVideoUpscaler() {
         ffmpeg.on('progress', muxProgress)
         let muxExit = 1
         try {
-          muxExit = await ffmpeg.exec(withThreadBudget(buildAiMuxArgs(useTemporalSmoothing)))
+          muxExit = await ffmpeg.exec(buildAiMuxArgs(useTemporalSmoothing))
           if (
             muxExit !== 0 &&
             useTemporalSmoothing &&
@@ -819,7 +797,7 @@ export function useVideoUpscaler() {
                 ? 'Retrying H.264 encode without temporal smoothing…'
                 : 'Mengulang encode MP4 tanpa filter temporal…',
             )
-            muxExit = await ffmpeg.exec(withThreadBudget(buildAiMuxArgs(false)))
+            muxExit = await ffmpeg.exec(buildAiMuxArgs(false))
           }
         } finally {
           ffmpeg.off('progress', muxProgress)
@@ -959,7 +937,7 @@ export function useVideoUpscaler() {
           ? `Running ${spec.badge}: ${spec.nameEn}…`
           : `Menjalankan ${spec.badge}: ${spec.name}…`,
       )
-      let exitCode = await ffmpeg.exec(withThreadBudget(buildL1Args(filterChain)))
+      let exitCode = await ffmpeg.exec(buildL1Args(filterChain))
 
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
         return
@@ -973,7 +951,7 @@ export function useVideoUpscaler() {
             ? `Retrying ${spec.badge} with compatibility filter…`
             : `Mengulang ${spec.badge} dengan filter kompatibilitas…`,
         )
-        exitCode = await ffmpeg.exec(withThreadBudget(buildL1Args(fallbackFilterChain)))
+        exitCode = await ffmpeg.exec(buildL1Args(fallbackFilterChain))
       }
 
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
@@ -1063,7 +1041,7 @@ export function useVideoUpscaler() {
         ffmpeg.off('progress', handleDspProgress)
       }
       if (ffmpeg?.loaded && !cancelledRef.current && isCurrentRun) {
-        await ffmpeg.deleteFile(inputPath).catch(() => {})
+        await unmountInputFile(ffmpeg)
         await ffmpeg.deleteFile(outputPath).catch(() => {})
         for (const tempName of tempAiFiles) {
           await ffmpeg.deleteFile(tempName).catch(() => {})
