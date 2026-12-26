@@ -1,4 +1,3 @@
-import { fetchFile } from '@ffmpeg/util'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadGenericBlob } from '../../../core/download'
 import { formatBytes } from '../../../core/format'
@@ -309,7 +308,7 @@ export function useVideoCompressor() {
       setStatusLabel(
         tr('Menyalin video ke memori lokal FFmpeg…', 'Copying the video into local FFmpeg memory…'),
       )
-      const inputBytes = await fetchFile(video.file)
+      const inputBytes = new Uint8Array(await video.file.arrayBuffer())
       if (cancelledRef.current || !isMountedRef.current || activeRunIdRef.current !== runId) {
         return
       }

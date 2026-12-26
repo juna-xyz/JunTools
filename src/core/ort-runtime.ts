@@ -1,6 +1,9 @@
 import { tr } from './locale'
-import ortLoaderUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
-import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
+import { hasHardwareWebGpuAdapter } from './ort-guard'
+import cpuLoaderUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url'
+import cpuWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
+import gpuLoaderUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
+import gpuWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
 
 export type OrtModule = typeof import('onnxruntime-web')
 
@@ -11,15 +14,24 @@ export function detectWasmThreadCount(): number {
   return Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2))
 }
 
+/** Without a usable GPU the CPU-only build does the same work at half the download and memory. */
+async function importOrt(): Promise<OrtModule> {
+  const useGpu = await hasHardwareWebGpuAdapter()
+  const ort = await (useGpu ? import('onnxruntime-web') : import('onnxruntime-web/wasm'))
+  ort.env.wasm.wasmPaths = useGpu
+    ? { mjs: gpuLoaderUrl, wasm: gpuWasmUrl }
+    : { mjs: cpuLoaderUrl, wasm: cpuWasmUrl }
+  return ort
+}
+
 /**
  * Loads ONNX Runtime Web once for both the Doc Scanner and JunSR engines. The WASM pair is
  * imported as hashed assets: a package upgrade gets new URLs, so a returning visitor can never
  * run the new runtime against an old cached binary.
  */
 export function loadOrt(): Promise<OrtModule> {
-  ortModule ??= import('onnxruntime-web').then(
+  ortModule ??= importOrt().then(
     (ort) => {
-      ort.env.wasm.wasmPaths = { mjs: ortLoaderUrl, wasm: ortWasmUrl }
       ort.env.wasm.proxy = false
       ort.env.wasm.numThreads = detectWasmThreadCount()
       ort.env.logLevel = 'error'

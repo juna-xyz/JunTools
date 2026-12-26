@@ -13,7 +13,7 @@ Mulai **JunTools v2** (Vercel), setiap perubahan kode, fitur baru, perbaikan bug
      npm run build
      ```
    - Jika perubahan menyentuh UI, worker WASM, header keamanan, atau `JunNet`, verifikasi secara fungsional (Desktop & Mobile `390×844`).
-   - Perbarui `README.md` bersamaan dengan setiap penambahan atau perubahan kode, supaya `README.md` di `main` ikut terbarui lewat PR.
+   - Perbarui bagian "Yang baru" di `README.md` bersamaan dengan setiap perubahan kode, dengan bahasa sederhana untuk pengguna. Saat versi naik, pindahkan rilis sebelumnya ke `CHANGELOG.md`; detail teknis masuk ke `docs/ARSITEKTUR.md`.
 2. **Audit Singkat & PR `dev` → `main`**:
    - Setelah `dev` bersih dan terverifikasi, push ke `origin/dev`, lalu buka Pull Request `dev` → `main`. Jangan push langsung ke `main`.
    - Merge PR setelah GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) lolos dan temuan Claude Code Review ([`.github/workflows/claude-code-review.yml`](.github/workflows/claude-code-review.yml)) ditangani.
