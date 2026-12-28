@@ -1,113 +1,174 @@
-# JunTools
+<p align="center">
+  <a href="https://juntools.vercel.app/"><img src="docs/assets/logo.svg" width="80" height="80" alt="Logo JunTools"></a>
+</p>
 
-**18 alat gratis untuk PDF, foto, KTP, video, dan jaringan. Semuanya jalan di browser, di HP maupun laptop.**
-File kamu tidak pernah di-upload, tidak perlu daftar, dan hasilnya tanpa watermark.
+<h1 align="center">JunTools</h1>
 
-### 👉 [Buka JunTools](https://juntools.vercel.app/)
+<p align="center">
+  <strong>Urus PDF, foto, dan video, perbesar gambar dengan AI, atau cek koneksi internet.</strong><br>
+  Gratis di browser HP dan laptop, tanpa login atau unggah file.
+</p>
 
-Bisa dipasang seperti aplikasi, dipakai offline, dan tersedia dalam bahasa Indonesia dan Inggris, mode gelap dan terang.
+<p align="center">
+  <strong><a href="https://juntools.vercel.app/">Buka JunTools ↗</a></strong> ·
+  <a href="#daftar-tool">Daftar Tool</a> ·
+  <a href="#privasi-dan-keamanan">Privasi &amp; Keamanan</a> ·
+  <a href="#jalankan-lokal">Jalankan Lokal</a>
+</p>
 
-## Alat yang tersedia
+<p align="center">
+  <a href="#yang-baru"><strong>v3.2.0</strong></a> · 18 tool · 4 kategori · File diproses 100% di perangkatmu
+</p>
 
-### 📄 Dokumen (JunFiles)
+## Pratinjau
 
-| Alat | Kegunaan |
-| :--- | :--- |
-| [Image to PDF](https://juntools.vercel.app/jpg-to-pdf) | Gabungkan foto (JPG, PNG, WebP, HEIC) jadi satu PDF |
-| [Foto Dokumen](https://juntools.vercel.app/doc-scanner) | Scan dokumen pakai kamera, diluruskan otomatis oleh AI |
-| [Kompres PDF](https://juntools.vercel.app/compress-pdf) | Kecilkan PDF sampai ukuran tertentu, misalnya di bawah 300 KB |
-| [Tanda Tangan PDF](https://juntools.vercel.app/sign-pdf) | Tanda tangan dengan jari, foto, atau ketik nama |
-| [Watermark KTP & Dokumen](https://juntools.vercel.app/watermark-doc) | Beri tulisan "HANYA UNTUK VERIFIKASI" supaya tidak disalahgunakan |
-| [Pas Foto & Cetak KTP](https://juntools.vercel.app/id-photo-sheet) | Susun pas foto 2×3, 3×4, 4×6 atau KTP di kertas A4/F4, ganti warna latar |
-| [Merge PDF](https://juntools.vercel.app/merge-pdf) | Satukan beberapa PDF |
-| [Split & Extract PDF](https://juntools.vercel.app/split-pdf) | Ambil halaman tertentu atau pecah semua halaman |
-| [PDF to Image](https://juntools.vercel.app/pdf-to-image) | Ubah halaman PDF jadi JPG atau PNG |
-| [ZIP Compressor](https://juntools.vercel.app/zip-compressor) | Kemas file dan folder jadi satu ZIP |
+<table>
+  <tr>
+    <th width="63%">Desktop · Beranda dan Kompres PDF</th>
+    <th width="37%">HP · Beranda</th>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/assets/beranda-gelap.webp"><img src="docs/assets/beranda-gelap.webp" width="100%" alt="Beranda mode gelap dengan kolom pencarian, pintasan, dan enam alat populer"></a><br>
+      <a href="docs/assets/kompres-pdf-terang.webp"><img src="docs/assets/kompres-pdf-terang.webp" width="100%" alt="Kompres PDF mode terang dengan target di bawah 300 KB dan hasil 278 KB dari file contoh 474 KB"></a>
+    </td>
+    <td align="center">
+      <a href="docs/assets/beranda-hp.webp"><img src="docs/assets/beranda-hp.webp" width="100%" alt="Beranda mode gelap di HP dengan pintasan Lamaran Kerja, Kirim WA, Cetak KTP, dan Perjelas Foto"></a>
+    </td>
+  </tr>
+</table>
 
-### 🖼️ Gambar & video (JunPicts / JunVids)
+**Mau kirim lamaran?** Gabungkan foto berkas di [Image to PDF](https://juntools.vercel.app/jpg-to-pdf), lalu pilih batas ukuran di [Kompres PDF](https://juntools.vercel.app/compress-pdf). Simpan juga file asli karena mode Target Ukuran bisa mengubah teks menjadi gambar.
 
-| Alat | Kegunaan |
-| :--- | :--- |
-| [Image Converter](https://juntools.vercel.app/image-converter) | Ubah HEIC, WebP, AVIF, BMP, GIF, PNG, dan JPG ke JPG, PNG, atau WebP |
-| [Image Compressor](https://juntools.vercel.app/image-compressor) | Kecilkan banyak foto sekaligus, ada preset WhatsApp dan portal CPNS |
-| [Video Compressor](https://juntools.vercel.app/video-compressor) | Kecilkan video, ada preset WhatsApp di bawah 16 MB |
+## Kenapa JunTools?
 
-### ✨ Perjelas foto & video (JunSR)
+- **File tetap di perangkatmu.** Olah KTP, tanda tangan, atau foto pribadi tanpa mengirimnya ke server.
+- **Langsung pakai.** Tanpa akun, iklan, atau watermark tambahan pada hasil unduhan.
+- **Bisa dipasang seperti aplikasi.** Setelah kunjungan pertama, fitur yang sudah tersimpan bisa dipakai offline. Unduh dulu mesin video atau model AI jika diperlukan.
+- **Menyesuaikan kemampuan perangkat.** JunTools bisa memakai beberapa inti prosesor lewat WebAssembly dan mempercepat AI lewat WebGPU.
+- **Nyaman di HP dan laptop.** Pilih tema gelap atau terang, bahasa Indonesia atau Inggris.
 
-| Alat | Kegunaan |
-| :--- | :--- |
-| [Image Upscaler](https://juntools.vercel.app/sr-image) | Perbesar dan perjelas foto sampai 4× dengan AI |
-| [Video Upscaler](https://juntools.vercel.app/sr-video) | Perbesar dan perjelas video pendek |
+## Daftar Tool
 
-### 🌐 Jaringan (JunNet)
+### JunFiles · Dokumen dan arsip
 
-| Alat | Kegunaan |
-| :--- | :--- |
-| [Real Speedtest & DoH](https://juntools.vercel.app/net-speedtest) | Ukur kecepatan internet dan DNS |
-| [Network Optimizer](https://juntools.vercel.app/net-optimizer) | Saran DNS dan Wi-Fi, plus skrip pengaturan yang bisa dikembalikan |
-| [CIDR & Privacy Inspector](https://juntools.vercel.app/net-inspector) | Hitung subnet dan lihat data yang dibocorkan browser |
+| Tool | Kapan dipakai? |
+| --- | --- |
+| [Image to PDF](https://juntools.vercel.app/jpg-to-pdf) | Susun foto JPG, PNG, WebP, atau HEIC menjadi satu PDF. |
+| [Foto Dokumen](https://juntools.vercel.app/doc-scanner) | Pindai kertas dengan kamera dan luruskan foto yang miring secara otomatis. |
+| [Kompres PDF](https://juntools.vercel.app/compress-pdf) | Kecilkan PDF sesuai batas portal, misalnya 300 KB atau 1 MB. |
+| [Tanda Tangan PDF](https://juntools.vercel.app/sign-pdf) | Tanda tangani formulir dengan jari, foto tanda tangan, atau ketikan. |
+| [Watermark KTP & Dokumen](https://juntools.vercel.app/watermark-doc) | Tambahkan tujuan penggunaan, misalnya “Hanya untuk verifikasi beasiswa”. |
+| [Pas Foto & Cetak KTP](https://juntools.vercel.app/id-photo-sheet) | Ganti latar pas foto dan susun foto 2×3, 3×4, 4×6 atau KTP di kertas A4/F4. |
+| [Merge PDF](https://juntools.vercel.app/merge-pdf) | Satukan CV dan sertifikat yang sudah berbentuk PDF. |
+| [Split & Extract PDF](https://juntools.vercel.app/split-pdf) | Ambil halaman tertentu atau pisahkan tiap halaman menjadi PDF sendiri. |
+| [PDF to Image](https://juntools.vercel.app/pdf-to-image) | Ubah halaman PDF menjadi JPG atau PNG untuk dikirim lewat chat. |
+| [ZIP Compressor](https://juntools.vercel.app/zip-compressor) | Kemas beberapa file dan folder menjadi satu arsip ZIP. |
 
-## Privasi
+### JunPicts / JunVids · Gambar dan video
 
-- PDF, foto, dan video diproses di perangkatmu sendiri. JunTools tidak punya server penyimpan file.
-- Tidak ada iklan, pelacak, atau layanan pihak ketiga. Font dan model AI diambil dari situs JunTools sendiri.
-- Hanya alat **jaringan** yang menghubungi server luar (Cloudflare dan penyedia DNS), dan baru jalan setelah kamu setuju.
-- GPS dan data kamera ikut dibuang saat video dikompres.
+| Tool | Kapan dipakai? |
+| --- | --- |
+| [Image Converter](https://juntools.vercel.app/image-converter) | Ubah foto HEIC dari iPhone atau gambar WebP dan AVIF ke JPG, PNG, atau WebP. |
+| [Image Compressor](https://juntools.vercel.app/image-compressor) | Kecilkan banyak foto sekaligus untuk WhatsApp atau portal CPNS. |
+| [Video Compressor](https://juntools.vercel.app/video-compressor) | Kecilkan video untuk dikirim lewat WhatsApp dengan target di bawah 16 MB. |
 
-Batasnya cuma kemampuan perangkatmu: file yang sangat besar butuh RAM lebih banyak. Mesin berat seperti AI dan
-video diunduh saat pertama dipakai, lalu disimpan.
+### JunSR · Perbesar foto dan video
+
+| Tool | Kapan dipakai? |
+| --- | --- |
+| [Image Upscaler](https://juntools.vercel.app/sr-image) | Perbesar foto, ilustrasi, atau tangkapan layar hingga 4×. |
+| [Video Upscaler](https://juntools.vercel.app/sr-video) | Tingkatkan resolusi video pendek yang terlihat buram. |
+
+### JunNet · Jaringan dan privasi
+
+Pengujian yang menghubungi server luar hanya berjalan **setelah kamu setuju**.
+
+| Tool | Kapan dipakai? |
+| --- | --- |
+| [Real Speedtest & DoH](https://juntools.vercel.app/net-speedtest) | Ukur kecepatan unduh dan unggah, lalu bandingkan waktu respons penyedia DNS. |
+| [Network Optimizer](https://juntools.vercel.app/net-optimizer) | Dapatkan saran Wi-Fi dan DNS beserta skrip untuk menerapkan atau membatalkan pengaturan. |
+| [CIDR & Privacy Inspector](https://juntools.vercel.app/net-inspector) | Hitung rentang alamat IP dan cek informasi yang terlihat oleh situs dari browsermu. |
+
+## Privasi dan keamanan
+
+JunTools memproses dokumen, gambar, dan video di browser. Saat mengompres video, JunTools juga membuang metadata seperti lokasi GPS dan model kamera. File besar tetap membutuhkan cukup RAM di perangkatmu.
+
+Font dan model AI berasal dari situs JunTools sendiri. Tidak ada pelacak. Khusus pengukuran **JunNet**, browser perlu koneksi internet untuk menghubungi Cloudflare atau penyedia DNS yang diuji.
+
+<details>
+<summary><strong>Cara kerja isolasi browser, model AI, dan mesin video</strong></summary>
+
+- **Isolasi browser.** [Konfigurasi Vercel](vercel.json) menetapkan COOP `same-origin` dan COEP `require-corp` agar `crossOriginIsolated` aktif dan worker bisa memakai `SharedArrayBuffer`. CSP membatasi sumber skrip, font, dan koneksi. `Permissions-Policy` membatasi akses kamera dan lokasi ke situs sendiri.
+- **Font lokal.** Inter, JetBrains Mono, dan font tanda tangan disajikan dari [src/assets/fonts](src/assets/fonts) dengan [lisensi SIL OFL 1.1](src/assets/fonts/OFL.txt).
+- **AI lokal.** Foto Dokumen memakai DocAligner untuk menemukan sudut kertas. JunSR punya tiga level, mulai dari pemrosesan tanpa model hingga ESPCN dan Real-ESRGAN. Browser memeriksa SHA-256 [model ONNX](public/models/NOTICE.txt) sebelum dipakai. ONNX Runtime Web beralih ke WASM jika WebGPU tidak tersedia.
+- **Video.** [FFmpeg.wasm](src/core/ffmpeg-engine.ts) membaca file per bagian melalui `WORKERFS`. Mesin memakai beberapa thread jika didukung dan bisa beralih ke satu thread. Saat kamu pindah alat, JunTools melepas memori mesin video.
+- **PWA.** Model AI dan mesin berat dimuat saat diperlukan, di luar cache instalasi awal. Pembaruan aplikasi menunggu persetujuan agar pekerjaan di tab aktif tetap aman.
+
+Lihat [arsitektur dan keamanan](docs/ARSITEKTUR.md) untuk detail validasi file, pengelolaan memori, serta dukungan Safari dan Android.
+
+</details>
 
 ## Yang baru
 
-### v3.2.0: kompres video lebih cepat dan hemat memori
+### v3.2.0 · Kompres video lebih cepat dan hemat memori
 
-- **Mesin video baru (FFmpeg 9, dulu 5.1).** Preset *Jernih 1080p* selesai sekitar 1,7× lebih cepat di PC 16 core dan
-  1,2× di perangkat 4 core. Video 90 detik dengan preset WhatsApp: 142 detik, dulu 172 detik (4 core).
-- **Halaman video jauh lebih ringan dibuka.** Mesinnya (33 MB) baru diunduh saat kamu memilih video, jadi memori browser
-  saat halaman dibuka turun dari 1,4 GB ke 0,15 GB.
-- **Memori langsung dilepas** begitu kamu pindah ke alat lain.
-- **Video besar lebih aman di HP**: file dibaca sedikit demi sedikit, tidak lagi disalin utuh ke memori.
+JunTools baru mengunduh mesin **FFmpeg 9** (33 MB) saat kamu memilih video. File besar dibaca sedikit demi sedikit. Dalam pengujian di PC, penggunaan memori saat membuka halaman video turun dari **1,4 GB menjadi 0,15 GB**.
 
-<sub>Diukur di Chromium pada PC, klip 1080p. Belum diuji di HP asli.</sub>
+<details>
+<summary>Hasil uji kompresi dan riwayat rilis</summary>
 
-Rilis sebelumnya ada di [CHANGELOG.md](CHANGELOG.md).
+- **v3.2.0** — Dibandingkan FFmpeg 5.1, preset *Jernih 1080p* selesai sekitar 1,7× lebih cepat pada 16 inti dan 1,2× pada 4 inti. Dengan preset WhatsApp di 4 inti, klip 90 detik selesai dalam 142 detik, sebelumnya 172 detik. Pengujian memakai klip 1080p di Chromium pada PC. Hasil di HP asli belum diukur.
+- **v3.1.2** — Halaman PDF lebih ringan dan perangkat tanpa WebGPU mengunduh mesin AI yang lebih kecil.
+- **v3.0.2** — Semua font di-host sendiri. Saat Safari tidak bisa membuat WebP, Foto Dokumen menyimpan hasil sebagai JPEG dengan ekstensi `.jpg` yang sesuai. Pengujian WebKit mencakup 19 rute di desktop dan HP dalam dua tema.
+- **v3.0.1** — Pada FFmpeg 5.1, `withThreadBudget()` membatasi jumlah thread agar proses video tidak tersangkut di 0% pada perangkat dengan banyak inti.
 
-## Untuk pengembang
+[Riwayat rilis lengkap](CHANGELOG.md)
 
-Butuh **Node.js 24**.
+</details>
+
+## Jalankan lokal
+
+Gunakan **Node.js 24** dan npm.
 
 ```bash
-git clone https://github.com/juna-xyz/JunTools.git
+git clone --branch dev https://github.com/juna-xyz/JunTools.git
 cd JunTools
 npm install
 npm run dev
 ```
 
-| Perintah | Fungsi |
-| :--- | :--- |
-| `npm run dev` | Server pengembangan |
-| `npm run typecheck` | Periksa tipe TypeScript |
-| `npm run lint` | Periksa gaya kode |
-| `npm run build` | Build produksi ke `dist/` |
-| `npm run preview` | Coba hasil build |
+Buka alamat lokal yang ditampilkan Vite di terminal.
 
-**Dibuat dengan** React 19, TypeScript, Vite 8, Tailwind CSS 4, FFmpeg.wasm, ONNX Runtime Web, pdf-lib, dan pdf.js.
+<details>
+<summary><strong>Teknologi, struktur proyek, dan kontribusi</strong></summary>
 
-| Folder | Isi |
-| :--- | :--- |
-| `src/tools/` | Satu folder per alat |
-| `src/core/` | Logika bersama; daftar semua alat ada di `registry.ts` |
-| `src/components/` | Komponen tampilan |
-| `src/workers/` | Proses berat di luar thread utama |
-| `public/models/` | Model AI |
+Antarmuka memakai React 19, TypeScript, Vite 8, dan Tailwind CSS 4. Pemrosesan file memakai pdf-lib, PDF.js, FFmpeg.wasm, dan ONNX Runtime Web.
 
-Perubahan dikerjakan di branch `dev`, lalu masuk ke `main` lewat pull request dan terbit otomatis di Vercel.
-Aturan lengkapnya di [AGENTS.md](AGENTS.md), detail teknisnya di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
+| Lokasi | Isi |
+| --- | --- |
+| [src/tools/](src/tools) | Halaman dan pengaturan tiap alat |
+| [src/core/](src/core) | Logika bersama dan [daftar alat beserta rutenya](src/core/registry.ts) |
+| [src/components/](src/components) | Komponen antarmuka bersama |
+| [src/workers/](src/workers) | Pemrosesan berat di luar thread utama |
+| [public/models/](public/models) | Model ONNX dan keterangan lisensi |
 
-## Lisensi
+Kerjakan perubahan dan uji di `dev`. Perbarui [Yang baru](#yang-baru) saat mengubah kode. Sebelum commit, jalankan pemeriksaan berikut.
 
-© 2026 **Achmad Arjuna Nur Syahid** ([@juna-xyz](https://github.com/juna-xyz)), [GNU GPL v3.0 atau lebih baru](LICENSE).
+```bash
+npm run typecheck
+npm run lint
+npm run build
+```
 
-Kode ini boleh dipakai, dipelajari, dan diubah. Versi yang dibagikan ulang wajib tetap terbuka dengan lisensi yang sama dan
-**wajib mencantumkan pembuatnya** di kode sumber dan di footer aplikasi, sesuai [NOTICE.md](NOTICE.md). Komponen pihak
-ketiga memakai lisensinya masing-masing (`public/licenses/`).
+Untuk mencoba hasil build di `dist/`, jalankan `npm run preview`. Buka PR dari `dev` ke `main` setelah semua pemeriksaan lokal lulus. Tunggu CI hijau dan tangani temuan Claude Code Review sebelum merge. Pertahankan branch `dev`, lalu verifikasi deployment produksi di Vercel sesuai [panduan kontribusi](AGENTS.md).
+
+</details>
+
+## Komunitas dan lisensi
+
+Ada kendala atau ide alat baru? Hubungi pengembang lewat [GitHub](https://github.com/juna-xyz/JunTools) · [Email](mailto:achmadarjunanursyahid@gmail.com) · [Instagram @overvoid_2](https://instagram.com/overvoid_2).
+
+© 2026 **Achmad Arjuna Nur Syahid** ([@juna-xyz](https://github.com/juna-xyz)) · [GNU GPL v3.0 atau lebih baru](LICENSE).
+
+Kamu boleh memakai, mempelajari, dan mengubah JunTools. Saat membagikan ulang, pertahankan lisensi yang sama, sediakan kode sumber, dan cantumkan pembuat di kode serta footer aplikasi sesuai [NOTICE.md](NOTICE.md). [Komponen pihak ketiga](public/licenses/THIRD-PARTY-NOTICES.txt) memiliki lisensi masing-masing.
