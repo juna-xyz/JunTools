@@ -63,6 +63,11 @@ function cspMetaPlugin(): Plugin {
   }
 }
 
+/** Defined in `public/sw-migrate.js`, which the generated service worker imports. */
+interface OldTabWorker {
+  serveOldScript: (request: Request) => Promise<Response>
+}
+
 /** The parts of `src/core/registry.ts` that the static pages need. */
 interface RegistryModule {
   getActiveTools: () => readonly { route: string; name: string; tagline: string; suite: string }[]
@@ -250,6 +255,11 @@ export default defineConfig({
                 statuses: [200],
               },
             },
+          },
+          {
+            // Scripts of an earlier release, wanted by a tab that is still open. Must stay the last route.
+            urlPattern: /\/assets\/[^/]+\.js$/,
+            handler: ({ request }) => (globalThis as unknown as OldTabWorker).serveOldScript(request),
           },
         ],
       },

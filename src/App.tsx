@@ -3,6 +3,7 @@ import { Suspense, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ErrorBoundary } from './components/layout/ErrorBoundary'
 import { Layout } from './components/layout/Layout'
+import { holdAutoReload } from './core/app-update'
 import { recordRecentTool, useT } from './core/preferences'
 import { getActiveTools } from './core/registry'
 import { LandingPage } from './pages/LandingPage'
@@ -18,10 +19,14 @@ function RouteLoadingFallback() {
   )
 }
 
-/** Feeds the landing page "Terakhir dipakai" strip (tool ids only, stored locally). */
-function RecordRecentTool({ toolId }: { toolId: string }) {
+/**
+ * Runs once the tool itself is on screen: it shares a Suspense boundary with the lazy page.
+ * Feeds the landing page "Terakhir dipakai" strip (tool ids only, stored locally).
+ */
+function ToolOpened({ toolId }: { toolId: string }) {
   useEffect(() => {
     recordRecentTool(toolId)
+    return holdAutoReload()
   }, [toolId])
   return null
 }
@@ -65,7 +70,7 @@ export function App() {
                   path={tool.route}
                   element={
                     <ToolRouteBoundary>
-                      <RecordRecentTool toolId={tool.id} />
+                      <ToolOpened toolId={tool.id} />
                       <ToolComponent />
                     </ToolRouteBoundary>
                   }

@@ -2,11 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { PreferencesProvider } from './components/layout/PreferencesProvider'
-import { registerServiceWorker } from './core/app-update'
+import { recoverMissingFiles, registerServiceWorker } from './core/app-update'
 import { applyInitialPreferences } from './core/preferences'
 import './index.css'
 
 applyInitialPreferences()
+window.addEventListener('vite:preloadError', recoverMissingFiles)
 registerServiceWorker()
 
 const rootElement = document.getElementById('root')
