@@ -2,6 +2,11 @@
 
 Rilis terbaru ada di [README](README.md#yang-baru). Halaman ini menyimpan rilis sebelumnya.
 
+## `v3.2.0` — Kompres Video Lebih Cepat dan Hemat Memori
+
+- JunTools baru mengunduh mesin **FFmpeg 9** (33 MB) saat kamu memilih video, dan file besar dibaca sedikit demi sedikit.
+- Dalam pengujian di PC, penggunaan memori saat membuka halaman video turun dari **1,4 GB menjadi 0,15 GB**.
+
 ## `v3.1.2` — Lebih Ringan Dibuka
 
 - **Halaman PDF sampai 90% lebih ringan saat dibuka.** Kompres PDF turun dari 338 KB ke 33 KB, Tanda Tangan dari

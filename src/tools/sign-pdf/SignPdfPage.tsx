@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PdfPageCanvas } from '../../components/pdf/PdfPageCanvas'
+import { SignedPdfNotice } from '../../components/pdf/SignedPdfNotice'
 import { toolErrorMessage } from '../../components/pdf/pdf-error'
 import { useOutputName } from '../../components/pdf/use-output-name'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
@@ -64,6 +65,7 @@ interface LoadedPdf {
   size: number
   bytes: Uint8Array
   doc: PdfJsDocument
+  isSigned: boolean
   close: () => void
 }
 
@@ -157,8 +159,8 @@ export default function SignPdfPage() {
       setBusy('loading')
       try {
         const bytes = await readPdfFile(file, MAX_SIGN_INPUT_BYTES)
-        const { doc, close } = await openPdfJsDocument(bytes)
-        setPdf({ name: file.name || 'dokumen.pdf', size: file.size, bytes, doc, close })
+        const opened = await openPdfJsDocument(bytes)
+        setPdf({ name: file.name || 'dokumen.pdf', size: file.size, bytes, ...opened })
         setPageIndex(0)
         setPlacements({})
         setResult(null)
@@ -366,6 +368,8 @@ export default function SignPdfPage() {
                 <span>{pick('Ganti PDF', 'Change PDF')}</span>
               </button>
             </div>
+
+            {pdf.isSigned && <SignedPdfNotice />}
 
             {!stamp && (
               <button
