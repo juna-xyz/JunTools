@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadGenericBlob } from '../../../core/download'
-import { extractBaseName, sanitizeFilename } from '../../../core/filename'
+import { extractBaseName, sanitizeFilename, withNameSuffix } from '../../../core/filename'
 import {
   describeFfmpegLoadError,
   FfmpegLoadCancelledError,
@@ -20,6 +20,7 @@ import { clampCanvasDimensions, isPhoneScreen } from '../../../core/limits'
 import { tr } from '../../../core/locale'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { useAutoTimestamp } from '../../../core/preferences'
+import { useSuggestedName } from '../../../core/useSuggestedName'
 import {
   AI_SR_MODELS,
   AiSrAbortedError,
@@ -44,22 +45,11 @@ import {
   SR_VIDEO_SOFT_DURATION_MOBILE_SEC,
   VIDEO_SR_LEVELS,
   type LoadedSrVideoInfo,
-  type VideoSrLevelId,
   type VideoSrResult,
   type VideoSrSettings,
 } from '../types'
 
 const ALLOWED_VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm', 'mkv'])
-
-function defaultOutputStem(name: string, level: VideoSrLevelId): string {
-  const base = name.replace(/\.[^.]+$/, '').trim() || 'video'
-  const tag = level === 'l1-fast' ? 'L1' : level === 'l2-balanced' ? 'L2-AI' : 'L3-AI'
-  return `${base}-sr-${tag}`
-}
-
-function defaultOutputName(name: string, level: VideoSrLevelId): string {
-  return sanitizeFilename(defaultOutputStem(name, level), 'mp4', { fallbackBase: 'video-sr' })
-}
 
 function formatAiBackendLabel(backend: AiExecutionBackend): string {
   if (backend === 'webgpu') return 'ONNX AI · WebGPU'
@@ -171,7 +161,8 @@ export function useVideoUpscaler() {
   const [engineError, setEngineError] = useState<string | null>(null)
   const [video, setVideo] = useState<LoadedSrVideoInfo | null>(null)
   const [settings, setSettings] = useState<VideoSrSettings>(DEFAULT_VIDEO_SR_SETTINGS)
-  const [outputFileName, setOutputFileName] = useState('')
+  const fallbackBase = withNameSuffix(extractBaseName(video?.name ?? '') || 'video', 'upscale')
+  const { name: outputFileName, setName: setOutputFileName } = useSuggestedName(fallbackBase)
   const [isProcessing, setIsProcessing] = useState(false)
   const [progressPercent, setProgressPercent] = useState(0)
   const [statusLabel, setStatusLabel] = useState('')
@@ -315,13 +306,11 @@ export function useVideoUpscaler() {
         height: null,
       })
 
-      setOutputFileName(defaultOutputName(loadedName, settings.level))
-
       // Loads while the user picks the settings; a failure shows in the engine status
       cancelledRef.current = false
       void ensureEngineReady().catch(() => {})
     },
-    [ensureEngineReady, isPhone, settings.level],
+    [ensureEngineReady, isPhone],
   )
 
   const updateVideoMetadata = useCallback((duration: number, width: number, height: number) => {
@@ -340,17 +329,8 @@ export function useVideoUpscaler() {
     (partial: Partial<VideoSrSettings>) => {
       if (result) setSettingsDirty(true)
       setSettings((prev) => ({ ...prev, ...partial }))
-      const nextLevel = partial.level
-      if (video && nextLevel !== undefined) {
-        // The level is part of the suggested name only; a typed name stays
-        setOutputFileName((name) =>
-          name === defaultOutputName(video.name, settings.level)
-            ? defaultOutputName(video.name, nextLevel)
-            : name,
-        )
-      }
     },
-    [result, settings.level, video],
+    [result],
   )
 
   const targetEstimate = useMemo(
@@ -432,7 +412,6 @@ export function useVideoUpscaler() {
     setResult(null)
     setSettingsDirty(false)
     setError(null)
-    setOutputFileName('')
     setIsProcessing(false)
     setProgressPercent(0)
     setStatusLabel('')
@@ -844,7 +823,7 @@ export function useVideoUpscaler() {
           outputFileName,
           'mp4',
           {
-            fallbackBase: defaultOutputStem(video.name, settings.level),
+            fallbackBase,
             includeTimestamp: autoTimestamp,
             timestampDate: new Date(completedAt),
           },
@@ -987,7 +966,7 @@ export function useVideoUpscaler() {
         outputFileName,
         'mp4',
         {
-          fallbackBase: defaultOutputStem(video.name, settings.level),
+          fallbackBase,
           includeTimestamp: autoTimestamp,
           timestampDate: new Date(completedAt),
         },
@@ -1062,6 +1041,7 @@ export function useVideoUpscaler() {
     aiGuardrail,
     autoTimestamp,
     ensureEngineReady,
+    fallbackBase,
     isPhone,
     outputFileName,
     refreshAiCacheStatus,
@@ -1075,22 +1055,13 @@ export function useVideoUpscaler() {
 
   const downloadResult = useCallback(() => {
     if (!result) return
-    const fallbackBase = video
-      ? defaultOutputStem(video.name, result.level)
-      : extractBaseName(result.fileName, 'mp4') || 'video-sr'
-    // After a level change the suggested name already describes the next run, not this result
-    const isNextRunName = video && outputFileName === defaultOutputName(video.name, settings.level)
-    const safeName = sanitizeFilename(
-      (isNextRunName ? fallbackBase : outputFileName) || extractBaseName(result.fileName, 'mp4'),
-      'mp4',
-      {
-        fallbackBase,
-        includeTimestamp: autoTimestamp,
-        timestampDate: new Date(result.completedAt),
-      },
-    )
+    const safeName = sanitizeFilename(outputFileName, 'mp4', {
+      fallbackBase,
+      includeTimestamp: autoTimestamp,
+      timestampDate: new Date(result.completedAt),
+    })
     downloadGenericBlob(result.blob, safeName)
-  }, [autoTimestamp, outputFileName, result, settings.level, video])
+  }, [autoTimestamp, fallbackBase, outputFileName, result])
 
   const showSoftWarning = Boolean(
     video &&
@@ -1110,6 +1081,7 @@ export function useVideoUpscaler() {
     video,
     settings,
     outputFileName,
+    fallbackBase,
     setOutputFileName,
     targetEstimate,
     isProcessing,

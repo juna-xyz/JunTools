@@ -139,6 +139,7 @@ export default function DocScannerPage() {
     keepDuplicatePage,
     deleteDuplicatePage,
     outputBaseName,
+    defaultBaseName,
     setOutputBaseName,
     zipImageFormat,
     setZipImageFormat,
@@ -182,12 +183,12 @@ export default function DocScannerPage() {
   const activeIndex = activePage ? pages.findIndex((p) => p.id === activePage.id) : -1
   const previewDate = lastCompletedAt ? new Date(lastCompletedAt) : undefined
   const pdfNamePreview = sanitizeFilename(outputBaseName, 'pdf', {
-    fallbackBase: 'scan-dokumen',
+    fallbackBase: defaultBaseName,
     includeTimestamp: autoTimestamp,
     timestampDate: previewDate,
   })
   const zipNamePreview = sanitizeFilename(outputBaseName, 'zip', {
-    fallbackBase: 'scan-dokumen',
+    fallbackBase: defaultBaseName,
     includeTimestamp: autoTimestamp,
     timestampDate: previewDate,
   })
@@ -1055,12 +1056,12 @@ export default function DocScannerPage() {
                 value={outputBaseName}
                 onChange={setOutputBaseName}
                 extension="pdf"
-                fallbackBase="scan-dokumen"
+                fallbackBase={defaultBaseName}
                 label={pick('Nama File Dokumen', 'Document Filename')}
                 disabled={isExporting}
                 batchCount={pages.length > 1 ? pages.length : undefined}
                 batchItemExt={pages.length > 1 ? zipImageFormat : undefined}
-                batchPrefixLabel="page"
+                batchPrefixLabel={pick('halaman', 'page')}
                 timestampDate={previewDate}
                 extraHint={pick(
                   `ZIP: ${zipNamePreview} · Web Share: ${pdfNamePreview}`,

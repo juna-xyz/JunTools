@@ -37,7 +37,7 @@ export function FilenameInput({
   onChange,
   extension,
   label,
-  fallbackBase = 'juntools-file',
+  fallbackBase = 'file',
   placeholder,
   disabled = false,
   cliSafe = false,
@@ -54,10 +54,7 @@ export function FilenameInput({
   const { autoTimestamp, toggleAutoTimestamp } = useAutoTimestamp()
   const useTimestamp = autoTimestamp && !hideTimestampToggle
   const cleanExt = normalizeFilenameExtension(extension)
-  const sanitizedFallback = sanitizeFilenameBase(fallbackBase, {
-    fallbackBase: 'juntools-file',
-    cliSafe,
-  })
+  const sanitizedFallback = sanitizeFilenameBase(fallbackBase, { cliSafe })
   const resolvedPlaceholder = placeholder ?? sanitizedFallback
   const resolvedLabel =
     label === undefined ? pick('Nama File Output', 'Output Filename') : label

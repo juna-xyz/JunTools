@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { downloadGenericBlob, getDefaultStampedFileName } from '../../../core/download'
-import { extractBaseName, sanitizeFilename } from '../../../core/filename'
+import { downloadGenericBlob } from '../../../core/download'
+import { sanitizeFilename } from '../../../core/filename'
 import { validatePdfFile } from '../../../core/file-validator'
 import { getActiveLocale, tr } from '../../../core/locale'
 import { filterMixedSystemJunk } from '../../../core/platform'
-import { useAutoTimestamp } from '../../../core/preferences'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
+import { useSuggestedName } from '../../../core/useSuggestedName'
 import type {
   PdfToolsWorkerRequest,
   PdfToolsWorkerResponse,
@@ -18,19 +19,13 @@ function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-function getDefaultMergeBaseName(): string {
-  return (
-    extractBaseName(getDefaultStampedFileName('juntools-merged', 'pdf'), 'pdf') ||
-    'juntools-merged'
-  )
-}
-
 export function useMergePdf() {
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
-  const defaultBaseName = useMemo(() => getDefaultMergeBaseName(), [])
+  const defaultBaseName = pick('gabungan', 'merged')
+  const { name: outputFileName, setName: setOutputFileName, resetName } = useSuggestedName(defaultBaseName)
   const [items, setItems] = useState<MergePdfQueueItem[]>([])
   const [rejectedFiles, setRejectedFiles] = useState<MergePdfRejectedFile[]>([])
-  const [outputFileName, setOutputFileName] = useState<string>(() => defaultBaseName)
   const [isImporting, setIsImporting] = useState(false)
   const [isMerging, setIsMerging] = useState(false)
   const [progress, setProgress] = useState<{
@@ -285,8 +280,8 @@ export function useMergePdf() {
     setMergeError(null)
     setIsMerging(false)
     setProgress(null)
-    setOutputFileName(getDefaultMergeBaseName())
-  }, [terminateWorker])
+    resetName()
+  }, [resetName, terminateWorker])
 
   const mergeAll = useCallback(() => {
     if (items.length < 2 || isMerging) return

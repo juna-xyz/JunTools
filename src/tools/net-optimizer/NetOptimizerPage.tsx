@@ -29,6 +29,7 @@ import {
 import { getResolverById, PUBLIC_RESOLVERS, type ResolverId } from '../../core/net/resolvers'
 import {
   generateOsScripts,
+  SCRIPT_NAMES,
   type ScriptTargetOs,
 } from '../../core/net/script-generator'
 import {
@@ -48,11 +49,11 @@ import { useAutoTimestamp, useT } from '../../core/preferences'
 
 type DownloadableOsTab = 'windows' | 'macos' | 'linux' | 'ios'
 
-const DEFAULT_OS_FILENAMES: Record<DownloadableOsTab, { fallbackBase: string; ext: string }> = {
-  windows: { fallbackBase: 'junnet-optimize-windows', ext: 'ps1' },
-  macos: { fallbackBase: 'junnet-optimize-macos', ext: 'sh' },
-  linux: { fallbackBase: 'junnet-optimize-linux', ext: 'sh' },
-  ios: { fallbackBase: 'junnet-dns-ios', ext: 'mobileconfig' },
+const SCRIPT_EXTENSIONS: Record<DownloadableOsTab, string> = {
+  windows: 'ps1',
+  macos: 'sh',
+  linux: 'sh',
+  ios: 'mobileconfig',
 }
 
 function defaultTabForOs(os: DetectedOs): ScriptTargetOs {
@@ -88,12 +89,8 @@ export default function NetOptimizerPage() {
   const [linkType, setLinkType] = useState<ConnectionLinkType>('wifi')
   const [activeOsTab, setActiveOsTab] = useState<ScriptTargetOs>(() => defaultTabForOs(device.os))
   const [mtuInput, setMtuInput] = useState<string>('1500')
-  const [osFileNames, setOsFileNames] = useState<Record<DownloadableOsTab, string>>({
-    windows: DEFAULT_OS_FILENAMES.windows.fallbackBase,
-    macos: DEFAULT_OS_FILENAMES.macos.fallbackBase,
-    linux: DEFAULT_OS_FILENAMES.linux.fallbackBase,
-    ios: DEFAULT_OS_FILENAMES.ios.fallbackBase,
-  })
+  /** Names the user typed; every other tab keeps its suggested name. */
+  const [osFileNames, setOsFileNames] = useState<Partial<Record<DownloadableOsTab, string>>>({})
 
   const initialInput: Parameters<typeof computeOptimalPreset>[0] = {
     environment: 'home',
@@ -238,7 +235,7 @@ export default function NetOptimizerPage() {
     content: string,
     filename: string,
     mimeType: string,
-    fallbackBase: string = 'junnet-script',
+    fallbackBase: string,
   ) => {
     const dotIdx = filename.lastIndexOf('.')
     const rawBase = dotIdx > 0 ? filename.slice(0, dotIdx) : filename
@@ -960,12 +957,13 @@ export default function NetOptimizerPage() {
             ) : activeOsTab === 'windows' || activeOsTab === 'macos' || activeOsTab === 'linux' ? (
               (() => {
                 const activeScript = scriptOutcome.scripts[activeOsTab]
-                const scriptMeta = DEFAULT_OS_FILENAMES[activeOsTab]
-                const customBase = osFileNames[activeOsTab]
+                const scriptExt = SCRIPT_EXTENSIONS[activeOsTab]
+                const suggestedBase = pick(...SCRIPT_NAMES[activeOsTab])
+                const fileBase = osFileNames[activeOsTab] ?? suggestedBase
                 const resolvedTimestamp = new Date(scriptGeneratedAt)
-                const resolvedFilename = sanitizeFilename(customBase, scriptMeta.ext, {
+                const resolvedFilename = sanitizeFilename(fileBase, scriptExt, {
                   cliSafe: true,
-                  fallbackBase: scriptMeta.fallbackBase,
+                  fallbackBase: suggestedBase,
                   includeTimestamp: autoTimestamp,
                   timestampDate: resolvedTimestamp,
                 })
@@ -978,12 +976,12 @@ export default function NetOptimizerPage() {
                           testId="net-script-filename-input"
                           compact
                           cliSafe
-                          value={customBase}
+                          value={fileBase}
                           onChange={(val) =>
                             setOsFileNames((prev) => ({ ...prev, [activeOsTab]: val }))
                           }
-                          extension={scriptMeta.ext}
-                          fallbackBase={scriptMeta.fallbackBase}
+                          extension={scriptExt}
+                          fallbackBase={suggestedBase}
                           timestampDate={resolvedTimestamp}
                         />
                       </div>
@@ -1016,7 +1014,7 @@ export default function NetOptimizerPage() {
                               activeScript.content,
                               resolvedFilename,
                               'text/plain;charset=utf-8',
-                              scriptMeta.fallbackBase,
+                              suggestedBase,
                             )
                           }
                           className="inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-md bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[34px]"
@@ -1083,11 +1081,12 @@ export default function NetOptimizerPage() {
               </div>
             ) : (
               (() => {
-                const iosMeta = DEFAULT_OS_FILENAMES.ios
+                const suggestedIosBase = pick(...SCRIPT_NAMES.ios)
+                const iosFileBase = osFileNames.ios ?? suggestedIosBase
                 const resolvedTimestamp = new Date(scriptGeneratedAt)
-                const resolvedIosFilename = sanitizeFilename(osFileNames.ios, iosMeta.ext, {
+                const resolvedIosFilename = sanitizeFilename(iosFileBase, SCRIPT_EXTENSIONS.ios, {
                   cliSafe: true,
-                  fallbackBase: iosMeta.fallbackBase,
+                  fallbackBase: suggestedIosBase,
                   includeTimestamp: autoTimestamp,
                   timestampDate: resolvedTimestamp,
                 })
@@ -1140,7 +1139,7 @@ export default function NetOptimizerPage() {
                                   scriptOutcome.scripts.ios.mobileconfigXml!,
                                   resolvedIosFilename,
                                   'application/x-apple-aspen-config',
-                                  iosMeta.fallbackBase,
+                                  suggestedIosBase,
                                 )
                               }
                               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#0A0A0C] hover:bg-white sm:min-h-[34px]"
@@ -1159,12 +1158,12 @@ export default function NetOptimizerPage() {
                             testId="net-ios-filename-input"
                             compact
                             cliSafe
-                            value={osFileNames.ios}
+                            value={iosFileBase}
                             onChange={(val) =>
                               setOsFileNames((prev) => ({ ...prev, ios: val }))
                             }
-                            extension={iosMeta.ext}
-                            fallbackBase={iosMeta.fallbackBase}
+                            extension={SCRIPT_EXTENSIONS.ios}
+                            fallbackBase={suggestedIosBase}
                             timestampDate={resolvedTimestamp}
                           />
                         </div>

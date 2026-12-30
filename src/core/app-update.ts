@@ -10,10 +10,17 @@ import { useSyncExternalStore } from 'react'
 
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000
 const ACTIVATION_TIMEOUT_MS = 4000
+const UPDATE_DOWNLOAD_TIMEOUT_MS = 15_000
+
+/** After one automatic reload, a second failure is not an outdated tab. Shared with public/sw-migrate.js. */
+const AUTO_RELOAD_KEY = 'juntools.staleReload'
+const AUTO_RELOAD_PAUSE_MS = 5 * 60 * 1000
 
 let registration: ServiceWorkerRegistration | null = null
 let updateReady = false
 let reloadRequested = false
+let autoReloading = false
+let openTools = 0
 const listeners = new Set<() => void>()
 
 function markUpdateReady(): void {
@@ -32,7 +39,7 @@ function watchInstallingWorker(worker: ServiceWorker | null): void {
 async function register(): Promise<void> {
   let current: ServiceWorkerRegistration
   try {
-    current = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    current = await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
   } catch {
     // Private mode or blocked storage: everything still works, only without offline support
     return
@@ -83,6 +90,69 @@ export function applyUpdate(): void {
   reloadRequested = true
   waiting.postMessage({ type: 'SKIP_WAITING' })
   window.setTimeout(() => window.location.reload(), ACTIVATION_TIMEOUT_MS)
+}
+
+async function downloadUpdate(current: ServiceWorkerRegistration): Promise<void> {
+  await current.update()
+  const worker = current.installing
+  if (!worker) return
+  await new Promise<void>((resolve) => {
+    worker.addEventListener('statechange', () => {
+      if (worker.state !== 'installing') resolve()
+    })
+  })
+}
+
+/**
+ * For a page whose files are gone. A plain reload can bring back the same outdated page, so this looks
+ * for a newer release first and switches to it.
+ */
+export async function reloadToLatest(): Promise<void> {
+  try {
+    if ('serviceWorker' in navigator) {
+      registration ??= (await navigator.serviceWorker.getRegistration()) ?? null
+    }
+    if (registration && !registration.waiting) {
+      const timeout = new Promise<void>((resolve) => {
+        window.setTimeout(resolve, UPDATE_DOWNLOAD_TIMEOUT_MS)
+      })
+      await Promise.race([downloadUpdate(registration), timeout])
+    }
+  } catch {
+    // Offline: reloading is all that is left to try
+  }
+  applyUpdate()
+}
+
+/** Call while a tool is on screen: it may hold files and results that a reload would throw away. */
+export function holdAutoReload(): () => void {
+  openTools += 1
+  return () => {
+    openTools -= 1
+  }
+}
+
+/** Handles `vite:preloadError`: a script or stylesheet of this page could not be fetched. */
+export function recoverMissingFiles(): void {
+  if (openTools > 0) {
+    // The tool reports the failure itself; a newer release then shows up in the update banner
+    registration?.update().catch(() => {})
+    return
+  }
+  if (!navigator.onLine) return
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(AUTO_RELOAD_KEY)) < AUTO_RELOAD_PAUSE_MS) return
+    sessionStorage.setItem(AUTO_RELOAD_KEY, String(Date.now()))
+  } catch {
+    // Without storage a reload loop could not be stopped
+    return
+  }
+  autoReloading = true
+  window.location.reload()
+}
+
+export function isAutoReloading(): boolean {
+  return autoReloading
 }
 
 function subscribe(listener: () => void): () => void {

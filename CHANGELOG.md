@@ -2,6 +2,10 @@
 
 Rilis terbaru ada di [README](README.md#yang-baru). Halaman ini menyimpan rilis sebelumnya.
 
+## `v3.2.1` — Peringatan untuk PDF Bertanda Tangan Digital
+
+- Tanda Tangan PDF dan Watermark kini memberi tahu jika PDF sudah memuat **tanda tangan digital atau e-Meterai**, karena keabsahannya hilang di file hasil. Simpan file aslinya.
+
 ## `v3.2.0` — Kompres Video Lebih Cepat dan Hemat Memori
 
 - JunTools baru mengunduh mesin **FFmpeg 9** (33 MB) saat kamu memilih video, dan file besar dibaca sedikit demi sedikit.

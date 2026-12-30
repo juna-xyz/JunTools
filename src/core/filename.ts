@@ -2,7 +2,7 @@ import { formatDateTimeStamp } from './format'
 
 const WINDOWS_RESERVED_BASENAMES =
   /^(?:con|prn|aux|nul|com[\d\u00b9\u00b2\u00b3]|lpt[\d\u00b9\u00b2\u00b3]|conin\$|conout\$)$/i
-const DEFAULT_FALLBACK_BASE = 'juntools-file'
+const DEFAULT_FALLBACK_BASE = 'file'
 const DEFAULT_MAX_CHARS = 80
 const HARD_MAX_CHARS = 100
 const HARD_MAX_BYTES = 200
@@ -190,7 +190,7 @@ function toNameText(raw: string): string {
  * Any other digits (student numbers, invoices, statement dates) belong to the user and stay.
  */
 const AUTO_TIMESTAMP_PATTERN =
-  /(?:_\d{4}-\d{2}-\d{2}_\d{2}-\d{2})+(?=$| ?\(\d+\)$|-(?:kompres|compressed|ttd|watermark|pages|extracted|sr-l\d|(?:halaman|page)-\d))/gi
+  /(?:_\d{4}-\d{2}-\d{2}_\d{2}-\d{2})+(?=$| ?\(\d+\)$|-(?:kompres|compressed|ttd|signed|watermark|scan|pages|ekstrak|extracted|upscale|sr-l\d|(?:halaman|page)-\d))/gi
 
 function stripAutoTimestamps(stem: string): string {
   return stem.replace(AUTO_TIMESTAMP_PATTERN, '').replace(/[._\s-]+$/g, '')
@@ -231,7 +231,7 @@ function sanitizeStemCore(
   }
 
   if (isWindowsReservedName(cleaned)) {
-    cleaned = `juntools-${cleaned}`
+    cleaned = `file-${cleaned}`
   }
 
   cleaned = truncateToCharsAndUtf8Bytes(cleaned, maxChars, maxBytes)
@@ -241,7 +241,7 @@ function sanitizeStemCore(
   }
 
   if (isWindowsReservedName(cleaned)) {
-    cleaned = truncateToCharsAndUtf8Bytes(`juntools-${cleaned}`, maxChars, maxBytes)
+    cleaned = truncateToCharsAndUtf8Bytes(`file-${cleaned}`, maxChars, maxBytes)
       .replace(/^[.\s-]+|[.\s-]+$/g, '')
   }
 
@@ -448,4 +448,25 @@ export function extractBaseName(fileName: string, extension?: string): string {
 
   return truncateToCharsAndUtf8Bytes(preTrimmed, DEFAULT_MAX_CHARS, HARD_MAX_BYTES)
     .replace(/^[.\s-]+|[.\s-]+$/g, '')
+}
+
+/** Room for the suffix, the timestamp and the extension within the limits of `sanitizeFilename`. */
+const SUGGESTED_MAX_CHARS = 62
+const SUGGESTED_MAX_BYTES = 170
+
+/**
+ * Suggested output name: `lamaran` + `kompres` → `lamaran-kompres`. The suffix survives in long names
+ * and is not repeated when the input is itself such a result.
+ */
+export function withNameSuffix(base: string, suffix: string): string {
+  const tail = `-${suffix}`
+  // An earlier result carries our timestamp, and the browser may have numbered it: `lamaran-kompres (1)`
+  const name = stripAutoTimestamps(base) || base
+  if (name.toLowerCase().replace(/ ?\(\d+\)$/, '').endsWith(tail)) return name
+  const head = truncateToCharsAndUtf8Bytes(
+    name,
+    SUGGESTED_MAX_CHARS - tail.length,
+    SUGGESTED_MAX_BYTES - tail.length,
+  )
+  return `${head.replace(/[.\s-]+$/, '')}${tail}`
 }

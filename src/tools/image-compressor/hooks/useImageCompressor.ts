@@ -35,7 +35,8 @@ function canKeepOriginal(item: BatchItem, settings: ImageCompressorSettings): bo
 }
 
 const COMPRESSOR_CONFIG: ImageBatchConfig<ImageCompressorSettings> = {
-  fallbackBase: 'juntools-compressed',
+  zipName: ['foto-kompres', 'compressed-photos'],
+  nameSuffix: ['kompres', 'compressed'],
   heicMime: 'image/jpeg',
   defaultSettings: DEFAULT_COMPRESSOR_SETTINGS,
   resolveOptions: resolveCompressorParams,

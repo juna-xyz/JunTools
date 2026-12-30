@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assertDecodableImageHeader, classifyImageDecodeError } from '../../../core/bitmap-utils'
 import { downloadGenericBlob } from '../../../core/download'
-import { sanitizeFilename } from '../../../core/filename'
+import { extractBaseName, sanitizeFilename, withNameSuffix } from '../../../core/filename'
 import { validateUniversalImageFile } from '../../../core/file-validator'
 import { canUseImageWorker, decodeHeic, decodeImageSource } from '../../../core/image-decoder'
 import { assertSafeImageDimensions, clampCanvasDimensions, isPhoneScreen } from '../../../core/limits'
@@ -9,7 +9,8 @@ import { formatBytes } from '../../../core/format'
 import { getActiveLocale, tr } from '../../../core/locale'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
-import { useAutoTimestamp } from '../../../core/preferences'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
+import { useSuggestedName } from '../../../core/useSuggestedName'
 import {
   AI_SR_MODELS,
   AiSrAbortedError,
@@ -62,12 +63,6 @@ function encodableMime(mime: ImageSrOutputMime, hasAlpha: boolean): ImageSrOutpu
 /** The factor the output really has, which device limits can push below the chosen one. */
 export function effectiveScale(scale: number, target: SafeSrImageTarget | null): number {
   return target?.wasClamped ? Number(target.effectiveScaleX.toFixed(2)) : scale
-}
-
-function defaultOutputStem(name: string, level: ImageSrLevelId, scale: number): string {
-  const base = name.replace(/\.[^.]+$/, '').trim() || 'image'
-  const levelTag = level === 'l1-fast' ? 'L1' : level === 'l2-balanced' ? 'L2-AI' : 'L3-AI'
-  return `${base}-sr-${levelTag}-${scale}x`
 }
 
 /** Draws the picture and returns its pixels, within the canvas size this device can hold. */
@@ -322,6 +317,7 @@ async function runOnPage(job: Job, isPhone: boolean): Promise<JobOutput> {
 }
 
 export function useImageUpscaler() {
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
   const [isPhone] = useState(isPhoneScreen)
   const [image, setImage] = useState<LoadedSrImageInfo | null>(null)
@@ -332,8 +328,6 @@ export function useImageUpscaler() {
       scale: isPhone ? spec.defaultScaleMobile : spec.defaultScaleDesktop,
     }
   })
-  /** What the user typed; empty means the suggested name, which follows the settings. */
-  const [typedName, setTypedName] = useState('')
   const [isImporting, setIsImporting] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [progress, setProgress] = useState<{ percent: number; stageLabel: string } | null>(null)
@@ -431,7 +425,6 @@ export function useImageUpscaler() {
 
         urlRegistryRef.current.revokeAll()
         setResult(null)
-        setTypedName('')
         setImage({
           file: workingFile,
           name: file.name || `image.${validation.formatLabel.toLowerCase()}`,
@@ -486,9 +479,11 @@ export function useImageUpscaler() {
   }, [image, isPhone, settings.level, settings.scale])
 
   const outputMime = encodableMime(settings.outputMime, image?.hasAlpha ?? false)
-  const suggestedStem = image
-    ? defaultOutputStem(image.name, settings.level, effectiveScale(settings.scale, targetEstimate))
-    : 'upscaled'
+  const suggestedStem = withNameSuffix(
+    extractBaseName(image?.name ?? '') || pick('gambar', 'image'),
+    `upscale-${effectiveScale(settings.scale, targetEstimate)}x`,
+  )
+  const { name: outputName, typedName, setName: setOutputName } = useSuggestedName(suggestedStem)
 
   const hasStaleResult = Boolean(
     result &&
@@ -500,7 +495,7 @@ export function useImageUpscaler() {
 
   /** Always describes the finished file, whatever the settings on screen say by now. */
   const resultFileName = result
-    ? sanitizeFilename(typedName, mimeToExt(result.mime), {
+    ? sanitizeFilename(typedName ?? '', mimeToExt(result.mime), {
         fallbackBase: result.defaultStem,
         includeTimestamp: autoTimestamp,
         timestampDate: new Date(result.completedAt),
@@ -514,7 +509,6 @@ export function useImageUpscaler() {
     setImage(null)
     setResult(null)
     setError(null)
-    setTypedName('')
     setIsImporting(false)
   }, [cancelUpscale])
 
@@ -593,8 +587,8 @@ export function useImageUpscaler() {
     image,
     settings,
     outputMime,
-    typedName,
-    setTypedName,
+    outputName,
+    setOutputName,
     suggestedStem,
     resultFileName,
     targetEstimate,

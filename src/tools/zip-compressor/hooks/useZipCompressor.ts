@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  downloadGenericBlob,
-  getDefaultStampedFileName,
-} from '../../../core/download'
+import { downloadGenericBlob } from '../../../core/download'
 import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { isPhoneScreen } from '../../../core/limits'
 import { getActiveLocale, tr } from '../../../core/locale'
 import { isSystemJunkFile } from '../../../core/platform'
-import { useAutoTimestamp } from '../../../core/preferences'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
+import { useSuggestedName } from '../../../core/useSuggestedName'
 import { sanitizeZipRelativePath } from '../../../core/zip'
 import type {
   ZipCompressionPreset,
@@ -34,20 +32,21 @@ function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-function getDefaultZipBaseName(): string {
-  return (
-    extractBaseName(getDefaultStampedFileName('juntools-archive', 'zip'), 'zip') ||
-    'juntools-archive'
-  )
+/** The one file or folder that holds everything names the archive; `''` when there are several. */
+function commonSourceName(items: readonly ZipQueueItem[]): string {
+  const topNames = new Set(items.map((item) => item.displayPath.split('/')[0]))
+  const [topName] = topNames
+  if (topNames.size !== 1 || !topName) return ''
+  const isFolder = items.some((item) => item.file === null || item.displayPath.includes('/'))
+  return isFolder ? topName : extractBaseName(topName)
 }
 
 export function useZipCompressor() {
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
-  const defaultBaseName = useMemo(() => getDefaultZipBaseName(), [])
   const [rawItems, setRawItems] = useState<ZipQueueItem[]>([])
   const [preset, setPreset] = useState<ZipCompressionPreset>('smart')
   const [ignoreSystemFiles, setIgnoreSystemFiles] = useState<boolean>(true)
-  const [outputFileName, setOutputFileName] = useState<string>(() => defaultBaseName)
   const [isCompressing, setIsCompressing] = useState(false)
   const [progress, setProgress] = useState<ZipProgressState | null>(null)
   const [result, setResult] = useState<ZipArchiveResult | null>(null)
@@ -88,6 +87,10 @@ export function useZipCompressor() {
     () => (ignoreSystemFiles ? rawItems.filter((item) => !item.isSystemJunk) : rawItems),
     [rawItems, ignoreSystemFiles],
   )
+
+  const sourceName = useMemo(() => commonSourceName(activeItems), [activeItems])
+  const defaultBaseName = sourceName || pick('arsip', 'archive')
+  const { name: outputFileName, setName: setOutputFileName, resetName } = useSuggestedName(defaultBaseName)
 
   const ignoredSystemCount = useMemo(
     () => (ignoreSystemFiles ? rawItems.filter((item) => item.isSystemJunk).length : 0),
@@ -188,8 +191,8 @@ export function useZipCompressor() {
     setWorkerError(null)
     setAddNotice(null)
     setIsCompressing(false)
-    setOutputFileName(getDefaultZipBaseName())
-  }, [terminateWorker])
+    resetName()
+  }, [resetName, terminateWorker])
 
   const updatePreset = useCallback((nextPreset: ZipCompressionPreset) => {
     setPreset(nextPreset)

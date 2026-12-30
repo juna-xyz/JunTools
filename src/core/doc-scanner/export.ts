@@ -16,6 +16,10 @@ export interface DocExportOutput {
   fileName: string
 }
 
+function defaultScanName(): string {
+  return tr('scan-dokumen', 'scanned-document')
+}
+
 function formatToMime(format: DocExportFormat): 'image/jpeg' | 'image/png' | 'image/webp' {
   if (format === 'png') return 'image/png'
   if (format === 'webp') return 'image/webp'
@@ -190,8 +194,8 @@ export async function exportDocPagesAsPdf(
 
   return {
     blob: new Blob([safeBuffer], { type: 'application/pdf' }),
-    fileName: sanitizeFilename(baseName || 'scan-dokumen', 'pdf', {
-      fallbackBase: 'scan-dokumen',
+    fileName: sanitizeFilename(baseName || defaultScanName(), 'pdf', {
+      fallbackBase: defaultScanName(),
       includeTimestamp: options?.includeTimestamp,
       timestampDate: options?.timestampDate,
     }),
@@ -211,19 +215,19 @@ export async function exportDocPageAsImage(
   const fileName =
     pageNumber !== undefined
       ? formatBatchFilename(
-          baseName || 'scan-dokumen',
+          baseName || defaultScanName(),
           pageNumber,
           pageCount,
           extension,
           {
-            fallbackBase: 'scan-dokumen',
-            suffixLabel: 'page',
+            fallbackBase: defaultScanName(),
+            suffixLabel: tr('halaman', 'page'),
             includeTimestamp: options?.includeTimestamp,
             timestampDate: options?.timestampDate,
           },
         )
-      : sanitizeFilename(baseName || 'scan-dokumen', extension, {
-          fallbackBase: 'scan-dokumen',
+      : sanitizeFilename(baseName || defaultScanName(), extension, {
+          fallbackBase: defaultScanName(),
           includeTimestamp: options?.includeTimestamp,
           timestampDate: options?.timestampDate,
         })
@@ -244,8 +248,8 @@ export async function exportDocPagesAsZip(
     throw new Error(tr('Belum ada halaman untuk diekspor.', 'There are no pages to export yet.'))
   }
 
-  const safeBase = sanitizeFilenameBase(baseName || 'scan-dokumen', {
-    fallbackBase: 'scan-dokumen',
+  const safeBase = sanitizeFilenameBase(baseName || defaultScanName(), {
+    fallbackBase: defaultScanName(),
   })
   const entries: ZipEntryInput[] = []
   for (let i = 0; i < pages.length; i += 1) {
@@ -253,8 +257,8 @@ export async function exportDocPagesAsZip(
     const raw = new Uint8Array(await imgBlob.arrayBuffer())
     entries.push({
       name: formatBatchFilename(safeBase, i + 1, pages.length, encodedFormat(imgBlob, format), {
-        fallbackBase: 'scan-dokumen',
-        suffixLabel: 'page',
+        fallbackBase: defaultScanName(),
+        suffixLabel: tr('halaman', 'page'),
         includeTimestamp: options?.includeTimestamp,
         timestampDate: options?.timestampDate,
       }),
@@ -265,8 +269,8 @@ export async function exportDocPagesAsZip(
   const zipBlob = await createZipBlob(entries, format === 'png' ? 6 : 0)
   return {
     blob: zipBlob,
-    fileName: sanitizeFilename(baseName || 'scan-dokumen', 'zip', {
-      fallbackBase: 'scan-dokumen',
+    fileName: sanitizeFilename(baseName || defaultScanName(), 'zip', {
+      fallbackBase: defaultScanName(),
       includeTimestamp: options?.includeTimestamp,
       timestampDate: options?.timestampDate,
     }),

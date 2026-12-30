@@ -28,6 +28,7 @@ export default function SplitPdfPage() {
     rangeExpression,
     outputFileName,
     fallbackBase,
+    pageLabel,
     safeOutputFileName,
     setOutputFileName,
     parsedRange,
@@ -349,7 +350,7 @@ export default function SplitPdfPage() {
                 disabled={isProcessing}
                 batchCount={mode === 'all' ? pdf.pageCount : undefined}
                 batchItemExt={mode === 'all' ? 'pdf' : undefined}
-                batchPrefixLabel={mode === 'all' ? 'halaman' : undefined}
+                batchPrefixLabel={mode === 'all' ? pageLabel : undefined}
               />
             </div>
 

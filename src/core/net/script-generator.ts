@@ -54,12 +54,20 @@ export interface ValidationErrors {
   wifi?: string
 }
 
+/** Suggested file names without extension, in Indonesian and English (ASCII: they appear in the scripts). */
+export const SCRIPT_NAMES: Record<'windows' | 'macos' | 'linux' | 'ios', readonly [id: string, en: string]> = {
+  windows: ['optimasi-jaringan-windows', 'network-optimizer-windows'],
+  macos: ['optimasi-jaringan-macos', 'network-optimizer-macos'],
+  linux: ['optimasi-jaringan-linux', 'network-optimizer-linux'],
+  ios: ['dns-terenkripsi-ios', 'encrypted-dns-ios'],
+}
+
 export interface GeneratedScripts {
-  windows: { filename: string; content: string }
-  macos: { filename: string; content: string }
-  linux: { filename: string; content: string }
+  windows: { content: string }
+  macos: { content: string }
+  linux: { content: string }
   android: { dotHostname: string; steps: string[] }
-  ios: { dotHostname: string; dnsList: string[]; steps: string[]; mobileconfigXml: string | null; mobileconfigFilename: string }
+  ios: { dotHostname: string; dnsList: string[]; steps: string[]; mobileconfigXml: string | null }
 }
 
 export type ScriptGenerationOutcome =
@@ -239,7 +247,7 @@ function buildWindowsScript(v: ValidatedConfig): string {
     '# JunNet Network Optimizer - Windows PowerShell',
     `# ${tr('Baca seluruh perintah di bawah sebelum menjalankannya sebagai Administrator', 'Read every command below before running it as Administrator')}:`,
     `#   ${tr('klik kanan Start > Terminal (Admin), lalu', 'right-click Start > Terminal (Admin), then')}`,
-    '#   powershell -ExecutionPolicy Bypass -File .\\junnet-optimize-windows.ps1',
+    `#   powershell -ExecutionPolicy Bypass -File .\\${tr(...SCRIPT_NAMES.windows)}.ps1`,
     `# ${tr('Target router Wi-Fi (atur di halaman admin router)', 'Wi-Fi router target (set it on the router admin page)')}: ${safeBand} GHz | Ch ${safeChannel} | ${safeWidth} MHz`,
     '',
     "$ErrorActionPreference = 'Stop'",
@@ -313,7 +321,7 @@ function buildMacOsScript(v: ValidatedConfig): string {
   const lines: string[] = [
     '#!/usr/bin/env bash',
     '# JunNet Network Optimizer - macOS',
-    `# ${tr('Baca seluruh perintah sebelum menjalankan', 'Read every command before running')}: bash junnet-optimize-macos.sh`,
+    `# ${tr('Baca seluruh perintah sebelum menjalankan', 'Read every command before running')}: bash ${tr(...SCRIPT_NAMES.macos)}.sh`,
     `# ${tr('Target router Wi-Fi (atur di halaman admin router)', 'Wi-Fi router target (set it on the router admin page)')}: ${safeBand} GHz | Ch ${safeChannel} | ${safeWidth} MHz`,
     `# ${tr('Catatan: DNS ini tidak terenkripsi. Untuk DNS terenkripsi, pasang profil .mobileconfig dari tab iOS.', 'Note: this DNS is not encrypted. For encrypted DNS install the .mobileconfig profile from the iOS tab.')}`,
     '',
@@ -369,7 +377,7 @@ function buildLinuxScript(v: ValidatedConfig): string {
   const lines: string[] = [
     '#!/usr/bin/env bash',
     '# JunNet Network Optimizer - Linux (NetworkManager)',
-    `# ${tr('Baca seluruh perintah sebelum menjalankan', 'Read every command before running')}: bash junnet-optimize-linux.sh`,
+    `# ${tr('Baca seluruh perintah sebelum menjalankan', 'Read every command before running')}: bash ${tr(...SCRIPT_NAMES.linux)}.sh`,
     `# ${tr('Nama profil koneksi bisa dilihat dengan', 'List your connection profile names with')}: nmcli connection show`,
     `# ${tr('Target router Wi-Fi (atur di halaman admin router)', 'Wi-Fi router target (set it on the router admin page)')}: ${safeBand} GHz | Ch ${safeChannel} | ${safeWidth} MHz`,
     `# ${tr('Catatan: DNS ini tidak terenkripsi.', 'Note: this DNS is not encrypted.')}`,
@@ -495,15 +503,12 @@ export function generateOsScripts(config: OptimizerConfig): ScriptGenerationOutc
     validated: v,
     scripts: {
       windows: {
-        filename: 'junnet-optimize-windows.ps1',
         content: buildWindowsScript(v),
       },
       macos: {
-        filename: 'junnet-optimize-macos.sh',
         content: buildMacOsScript(v),
       },
       linux: {
-        filename: 'junnet-optimize-linux.sh',
         content: buildLinuxScript(v),
       },
       android: {
@@ -524,7 +529,6 @@ export function generateOsScripts(config: OptimizerConfig): ScriptGenerationOutc
           tr('Opsi 2 (DNS Terenkripsi Sistem): Unduh profil .mobileconfig di atas menggunakan Safari, lalu buka Pengaturan → Umum → VPN & Manajemen Perangkat untuk memasangnya (profil tidak bertanda tangan karena dibuat 100% lokal di browser Anda).', 'Option 2 (system-wide encrypted DNS): download the .mobileconfig profile above with Safari, then open Settings → General → VPN & Device Management to install it (the profile is unsigned because it is made entirely in your browser).'),
         ],
         mobileconfigXml: buildIosMobileconfig(v),
-        mobileconfigFilename: 'junnet-dns-ios.mobileconfig',
       },
     },
   }

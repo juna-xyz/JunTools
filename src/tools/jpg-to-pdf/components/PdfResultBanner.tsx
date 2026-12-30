@@ -2,8 +2,7 @@ import { Check, Download, RotateCcw } from 'lucide-react'
 import { CompletedTimestampBadge } from '../../../components/ui/CompletedTimestampBadge'
 import { FilenameInput } from '../../../components/ui/FilenameInput'
 import { ShareFileButton } from '../../../components/ui/ShareFileButton'
-import { getDefaultPdfFileName } from '../../../core/download'
-import { extractBaseName, sanitizeFilename } from '../../../core/filename'
+import { sanitizeFilename } from '../../../core/filename'
 import { compareByteSizes, formatBytes } from '../../../core/format'
 import { useAutoTimestamp, useT } from '../../../core/preferences'
 import type { PdfOutputResult } from '../types'
@@ -11,7 +10,7 @@ import type { PdfOutputResult } from '../types'
 interface PdfResultBannerProps {
   result: PdfOutputResult
   outputFileName: string
-  defaultBaseName?: string
+  defaultBaseName: string
   onChangeFileName: (name: string) => void
   onDownload: () => void
   onClearAll: () => void
@@ -27,12 +26,10 @@ export function PdfResultBanner({
 }: PdfResultBannerProps) {
   const { locale, pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
-  const fallbackBase =
-    defaultBaseName || extractBaseName(getDefaultPdfFileName(), 'pdf') || 'juntools-pdf'
   const completionDate = new Date(result.generatedAt)
   const comparison = compareByteSizes(result.inputSize, result.outputSize, locale)
   const safeFileName = sanitizeFilename(outputFileName, 'pdf', {
-    fallbackBase,
+    fallbackBase: defaultBaseName,
     includeTimestamp: autoTimestamp,
     timestampDate: completionDate,
   })
@@ -80,7 +77,7 @@ export function PdfResultBanner({
               value={outputFileName}
               onChange={onChangeFileName}
               extension="pdf"
-              fallbackBase={fallbackBase}
+              fallbackBase={defaultBaseName}
               timestampDate={completionDate}
               label=""
               compact

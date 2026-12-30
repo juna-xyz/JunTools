@@ -47,6 +47,7 @@ import { decodeUserImageFile, IMAGE_INPUT_ACCEPT, imageToCanvas } from '../../co
 import { withJpegDpi } from '../../core/jpeg-metadata'
 import { canvasToBlob, pdfBlob, yieldToBrowser } from '../../core/pdf-render'
 import { useT } from '../../core/preferences'
+import { useSuggestedName } from '../../core/useSuggestedName'
 import { CropFrame } from './CropFrame'
 import { INITIAL_CROP, MAX_ZOOM, renderCrop, type CropState } from './crop'
 
@@ -132,7 +133,6 @@ export default function IdPhotoSheetPage() {
   const [busy, setBusy] = useState<null | 'loading' | 'saving'>(null)
   const [result, setResult] = useState<{ pdf: Blob; jpg: Blob; completedAt: number; key: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [baseName, setBaseName] = useState('')
   const photoPreviewRef = useRef<HTMLCanvasElement | null>(null)
   const sheetPreviewRef = useRef<HTMLCanvasElement | null>(null)
 
@@ -226,7 +226,9 @@ export default function IdPhotoSheetPage() {
     setPictureVersion((v) => v + 1)
   }
 
-  const fallbackBase = mode === 'photo' ? `pas-foto-${size}` : 'ktp-bolak-balik'
+  const fallbackBase =
+    mode === 'photo' ? pick(`pas-foto-${size}`, `id-photo-${size}`) : pick('cetak-ktp', 'id-card-print')
+  const { name: baseName, setName: setBaseName } = useSuggestedName(fallbackBase)
   const pdfName = useOutputName(baseName, fallbackBase, 'pdf', result?.completedAt ?? null)
   const jpgName = useOutputName(baseName, fallbackBase, 'jpg', result?.completedAt ?? null)
 

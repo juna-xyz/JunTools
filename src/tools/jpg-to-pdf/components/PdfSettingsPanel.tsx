@@ -2,8 +2,6 @@ import { Briefcase, ChevronDown, ChevronUp, Loader2, Printer, SlidersHorizontal,
 import { useState } from 'react'
 import { FilenameInput } from '../../../components/ui/FilenameInput'
 import { PresetChips, type PresetChipOption } from '../../../components/ui/PresetChips'
-import { getDefaultPdfFileName } from '../../../core/download'
-import { extractBaseName } from '../../../core/filename'
 import { useT } from '../../../core/preferences'
 import type {
   CompressionPreset,
@@ -16,7 +14,7 @@ import type {
 interface PdfSettingsPanelProps {
   settings: PdfConversionSettings
   outputFileName: string
-  defaultBaseName?: string
+  defaultBaseName: string
   fileCount: number
   isConverting: boolean
   disabled?: boolean
@@ -167,8 +165,6 @@ export function PdfSettingsPanel({
   const { locale, pick } = useT()
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const fallbackBase =
-    defaultBaseName || extractBaseName(getDefaultPdfFileName(), 'pdf') || 'juntools-pdf'
   const isFitToImage = settings.pageSize === 'fit'
   const controlsDisabled = disabled || isConverting
   const quickPresetOptions: ReadonlyArray<PresetChipOption<QuickPresetId>> = [
@@ -403,7 +399,7 @@ export function PdfSettingsPanel({
             value={outputFileName}
             onChange={onChangeFileName}
             extension="pdf"
-            fallbackBase={fallbackBase}
+            fallbackBase={defaultBaseName}
             label={pick('Nama File Output', 'Output Filename')}
             disabled={isConverting}
           />

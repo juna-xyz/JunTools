@@ -1,5 +1,6 @@
-import { AlertTriangle, ArrowLeft, RotateCcw } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Loader2, RotateCcw } from 'lucide-react'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { isAutoReloading, reloadToLatest } from '../../core/app-update'
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -11,6 +12,7 @@ interface ErrorBoundaryProps {
 interface ErrorBoundaryState {
   hasError: boolean
   isLoadError: boolean
+  isReloading: boolean
   errorSummary: string
   attemptKey: number
 }
@@ -49,6 +51,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   state: ErrorBoundaryState = {
     hasError: false,
     isLoadError: false,
+    isReloading: false,
     errorSummary: '',
     attemptKey: 0,
   }
@@ -68,7 +71,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   private handleReset = (): void => {
     // The browser remembers a failed import, so only a reload can fetch it again
     if (this.state.isLoadError) {
-      window.location.reload()
+      this.setState({ isReloading: true })
+      void reloadToLatest()
       return
     }
     this.setState((prev) => ({
@@ -80,7 +84,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   private handleGoHome = (): void => {
-    if (this.props.onNavigateHome) {
+    // After a load error the other tools are missing too, so the catalog has to come from a fresh page
+    if (this.props.onNavigateHome && !this.state.isLoadError) {
       this.setState((prev) => ({
         hasError: false,
         isLoadError: false,
@@ -102,6 +107,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
     const isAppScope = this.props.scope === 'app'
     const isEn = isEnglishLocale()
+
+    // The page is already on its way out; an error would only flash by
+    if (this.state.isLoadError && isAutoReloading()) {
+      return (
+        <div role="status" className="flex min-h-[45vh] items-center justify-center">
+          <Loader2 className="h-5 w-5 animate-spin text-[#A1A1AA]" strokeWidth={1.5} aria-hidden="true" />
+          <span className="sr-only">{isEn ? 'Reloading…' : 'Memuat ulang…'}</span>
+        </div>
+      )
+    }
 
     return (
       <div
@@ -156,11 +171,26 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               id="error-boundary-reset-btn"
+              disabled={this.state.isReloading}
               onClick={this.handleReset}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:cursor-wait disabled:bg-[#17191F] disabled:text-[#A1A1AA] sm:min-h-[36px]"
             >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              <span>{this.state.isLoadError ? (isEn ? 'Reload' : 'Muat Ulang') : isEn ? 'Reset tool' : 'Reset tool'}</span>
+              {this.state.isReloading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              )}
+              <span>
+                {this.state.isReloading
+                  ? isEn
+                    ? 'Reloading…'
+                    : 'Memuat ulang…'
+                  : this.state.isLoadError
+                    ? isEn
+                      ? 'Reload'
+                      : 'Muat Ulang'
+                    : 'Reset tool'}
+              </span>
             </button>
 
             <button

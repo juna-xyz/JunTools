@@ -23,7 +23,6 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
-import { extractBaseName } from '../../core/filename'
 import { compareByteSizes, formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
@@ -70,6 +69,7 @@ export default function ImageConverterPage() {
     rejectedFiles,
     settings,
     outputBaseName,
+    fallbackBase,
     setOutputBaseName,
     totals,
     importProgress,
@@ -107,9 +107,6 @@ export default function ImageConverterPage() {
   const canDownload = completedItems.length > 0 && pendingCount === 0 && !isProcessing
   const isBatch = items.length > 1
   const singleItem = items.length === 1 ? items[0] : null
-  const singleFallback = singleItem
-    ? extractBaseName(singleItem.name) || 'juntools-converted'
-    : 'juntools-converted'
   const quickPresetOptions: ReadonlyArray<PresetChipOption<ConverterQuickPresetId>> = [
     {
       id: 'wa',
@@ -622,7 +619,7 @@ export default function ImageConverterPage() {
                     value={outputBaseName}
                     onChange={setOutputBaseName}
                     extension={singleItem ? getItemExt(singleItem) : 'zip'}
-                    fallbackBase={isBatch ? 'juntools-converted' : singleFallback}
+                    fallbackBase={fallbackBase}
                     timestampDate={completedAt ? new Date(completedAt) : undefined}
                     disabled={isProcessing}
                     batchCount={isBatch ? items.length : undefined}

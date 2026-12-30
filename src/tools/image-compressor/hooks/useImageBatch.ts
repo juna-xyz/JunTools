@@ -6,11 +6,12 @@ import {
   extractBaseName,
   formatBatchFilename,
   sanitizeFilename,
+  withNameSuffix,
 } from '../../../core/filename'
 import { tr } from '../../../core/locale'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
-import { useAutoTimestamp } from '../../../core/preferences'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
 import { createZipBlob, type ZipEntryInput } from '../../../core/zip'
 import type { ImageProcessOptions, OutputImageMime } from '../../../workers/image-process.types'
 import { importImage, runImageBatch, type EncodedImage, type ImportedImage } from '../image-batch'
@@ -47,8 +48,10 @@ export interface RejectedFile {
 type FinishedImage = Omit<BatchOutput, 'fileName' | 'size' | 'limitedByCanvas'>
 
 export interface ImageBatchConfig<S> {
-  /** Name for files and ZIPs that have none of their own. */
-  fallbackBase: string
+  /** Name of the ZIP that holds several results, in Indonesian and English. */
+  zipName: readonly [id: string, en: string]
+  /** Sets a single result apart from an original of the same format. */
+  nameSuffix?: readonly [id: string, en: string]
   /** Intermediate format for HEIC, which no canvas API opens directly. */
   heicMime: 'image/jpeg' | 'image/png'
   defaultSettings: S
@@ -72,7 +75,7 @@ function mimeToExt(mime: UniversalImageMime): string {
 
 /** Queue, import, batch run and downloads shared by Image Compressor and Image Converter. */
 export function useImageBatch<S extends object>(config: ImageBatchConfig<S>) {
-  const { fallbackBase } = config
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
   const [items, setItems] = useState<BatchItem[]>([])
   const [rejectedFiles, setRejectedFiles] = useState<RejectedFile[]>([])
@@ -116,14 +119,16 @@ export function useImageBatch<S extends object>(config: ImageBatchConfig<S>) {
     customBaseNameRef.current = customBaseName
   }, [customBaseName])
 
+  const singleBase = extractBaseName(items[0]?.name ?? '') || pick('foto', 'photo')
+  const singleName = config.nameSuffix ? withNameSuffix(singleBase, pick(...config.nameSuffix)) : singleBase
+  /** Suggested name: the photo's own for one photo, the ZIP's for several. */
+  const fallbackBase = items.length > 1 ? pick(...config.zipName) : singleName
+
   const outputBaseName = useMemo(() => {
     if (items.length === 0) return ''
     if (customBaseName !== null) return customBaseName
-    if (items.length === 1) {
-      return extractBaseName(items[0].name) || fallbackBase
-    }
-    return ''
-  }, [customBaseName, fallbackBase, items])
+    return items.length === 1 ? fallbackBase : ''
+  }, [customBaseName, fallbackBase, items.length])
 
   const hasCustomBaseName = useMemo(() => {
     if (items.length === 0 || customBaseName === null) return false
@@ -200,8 +205,6 @@ export function useImageBatch<S extends object>(config: ImageBatchConfig<S>) {
     const remaining = itemsRef.current.filter((item) => item.id !== id)
     itemsRef.current = remaining
     if (remaining.length === 0) {
-      customBaseNameRef.current = null
-      setCustomBaseName(null)
       setCompletedAt(null)
     }
     setItems((prev) => prev.filter((item) => item.id !== id))
@@ -351,10 +354,9 @@ export function useImageBatch<S extends object>(config: ImageBatchConfig<S>) {
       if (!item.output) {
         return swapFileExtension(item.name, itemExt)
       }
-      const itemFallback = extractBaseName(item.name) || fallbackBase
       if (items.length <= 1) {
         return sanitizeFilename(outputBaseName, itemExt, {
-          fallbackBase: itemFallback,
+          fallbackBase,
           includeTimestamp: autoTimestamp,
           timestampDate: completedDate,
         })
@@ -376,7 +378,7 @@ export function useImageBatch<S extends object>(config: ImageBatchConfig<S>) {
       }
       if (autoTimestamp) {
         return sanitizeFilename(extractBaseName(item.output.fileName, itemExt), itemExt, {
-          fallbackBase: itemFallback,
+          fallbackBase,
           includeTimestamp: true,
           timestampDate: completedDate,
         })
@@ -475,6 +477,7 @@ export function useImageBatch<S extends object>(config: ImageBatchConfig<S>) {
     rejectedFiles,
     settings,
     outputBaseName,
+    fallbackBase,
     setOutputBaseName,
     totals,
     importProgress,

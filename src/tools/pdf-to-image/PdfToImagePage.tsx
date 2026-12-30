@@ -49,6 +49,7 @@ export default function PdfToImagePage() {
     settings,
     outputBaseName,
     fallbackBase,
+    pageLabel,
     setOutputBaseName,
     parsedRange,
     targetPageNumbers,
@@ -507,7 +508,7 @@ export default function PdfToImagePage() {
                     disabled={isRendering || isZipping}
                     batchCount={targetPageNumbers.length}
                     batchItemExt={ext}
-                    batchPrefixLabel="halaman"
+                    batchPrefixLabel={pageLabel}
                   />
                 </div>
 

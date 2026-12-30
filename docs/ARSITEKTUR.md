@@ -4,8 +4,9 @@ JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama und
 
 1. **Sanitasi Nama File & Anti-Path-Traversal (`src/core/filename.ts`, `zip.ts`, `download.ts`)**:
    - Normalisasi Unicode `NFC`, pembersihan null byte (`\u0000`), karakter kontrol C0/DEL/C1, *Unicode Bidi overrides/isolates* (`U+202A–202E`, `U+2066–2069`, `U+200E/F`, `U+061C`), *zero-width chars*, dan *lone UTF-16 surrogates*.
-   - Pemblokiran *path traversal* (`../`, `\`, prefix drive Windows `C:`), metakarakter shell/OS (``<>:"/\|?*`$;&'``), penamaan tersembunyi/flag CLI di awal nama (`.` / `-`), serta nama device terlarang Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1–9`, `LPT1–9`, termasuk bypass `con.backup.pdf`) dengan prefix aman `juntools-`.
+   - Pemblokiran *path traversal* (`../`, `\`, prefix drive Windows `C:`), metakarakter shell/OS (``<>:"/\|?*`$;&'``), penamaan tersembunyi/flag CLI di awal nama (`.` / `-`), serta nama device terlarang Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1–9`, `LPT1–9`, termasuk bypass `con.backup.pdf`) dengan prefix netral `file-` (`folder-` untuk folder di dalam ZIP).
    - Penguncian ekstensi otomatis (`normalizeFilenameExtension`), pemangkasan batas aman karakter (`80`/`100`) & byte UTF-8 (`≤ 200 B` tepat pada batas *codepoint*), mode **`cliSafe`** ketat (`[A-Za-z0-9_-]`) untuk skrip `JunNet`, *object map* bebas *prototype pollution* (`Object.create(null)`) di `createZipBlob`, serta sanitasi XML 1.0 (`escapeXml`) dan shell quoting di `script-generator.ts`.
+   - **Nama default**: `withNameSuffix()` menurunkan nama dari file masukan (`lamaran` → `lamaran-kompres`), memotong nama panjang tanpa menghilangkan akhiran, dan tidak mengulang akhiran pada file hasil JunTools. `useSuggestedName()` memakai saran itu sampai pengguna mengetik; sesudahnya nama hanya berubah oleh pengguna atau tombol "Hapus Semua". Jangan menulis merek pada nama file. Kunci `localStorage` (`juntools.*`), Cache API (`juntools-*`), dan identifier profil iOS (`dev.juntools.*`) tetap, karena mengubahnya menghapus preferensi atau menggandakan profil.
 2. **Validasi Biner Magic-Byte & Anti-Polyglot (`src/core/file-validator.ts`)**:
    - Memverifikasi struktur header biner nyata untuk JPG (`SOF/APP >= 0xC0`), PNG (`IHDR`), WebP (`RIFF`/`WEBP`/`VP8`), GIF (dimensi non-zero), BMP (`DIB` header & reserved bytes nol), HEIC vs AVIF (inspeksi lengkap kotak `ftyp`), PDF (`%PDF-1.x`/`2.x` dalam offset aman), serta video ISO BMFF/WebM/MKV (menolak audio-only `M4A` & gambar `HEIC/AVIF` yang menyamar).
    - **Anti Decompression-Bomb pra-dekode (`bitmap-utils.ts`)**: dimensi PNG/JPEG/WebP/GIF/BMP dibaca langsung dari header **sebelum** browser mengalokasikan buffer RGBA, sehingga file kecil yang mengaku `30.000×30.000 px` ditolak tanpa membuat tab/worker crash (batas `32.768 px` per sisi & `220 MP`, cukup untuk foto HP 200 MP).
@@ -30,6 +31,13 @@ JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama und
    - Fallback otomatis di tengah proses ke WASM multi-thread (`wasm-mt`, saat `crossOriginIsolated`) atau single-thread (`wasm-st`); tile yang gagal diulang di WASM.
    - Tanpa adapter WebGPU yang layak, `src/core/ort-runtime.ts` mengunduh build khusus CPU (14,8 MB, bukan 29,5 MB).
    - Isolasi bundle tidak berubah: model `.onnx` & `ort-wasm` tetap *lazy-load*, tidak masuk precache `dist/sw.js`, dan tidak ada di `dist/assets/index-*.js`.
+
+7. **Pembaruan versi & pemulihan file lama (`public/sw-migrate.js`, `src/core/app-update.ts`)**:
+   - **Penyebab `Importing a module script failed.`**: Service Worker v2.x–v3.0.x langsung mengaktifkan versi baru tanpa memuat ulang halaman. Precache lama terhapus, sehingga halaman lama meminta chunk yang sudah tidak ada di server.
+   - **Migrasi**: saat rilis baru dipasang, skrip dan worker rilis lama disalin ke cache `juntools-previous-release`, jadi tool yang sedang dipakai tetap berjalan. Halaman tool lama yang hilang dijawab dengan modul kecil yang memuat ulang halaman sekali (dibatasi `sessionStorage` selama 5 menit). `skipWaiting()` hanya berjalan bila penanda `juntools-update-banner` belum ada; sesudahnya semua rilis menunggu persetujuan.
+   - **Tidak memakai `WindowClient.navigate()`**: pada uji WebKit dan Chromium, panggilan itu memuat ulang semua tab, termasuk yang berisi pekerjaan, dan *promise*-nya tidak pernah selesai di dalam `activate`.
+   - **Pemulihan**: `vite:preloadError` memuat ulang paling banyak sekali, dan tidak pernah saat tool sedang terbuka atau perangkat offline. Tombol di `ErrorBoundary` memeriksa pembaruan, menunggu pemasangannya, lalu mengaktifkannya.
+   - `sw.js`, `sw-migrate.js`, dan `manifest.webmanifest` selalu divalidasi ulang (`max-age=0, must-revalidate`), dan pendaftaran memakai `updateViaCache: 'none'`.
 
 ## Dukungan lintas platform
 
