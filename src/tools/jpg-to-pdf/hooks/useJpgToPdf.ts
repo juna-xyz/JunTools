@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { classifyImageDecodeError } from '../../../core/bitmap-utils'
-import { downloadGenericBlob, getDefaultPdfFileName } from '../../../core/download'
+import { downloadGenericBlob } from '../../../core/download'
 import { extractBaseName, sanitizeFilename } from '../../../core/filename'
 import { validatePdfImageFile } from '../../../core/file-validator'
 import {
@@ -11,7 +11,8 @@ import {
 import { getActiveLocale, tr } from '../../../core/locale'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
-import { useAutoTimestamp } from '../../../core/preferences'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
+import { useSuggestedName } from '../../../core/useSuggestedName'
 import type {
   PdfConversionSettings,
   RotationDegrees,
@@ -42,17 +43,15 @@ function detectMobileViewport(): boolean {
   return window.matchMedia('(max-width: 767px)').matches
 }
 
-function getDefaultPdfBaseName(): string {
-  return extractBaseName(getDefaultPdfFileName(), 'pdf') || 'juntools-pdf'
-}
-
 export function useJpgToPdf() {
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
-  const defaultBaseName = useMemo(() => getDefaultPdfBaseName(), [])
   const [items, setItems] = useState<ImageQueueItem[]>([])
+  // The first page names the document: `foto-ktp.jpg` becomes `foto-ktp.pdf`
+  const defaultBaseName = extractBaseName(items[0]?.name ?? '') || pick('dokumen', 'document')
+  const { name: outputFileName, setName: setOutputFileName, resetName } = useSuggestedName(defaultBaseName)
   const [rejectedFiles, setRejectedFiles] = useState<RejectedFileError[]>([])
   const [settings, setSettings] = useState<PdfConversionSettings>(DEFAULT_PDF_SETTINGS)
-  const [outputFileName, setOutputFileName] = useState<string>(() => defaultBaseName)
   const [isImporting, setIsImporting] = useState(false)
   const [isConverting, setIsConverting] = useState(false)
   const [progress, setProgress] = useState<ConversionProgress | null>(null)
@@ -304,8 +303,8 @@ export function useJpgToPdf() {
     setConversionError(null)
     setIsConverting(false)
     setProgress(null)
-    setOutputFileName(getDefaultPdfBaseName())
-  }, [terminateWorker])
+    resetName()
+  }, [resetName, terminateWorker])
 
   const runMainThreadPdfBuild = useCallback(
     async (

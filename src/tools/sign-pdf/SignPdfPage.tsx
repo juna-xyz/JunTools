@@ -27,7 +27,7 @@ import { FilenameInput } from '../../components/ui/FilenameInput'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { downloadGenericBlob } from '../../core/download'
-import { extractBaseName } from '../../core/filename'
+import { extractBaseName, withNameSuffix } from '../../core/filename'
 import { formatBytes } from '../../core/format'
 import { decodeUserImageFile, IMAGE_INPUT_ACCEPT, imageToCanvas } from '../../core/image-input'
 import {
@@ -48,6 +48,7 @@ import {
   type SignatureFontId,
 } from '../../core/pdf-stamp'
 import { useT } from '../../core/preferences'
+import { useSuggestedName } from '../../core/useSuggestedName'
 import { fitRect, heightForWidth } from './placement'
 import { PlacementBox } from './PlacementBox'
 import { SignaturePad, type SignaturePadHandle } from './SignaturePad'
@@ -106,7 +107,6 @@ export default function SignPdfPage() {
   const [busy, setBusy] = useState<null | 'loading' | 'photo' | 'stamp' | 'saving'>(null)
   const [result, setResult] = useState<{ blob: Blob; completedAt: number; key: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [baseName, setBaseName] = useState('')
   const padRef = useRef<SignaturePadHandle | null>(null)
   const creatorRef = useRef<HTMLDivElement | null>(null)
   const previewRef = useRef<HTMLDivElement | null>(null)
@@ -160,11 +160,10 @@ export default function SignPdfPage() {
       try {
         const bytes = await readPdfFile(file, MAX_SIGN_INPUT_BYTES)
         const opened = await openPdfJsDocument(bytes)
-        setPdf({ name: file.name || 'dokumen.pdf', size: file.size, bytes, ...opened })
+        setPdf({ name: file.name || pick('dokumen.pdf', 'document.pdf'), size: file.size, bytes, ...opened })
         setPageIndex(0)
         setPlacements({})
         setResult(null)
-        setBaseName('')
       } catch (err) {
         setError(toolErrorMessage(err, pick, MAX_SIGN_INPUT_BYTES))
       } finally {
@@ -277,7 +276,11 @@ export default function SignPdfPage() {
   const isStale = Boolean(result && result.key !== resultKey)
   const canSave = Boolean(pdf && stamp && placedCount > 0 && !busy)
 
-  const fallbackBase = pdf ? `${extractBaseName(pdf.name, 'pdf') || 'dokumen'}-ttd` : 'dokumen-ttd'
+  const fallbackBase = withNameSuffix(
+    extractBaseName(pdf?.name ?? '', 'pdf') || pick('dokumen', 'document'),
+    pick('ttd', 'signed'),
+  )
+  const { name: baseName, setName: setBaseName } = useSuggestedName(fallbackBase)
   const outputName = useOutputName(baseName, fallbackBase, 'pdf', result?.completedAt ?? null)
 
   const save = useCallback(async () => {

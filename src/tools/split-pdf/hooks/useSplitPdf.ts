@@ -5,10 +5,12 @@ import {
   formatBatchFilename,
   sanitizeFilename,
   sanitizeFilenameBase,
+  withNameSuffix,
 } from '../../../core/filename'
 import { validatePdfFile } from '../../../core/file-validator'
 import { getActiveLocale, tr } from '../../../core/locale'
-import { useAutoTimestamp } from '../../../core/preferences'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
+import { useSuggestedName } from '../../../core/useSuggestedName'
 import { createZipBlob } from '../../../core/zip'
 import type {
   PdfToolsWorkerRequest,
@@ -51,11 +53,11 @@ function createId(): string {
 }
 
 export function useSplitPdf() {
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
   const [pdf, setPdf] = useState<LoadedSplitPdf | null>(null)
   const [mode, setMode] = useState<SplitMode>('range')
   const [rangeExpression, setRangeExpression] = useState('')
-  const [outputFileName, setOutputFileNameState] = useState('')
   const [isLoadingFile, setIsLoadingFile] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [progress, setProgress] = useState<{
@@ -69,7 +71,6 @@ export function useSplitPdf() {
   const workerRef = useRef<Worker | null>(null)
   const activeJobIdRef = useRef<string | null>(null)
   const pendingInspectAbortsRef = useRef<Set<(reason: string) => void>>(new Set())
-  const hasCustomNameRef = useRef(false)
   const loadSeqRef = useRef(0)
   const isMountedRef = useRef(true)
 
@@ -174,18 +175,11 @@ export function useSplitPdf() {
     [ensureWorker],
   )
 
-  const pdfStem = useMemo(
-    () => (pdf ? extractBaseName(pdf.name, 'pdf') || 'document' : 'document'),
-    [pdf],
-  )
-
-  const fallbackBase = useMemo(
-    () =>
-      mode === 'all'
-        ? sanitizeFilenameBase(`${pdfStem}-pages`, { fallbackBase: 'document-pages' })
-        : sanitizeFilenameBase(`${pdfStem}-extracted`, { fallbackBase: 'document-extracted' }),
-    [mode, pdfStem],
-  )
+  const pdfStem = extractBaseName(pdf?.name ?? '', 'pdf') || pick('dokumen', 'document')
+  // Single pages get their own label: `lamaran.zip` holds `lamaran-halaman-01.pdf`
+  const pageLabel = pick('halaman', 'page')
+  const fallbackBase = mode === 'all' ? pdfStem : withNameSuffix(pdfStem, pick('ekstrak', 'extracted'))
+  const { name: outputFileName, setName: setOutputFileName } = useSuggestedName(fallbackBase)
 
   const timestampDate = useMemo(
     () => (result ? new Date(result.completedAt) : undefined),
@@ -201,11 +195,6 @@ export function useSplitPdf() {
       }),
     [autoTimestamp, fallbackBase, mode, outputFileName, timestampDate],
   )
-
-  const setOutputFileName = useCallback((nextValue: string) => {
-    hasCustomNameRef.current = nextValue.trim().length > 0
-    setOutputFileNameState(nextValue)
-  }, [])
 
   const loadFile = useCallback(
     async (files: File[]) => {
@@ -228,9 +217,7 @@ export function useSplitPdf() {
         const pageCount = await inspectPdfPageCount(file)
         if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
 
-        const resolvedName = file.name || 'document.pdf'
-        const stem = extractBaseName(resolvedName, 'pdf') || 'document'
-        hasCustomNameRef.current = false
+        const resolvedName = file.name || tr('dokumen.pdf', 'document.pdf')
         setResult(null)
         setPdf({
           file,
@@ -239,11 +226,6 @@ export function useSplitPdf() {
           pageCount,
         })
         setRangeExpression(pageCount > 1 ? `1-${Math.min(3, pageCount)}` : '1')
-        setOutputFileNameState(
-          mode === 'all'
-            ? sanitizeFilenameBase(`${stem}-pages`, { fallbackBase: 'document-pages' })
-            : sanitizeFilenameBase(`${stem}-extracted`, { fallbackBase: 'document-extracted' }),
-        )
       } catch (err) {
         if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
         setError(
@@ -257,7 +239,7 @@ export function useSplitPdf() {
         }
       }
     },
-    [inspectPdfPageCount, mode],
+    [inspectPdfPageCount],
   )
 
   const parsedRange = useMemo(() => {
@@ -270,16 +252,8 @@ export function useSplitPdf() {
       setMode(nextMode)
       setResult(null)
       setError(null)
-      if (!hasCustomNameRef.current && pdf) {
-        const stem = extractBaseName(pdf.name, 'pdf') || 'document'
-        setOutputFileNameState(
-          nextMode === 'all'
-            ? sanitizeFilenameBase(`${stem}-pages`, { fallbackBase: 'document-pages' })
-            : sanitizeFilenameBase(`${stem}-extracted`, { fallbackBase: 'document-extracted' }),
-        )
-      }
     },
-    [pdf],
+    [],
   )
 
   const updateRangeExpression = useCallback((val: string) => {
@@ -297,10 +271,8 @@ export function useSplitPdf() {
   const reset = useCallback(() => {
     loadSeqRef.current += 1
     terminateWorker()
-    hasCustomNameRef.current = false
     setPdf(null)
     setRangeExpression('')
-    setOutputFileNameState('')
     setResult(null)
     setError(null)
     setIsProcessing(false)
@@ -374,7 +346,7 @@ export function useSplitPdf() {
         const entries = msg.pages.map((p) => ({
           name: formatBatchFilename(effectiveBaseName, p.pageNumber, msg.pages.length, 'pdf', {
             fallbackBase,
-            suffixLabel: 'halaman',
+            suffixLabel: pageLabel,
             includeTimestamp: autoTimestamp,
             timestampDate: new Date(completedAt),
           }),
@@ -465,7 +437,7 @@ export function useSplitPdf() {
       }
       worker.postMessage(request)
     }
-  }, [autoTimestamp, ensureWorker, fallbackBase, isProcessing, mode, outputFileName, parsedRange, pdf, terminateWorker])
+  }, [autoTimestamp, ensureWorker, fallbackBase, isProcessing, mode, outputFileName, pageLabel, parsedRange, pdf, terminateWorker])
 
   const downloadResult = useCallback(() => {
     if (!result) return
@@ -478,6 +450,7 @@ export function useSplitPdf() {
     rangeExpression,
     outputFileName,
     fallbackBase,
+    pageLabel,
     safeOutputFileName,
     setOutputFileName,
     parsedRange,

@@ -11,7 +11,8 @@ import { clampPdfRenderScale } from '../../../core/limits'
 import { tr } from '../../../core/locale'
 import { createDownscaledThumbnail, ObjectUrlRegistry } from '../../../core/memory'
 import { parsePageRangeExpression } from '../../../core/page-range'
-import { useAutoTimestamp } from '../../../core/preferences'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
+import { useSuggestedName } from '../../../core/useSuggestedName'
 import {
   canvasToBlob,
   findRenderGap,
@@ -28,10 +29,10 @@ import {
 } from '../types'
 
 export function usePdfToImage() {
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
   const [pdfInfo, setPdfInfo] = useState<LoadedPdfInfo | null>(null)
   const [settings, setSettings] = useState<PdfToImageSettings>(DEFAULT_PDF_TO_IMAGE_SETTINGS)
-  const [outputBaseName, setOutputBaseName] = useState('')
   const [renderedPages, setRenderedPages] = useState<RenderedPageItem[]>([])
   const [completedAt, setCompletedAt] = useState<number | null>(null)
   const [settingsDirty, setSettingsDirty] = useState(false)
@@ -111,15 +112,13 @@ export function usePdfToImage() {
         }
         openedRef.current = opened
         const pageCount = opened.doc.numPages
-        const resolvedName = file.name || 'document.pdf'
-        const initialBase = extractBaseName(resolvedName, 'pdf') || 'document'
+        const resolvedName = file.name || tr('dokumen.pdf', 'document.pdf')
         setPdfInfo({
           file,
           name: resolvedName,
           size: file.size,
           pageCount,
         })
-        setOutputBaseName(initialBase)
         setSettings((prev) => ({
           ...prev,
           rangeExpression: pageCount > 1 ? `1-${Math.min(3, pageCount)}` : '1',
@@ -128,7 +127,6 @@ export function usePdfToImage() {
         if (!isMountedRef.current || loadSeqRef.current !== loadSeq) return
         const message = toolErrorMessage(err, tr)
         setPdfInfo(null)
-        setOutputBaseName('')
         setError(message)
       } finally {
         if (isMountedRef.current && loadSeqRef.current === loadSeq) {
@@ -152,10 +150,9 @@ export function usePdfToImage() {
     return parsedRange?.valid ? parsedRange.pages : []
   }, [parsedRange, pdfInfo, settings.selectionMode])
 
-  const fallbackBase = useMemo(
-    () => (pdfInfo ? extractBaseName(pdfInfo.name, 'pdf') || 'document' : 'document'),
-    [pdfInfo],
-  )
+  const fallbackBase = extractBaseName(pdfInfo?.name ?? '', 'pdf') || pick('dokumen', 'document')
+  const pageLabel = pick('halaman', 'page')
+  const { name: outputBaseName, setName: setOutputBaseName } = useSuggestedName(fallbackBase)
 
   const updateSettings = useCallback(
     (partial: Partial<PdfToImageSettings>) => {
@@ -177,7 +174,6 @@ export function usePdfToImage() {
     destroyPdfDoc()
     urlRegistryRef.current.revokeAll()
     setPdfInfo(null)
-    setOutputBaseName('')
     setRenderedPages([])
     setCompletedAt(null)
     setSettingsDirty(false)
@@ -271,7 +267,7 @@ export function usePdfToImage() {
             pageNumber,
             totalCount,
             ext,
-            { fallbackBase: stem, suffixLabel: 'halaman' },
+            { fallbackBase: stem, suffixLabel: pageLabel },
           )
 
           const renderedItem: RenderedPageItem = {
@@ -306,7 +302,7 @@ export function usePdfToImage() {
         setProgress(null)
       }
     }
-  }, [fallbackBase, isRendering, outputBaseName, pdfInfo, settings.format, settings.scale, targetPageNumbers])
+  }, [fallbackBase, isRendering, outputBaseName, pageLabel, pdfInfo, settings.format, settings.scale, targetPageNumbers])
 
   const completedDate = useMemo(
     () => (completedAt ? new Date(completedAt) : undefined),
@@ -326,13 +322,13 @@ export function usePdfToImage() {
         itemExt,
         {
           fallbackBase: stem,
-          suffixLabel: 'halaman',
+          suffixLabel: pageLabel,
           includeTimestamp: autoTimestamp,
           timestampDate: completedDate,
         },
       )
     },
-    [autoTimestamp, completedDate, fallbackBase, outputBaseName, renderedPages],
+    [autoTimestamp, completedDate, fallbackBase, outputBaseName, pageLabel, renderedPages],
   )
 
   const downloadSingle = useCallback(
@@ -389,6 +385,7 @@ export function usePdfToImage() {
     settings,
     outputBaseName,
     fallbackBase,
+    pageLabel,
     setOutputBaseName,
     parsedRange,
     targetPageNumbers,

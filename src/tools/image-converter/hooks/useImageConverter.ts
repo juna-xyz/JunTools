@@ -6,7 +6,7 @@ import { encodableMime } from '../../image-compressor/image-batch'
 import { DEFAULT_CONVERTER_SETTINGS, type ImageConverterSettings } from '../types'
 
 const CONVERTER_CONFIG: ImageBatchConfig<ImageConverterSettings> = {
-  fallbackBase: 'juntools-converted',
+  zipName: ['foto-konversi', 'converted-photos'],
   // Lossless, so the chosen quality is the only loss
   heicMime: 'image/png',
   defaultSettings: DEFAULT_CONVERTER_SETTINGS,

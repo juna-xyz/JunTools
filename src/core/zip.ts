@@ -41,7 +41,7 @@ function fitSegment(stem: string, tail: string): string {
  * only replaces what Windows refuses to create. Runs of spaces collapse because they are used to
  * push a real extension out of sight.
  */
-function sanitizeZipSegment(segment: string, fallback: string): string {
+function sanitizeZipSegment(segment: string, fallback: 'file' | 'folder'): string {
   const clean = segment
     .replace(/[<>:"|?*]/g, '_')
     .replace(/\s+/g, ' ')
@@ -49,7 +49,7 @@ function sanitizeZipSegment(segment: string, fallback: string): string {
   if (!clean) {
     return fallback
   }
-  return fitSegment(...splitExtension(isWindowsReservedName(clean) ? `juntools-${clean}` : clean))
+  return fitSegment(...splitExtension(isWindowsReservedName(clean) ? `${fallback}-${clean}` : clean))
 }
 
 /**

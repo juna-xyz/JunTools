@@ -28,7 +28,7 @@ import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { downloadGenericBlob } from '../../core/download'
 import { validatePdfFile } from '../../core/file-validator'
-import { extractBaseName } from '../../core/filename'
+import { extractBaseName, withNameSuffix } from '../../core/filename'
 import { formatBytes } from '../../core/format'
 import { decodeUserImageFile, imageToCanvas } from '../../core/image-input'
 import { openPdfJsDocument, pdfBlob, readPdfFile, type PdfJsDocument } from '../../core/pdf-render'
@@ -41,6 +41,7 @@ import {
   type WatermarkStyle,
 } from '../../core/pdf-stamp'
 import { useT } from '../../core/preferences'
+import { useSuggestedName } from '../../core/useSuggestedName'
 import { useWakeLock } from '../../core/useWakeLock'
 
 const MAX_WATERMARK_PDF_BYTES = 100 * 1024 * 1024
@@ -149,7 +150,6 @@ export default function WatermarkDocPage() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<{ blob: Blob; completedAt: number; key: string; ext: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [baseName, setBaseName] = useState('')
   const abortRef = useRef<AbortController | null>(null)
   const wakeLockActive = useWakeLock(busy === 'saving')
 
@@ -204,14 +204,14 @@ export default function WatermarkDocPage() {
         if (isPdf) {
           const bytes = await readPdfFile(file, MAX_WATERMARK_PDF_BYTES)
           const opened = await openPdfJsDocument(bytes)
-          setInput({ kind: 'pdf', name: file.name || 'dokumen.pdf', size: file.size, bytes, ...opened })
+          setInput({ kind: 'pdf', name: file.name || pick('dokumen.pdf', 'document.pdf'), size: file.size, bytes, ...opened })
         } else {
           const handle = await decodeUserImageFile(file)
           try {
             const isPng = file.type === 'image/png' || /\.png$/i.test(file.name)
             setInput({
               kind: 'image',
-              name: file.name || 'foto.jpg',
+              name: file.name || pick('foto.jpg', 'photo.jpg'),
               size: file.size,
               canvas: imageToCanvas(handle.source, handle.width, handle.height),
               isPng,
@@ -223,7 +223,6 @@ export default function WatermarkDocPage() {
         }
         setPageIndex(0)
         setResult(null)
-        setBaseName('')
       } catch (err) {
         setError(toolErrorMessage(err, pick, MAX_WATERMARK_PDF_BYTES, true))
       } finally {
@@ -237,7 +236,11 @@ export default function WatermarkDocPage() {
   const settingsKey = `${JSON.stringify(style)}|${flatten}|${outputExt}`
   const isStale = Boolean(result && result.key !== settingsKey)
   const canRun = Boolean(input && finalText && !busy)
-  const fallbackBase = input ? `${extractBaseName(input.name) || 'dokumen'}-watermark` : 'dokumen-watermark'
+  const fallbackBase = withNameSuffix(
+    extractBaseName(input?.name ?? '') || pick('dokumen', 'document'),
+    'watermark',
+  )
+  const { name: baseName, setName: setBaseName } = useSuggestedName(fallbackBase)
   const outputName = useOutputName(baseName, fallbackBase, result?.ext ?? outputExt, result?.completedAt ?? null)
 
   const run = useCallback(async () => {

@@ -22,6 +22,8 @@ export interface ScannedDocPage {
   width: number
   height: number
   sourceLabel: string
+  /** Name of the imported photo; missing for a camera shot. */
+  sourceFileName?: string
   createdAtMs: number
   perceptualHash: string
   perceptualHashRotated?: string
@@ -49,6 +51,7 @@ export interface PendingCropDraft {
   filter: DocFilterId
   detectedConfidence: number
   sourceLabel: string
+  sourceFileName?: string
   paperSize?: DocPaperSizePreset
   detectedPaperSize?: StandardPaperSizeId | null
   detectionEngine?: 'ai' | 'cv'

@@ -40,7 +40,9 @@ import { clampCanvasDimensions, isPhoneScreen } from '../../../core/limits'
 import { tr } from '../../../core/locale'
 import { ObjectUrlRegistry } from '../../../core/memory'
 import { filterMixedSystemJunk } from '../../../core/platform'
-import { useAutoTimestamp } from '../../../core/preferences'
+import { extractBaseName, withNameSuffix } from '../../../core/filename'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
+import { useSuggestedName } from '../../../core/useSuggestedName'
 import type {
   CameraStatus,
   DocCaptureMode,
@@ -285,6 +287,7 @@ async function detectQuadOnBlob(
 }
 
 export function useDocScanner() {
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
   const [captureMode, setCaptureModeState] = useState<DocCaptureMode>('auto')
   const [defaultFilter, setDefaultFilter] = useState<DocFilterId>('magic')
@@ -317,7 +320,10 @@ export function useDocScanner() {
   const [pendingCrop, setPendingCrop] = useState<PendingCropDraft | null>(null)
   const [duplicateAlert, setDuplicateAlert] = useState<DuplicatePageAlert | null>(null)
 
-  const [outputBaseName, setOutputBaseName] = useState<string>('scan-dokumen')
+  // An imported first photo names the document; camera shots have no name of their own
+  const sourceBase = extractBaseName(pages[0]?.sourceFileName ?? '')
+  const defaultBaseName = sourceBase ? withNameSuffix(sourceBase, 'scan') : pick('scan-dokumen', 'scanned-document')
+  const { name: outputBaseName, setName: setOutputBaseName, resetName } = useSuggestedName(defaultBaseName)
   const [zipImageFormat, setZipImageFormat] = useState<DocExportImageFormat>('jpg')
   const [isBusy, setIsBusy] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
@@ -523,6 +529,7 @@ export function useDocScanner() {
       sourceLabel: string,
       detectionEngine: 'ai' | 'cv' = lastDetectionEngineRef.current,
       refineQuad: boolean = false,
+      sourceFileName?: string,
     ) => {
       const preset = paperSizePresetRef.current
       const rendered = await renderProcessedPageBlob(originalBlob, quad, rotation, filter, preset, refineQuad)
@@ -540,6 +547,7 @@ export function useDocScanner() {
         width: rendered.width,
         height: rendered.height,
         sourceLabel,
+        sourceFileName,
         createdAtMs: Date.now(),
         perceptualHash: rendered.perceptualHash,
         perceptualHashRotated: rendered.perceptualHashRotated,
@@ -1007,6 +1015,7 @@ export function useDocScanner() {
             filter: defaultFilter,
             detectedConfidence: detected.confidence,
             sourceLabel: file.name,
+            sourceFileName: file.name,
             paperSize: paperSizePresetRef.current,
             detectedPaperSize: detected.detectedPaperSize,
             detectionEngine: detected.detectionEngine,
@@ -1035,6 +1044,8 @@ export function useDocScanner() {
               defaultFilter,
               file.name,
               detected.detectionEngine,
+              false,
+              file.name,
             )
           } catch {
             failedNames.push(file.name)
@@ -1131,6 +1142,7 @@ export function useDocScanner() {
             width: rendered.width,
             height: rendered.height,
             sourceLabel: pendingCrop.sourceLabel,
+            sourceFileName: pendingCrop.sourceFileName,
             createdAtMs: Date.now(),
             perceptualHash: rendered.perceptualHash,
             perceptualHashRotated: rendered.perceptualHashRotated,
@@ -1174,6 +1186,7 @@ export function useDocScanner() {
         filter: found.filter,
         detectedConfidence: 1,
         sourceLabel: found.sourceLabel,
+        sourceFileName: found.sourceFileName,
         paperSize: found.paperSize ?? paperSizePresetRef.current,
         detectedPaperSize: found.detectedPaperSize,
         detectionEngine: found.detectionEngine,
@@ -1373,7 +1386,8 @@ export function useDocScanner() {
     setPages([])
     setSelectedPageId(null)
     setDuplicateAlert(null)
-  }, [])
+    resetName()
+  }, [resetName])
 
   const keepDuplicatePage = useCallback(() => {
     setDuplicateAlert(null)
@@ -1539,6 +1553,7 @@ export function useDocScanner() {
     keepDuplicatePage,
     deleteDuplicatePage,
     outputBaseName,
+    defaultBaseName,
     setOutputBaseName,
     zipImageFormat,
     setZipImageFormat,

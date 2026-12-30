@@ -52,8 +52,8 @@ export default function ImageUpscalerPage() {
     image,
     settings,
     outputMime,
-    typedName,
-    setTypedName,
+    outputName,
+    setOutputName,
     suggestedStem,
     resultFileName,
     targetEstimate,
@@ -719,9 +719,8 @@ export default function ImageUpscalerPage() {
                   <FilenameInput
                     id="sr-image-filename-input"
                     testId="sr-image-filename-input"
-                    value={typedName}
-                    onChange={setTypedName}
-                    placeholder={suggestedStem}
+                    value={outputName}
+                    onChange={setOutputName}
                     extension={mimeToExt(outputMime)}
                     fallbackBase={suggestedStem}
                     timestampDate={result ? new Date(result.completedAt) : undefined}

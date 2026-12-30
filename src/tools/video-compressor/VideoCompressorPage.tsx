@@ -26,11 +26,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
-import {
-  extractBaseName,
-  sanitizeFilename,
-  sanitizeFilenameBase,
-} from '../../core/filename'
+import { sanitizeFilename } from '../../core/filename'
 import { compareByteSizes, formatBytes } from '../../core/format'
 import { useAutoTimestamp, useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
@@ -70,6 +66,7 @@ export default function VideoCompressorPage() {
     video,
     settings,
     outputFileName,
+    fallbackBase,
     setOutputFileName,
     isCompressing,
     progressPercent,
@@ -147,13 +144,8 @@ export default function VideoCompressorPage() {
   const comparison = result
     ? compareByteSizes(result.inputSize, result.outputSize, locale)
     : null
-  const videoBase = video
-    ? sanitizeFilenameBase(`${extractBaseName(video.name) || 'video'}-compressed`, {
-        fallbackBase: 'video-compressed',
-      })
-    : 'video-compressed'
   const sanitizedPreview = sanitizeFilename(outputFileName, 'mp4', {
-    fallbackBase: videoBase,
+    fallbackBase,
     includeTimestamp: autoTimestamp,
     timestampDate: result ? new Date(result.completedAt) : undefined,
   })
@@ -639,7 +631,7 @@ export default function VideoCompressorPage() {
                     value={outputFileName}
                     onChange={setOutputFileName}
                     extension="mp4"
-                    fallbackBase={videoBase}
+                    fallbackBase={fallbackBase}
                     timestampDate={result ? new Date(result.completedAt) : undefined}
                     disabled={isCompressing}
                   />

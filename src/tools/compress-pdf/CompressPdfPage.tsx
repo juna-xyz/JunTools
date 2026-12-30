@@ -15,11 +15,12 @@ import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { downloadGenericBlob } from '../../core/download'
-import { extractBaseName } from '../../core/filename'
+import { extractBaseName, withNameSuffix } from '../../core/filename'
 import { formatBytes, formatTargetSize } from '../../core/format'
 import type { CompressPdfResult, CompressProgress, PhotoQuality } from '../../core/pdf-compress'
 import { openPdfJsDocument, pdfBlob, PdfToolError, readPdfFile } from '../../core/pdf-render'
 import { useT } from '../../core/preferences'
+import { useSuggestedName } from '../../core/useSuggestedName'
 import { kbToBytes } from '../../core/target-size'
 import { useWakeLock } from '../../core/useWakeLock'
 
@@ -62,7 +63,6 @@ export default function CompressPdfPage() {
   const [progress, setProgress] = useState<CompressProgress | null>(null)
   const [result, setResult] = useState<FinishedResult | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [baseName, setBaseName] = useState('')
   const abortRef = useRef<AbortController | null>(null)
   const wakeLockActive = useWakeLock(isRunning)
 
@@ -82,7 +82,11 @@ export default function CompressPdfPage() {
   const isStale = Boolean(result && result.settingsKey !== settingsKey)
   const canRun = Boolean(pdf && !isRunning && (mode === 'sharp' || targetBytes))
 
-  const fallbackBase = pdf ? `${extractBaseName(pdf.name, 'pdf') || 'dokumen'}-kompres` : 'dokumen-kompres'
+  const fallbackBase = withNameSuffix(
+    extractBaseName(pdf?.name ?? '', 'pdf') || pick('dokumen', 'document'),
+    pick('kompres', 'compressed'),
+  )
+  const { name: baseName, setName: setBaseName } = useSuggestedName(fallbackBase)
   const outputName = useOutputName(baseName, fallbackBase, 'pdf', result?.completedAt ?? null)
 
   const loadFile = useCallback(
@@ -96,9 +100,8 @@ export default function CompressPdfPage() {
         const { doc, close, isSigned } = await openPdfJsDocument(bytes)
         const pageCount = doc.numPages
         close()
-        setPdf({ name: file.name || 'dokumen.pdf', size: file.size, bytes, pageCount, isSigned })
+        setPdf({ name: file.name || pick('dokumen.pdf', 'document.pdf'), size: file.size, bytes, pageCount, isSigned })
         setResult(null)
-        setBaseName('')
       } catch (err) {
         setError(toolErrorMessage(err, pick, MAX_COMPRESS_INPUT_BYTES))
       } finally {
@@ -154,7 +157,6 @@ export default function CompressPdfPage() {
     setPdf(null)
     setResult(null)
     setError(null)
-    setBaseName('')
   }, [])
 
   const download = useCallback(() => {

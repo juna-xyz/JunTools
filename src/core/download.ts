@@ -1,58 +1,10 @@
-import { extractBaseName, sanitizeFilename, sanitizeFilenameBase } from './filename'
-
-export function getDefaultPdfFileName(date: Date = new Date()): string {
-  void date
-  return 'juntools-pdf.pdf'
-}
-
-export function getDefaultStampedFileName(
-  prefix: string,
-  extension: string,
-  date: Date = new Date(),
-): string {
-  void date
-  return sanitizeFilename(prefix, extension, {
-    fallbackBase: 'juntools-file',
-  })
-}
-
-/**
- * Sanitizes a filename stem to normalize macOS Finder Unicode (NFD → NFC) and remove
- * path traversal (`..`), directory separators, control/invisible characters, illegal OS
- * & shell characters, and Windows reserved device names.
- */
-export function sanitizeFileStem(rawStem: string, fallbackStem: string = 'juntools-file'): string {
-  return sanitizeFilenameBase(rawStem, { fallbackBase: fallbackStem })
-}
-
-/**
- * Sanitizes a filename and ensures it ends with the given extension (e.g. `pdf`, `zip`, `jpg`).
- */
-export function sanitizeFileNameWithExt(
-  rawName: string,
-  extension: string,
-  fallbackBase: string = 'juntools-file',
-): string {
-  return sanitizeFilename(rawName, extension, { fallbackBase })
-}
-
-/**
- * Sanitizes a user-supplied filename to remove unsafe filesystem/path characters
- * and guarantees a clean `.pdf` extension.
- */
-export function sanitizePdfFileName(
-  rawName: string,
-  fallback: string = getDefaultPdfFileName(),
-): string {
-  return sanitizeFilename(rawName, 'pdf', { fallbackBase: fallback })
-}
+import { extractBaseName, sanitizeFilename } from './filename'
 
 /**
  * Replaces the file extension on an existing filename cleanly (e.g. `photo.heic` -> `photo.jpg`).
  */
 export function swapFileExtension(originalName: string, newExtension: string): string {
-  const base = extractBaseName(originalName)
-  return sanitizeFilename(base, newExtension, { fallbackBase: 'juntools-output' })
+  return sanitizeFilename(extractBaseName(originalName), newExtension)
 }
 
 /** Minimum safe delay before revoking Blob download URLs so iOS Safari never aborts downloads mid-transfer. */
@@ -77,13 +29,6 @@ export function downloadGenericBlob(blob: Blob, safeFileName: string): void {
   window.setTimeout(() => {
     URL.revokeObjectURL(url)
   }, DOWNLOAD_REVOKE_DELAY_MS)
-}
-
-/**
- * Triggers a browser download for a PDF Blob using a sanitized `.pdf` filename.
- */
-export function downloadBlob(blob: Blob, fileName: string): void {
-  downloadGenericBlob(blob, sanitizePdfFileName(fileName))
 }
 
 /** The only file types Chromium passes on to the share sheet (no .zip, .ps1, .sh or .mobileconfig). */

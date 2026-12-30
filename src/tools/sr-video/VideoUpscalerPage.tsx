@@ -28,11 +28,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
-import {
-  extractBaseName,
-  sanitizeFilename,
-  sanitizeFilenameBase,
-} from '../../core/filename'
+import { sanitizeFilename } from '../../core/filename'
 import { formatBytes } from '../../core/format'
 import { useAutoTimestamp, useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
@@ -60,6 +56,7 @@ export default function VideoUpscalerPage() {
     video,
     settings,
     outputFileName,
+    fallbackBase,
     setOutputFileName,
     targetEstimate,
     isProcessing,
@@ -94,23 +91,11 @@ export default function VideoUpscalerPage() {
   const wakeLockActive = useWakeLock(isProcessing)
 
   const activeLevelSpec = VIDEO_SR_LEVELS[settings.level]
-  const levelTag =
-    settings.level === 'l1-fast' ? 'L1' : settings.level === 'l2-balanced' ? 'L2-AI' : 'L3-AI'
-  const fallbackBase = video
-    ? sanitizeFilenameBase(`${extractBaseName(video.name) || 'video'}-sr-${levelTag}`, {
-        fallbackBase: 'video-sr',
-      })
-    : 'video-sr'
-  const normalizedOutputBase = outputFileName.replace(/\.mp4$/i, '')
-  const liveShareFileName = sanitizeFilename(
-    normalizedOutputBase || (result ? extractBaseName(result.fileName, 'mp4') : ''),
-    'mp4',
-    {
-      fallbackBase,
-      includeTimestamp: autoTimestamp,
-      timestampDate: result ? new Date(result.completedAt) : undefined,
-    },
-  )
+  const liveShareFileName = sanitizeFilename(outputFileName, 'mp4', {
+    fallbackBase,
+    includeTimestamp: autoTimestamp,
+    timestampDate: result ? new Date(result.completedAt) : undefined,
+  })
   const isMultiThread = runtimeInfo.mode === 'multi-thread'
   const canDownloadMobile = Boolean(result && !isProcessing && !hasStaleResult)
   const hasAnyCachedModel = Boolean(
@@ -925,7 +910,7 @@ export default function VideoUpscalerPage() {
                   <FilenameInput
                     id="sr-video-filename-input"
                     testId="sr-video-filename-input"
-                    value={normalizedOutputBase}
+                    value={outputFileName}
                     onChange={setOutputFileName}
                     extension="mp4"
                     fallbackBase={fallbackBase}

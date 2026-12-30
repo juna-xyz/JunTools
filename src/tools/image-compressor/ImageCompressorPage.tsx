@@ -23,7 +23,6 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
-import { extractBaseName } from '../../core/filename'
 import { formatBytes } from '../../core/format'
 import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
@@ -69,6 +68,7 @@ export default function ImageCompressorPage() {
     rejectedFiles,
     settings,
     outputBaseName,
+    fallbackBase,
     setOutputBaseName,
     totals,
     importProgress,
@@ -122,9 +122,6 @@ export default function ImageCompressorPage() {
   const hasItems = items.length > 0
   const isBatch = items.length > 1
   const singleItem = items.length === 1 ? items[0] : null
-  const singleFallback = singleItem
-    ? extractBaseName(singleItem.name) || 'juntools-compressed'
-    : 'juntools-compressed'
   const outputExts = [...new Set(items.map(getItemExt))]
   const totalDelta = formatSizeDelta(totals.completedInputBytes, totals.completedOutputBytes)
   const savedBytes = totals.completedInputBytes - totals.completedOutputBytes
@@ -697,7 +694,7 @@ export default function ImageCompressorPage() {
                     value={outputBaseName}
                     onChange={setOutputBaseName}
                     extension={singleItem ? getItemExt(singleItem) : 'zip'}
-                    fallbackBase={isBatch ? 'juntools-compressed' : singleFallback}
+                    fallbackBase={fallbackBase}
                     timestampDate={completedAt ? new Date(completedAt) : undefined}
                     disabled={isCompressing}
                     batchCount={isBatch ? items.length : undefined}

@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadGenericBlob } from '../../../core/download'
 import { formatBytes } from '../../../core/format'
-import {
-  extractBaseName,
-  sanitizeFilename,
-  sanitizeFilenameBase,
-} from '../../../core/filename'
+import { extractBaseName, sanitizeFilename, withNameSuffix } from '../../../core/filename'
 import { validateVideoFile } from '../../../core/file-validator'
 import { isPhoneScreen } from '../../../core/limits'
 import { tr } from '../../../core/locale'
 import { ObjectUrlRegistry } from '../../../core/memory'
-import { useAutoTimestamp } from '../../../core/preferences'
+import { useAutoTimestamp, useT } from '../../../core/preferences'
+import { useSuggestedName } from '../../../core/useSuggestedName'
 import {
   describeFfmpegLoadError,
   FfmpegLoadCancelledError,
@@ -41,19 +38,16 @@ import {
 
 const ALLOWED_VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm', 'mkv'])
 
-function defaultCompressedBase(fileName: string): string {
-  const base = extractBaseName(fileName) || 'video'
-  return sanitizeFilenameBase(`${base}-compressed`, { fallbackBase: 'video-compressed' })
-}
-
 export function useVideoCompressor() {
+  const { pick } = useT()
   const { autoTimestamp } = useAutoTimestamp()
   const [engineState, setEngineState] = useState<EngineLoadState>('idle')
   const [runtimeInfo, setRuntimeInfo] = useState<FfmpegRuntimeInfo>(() => getFfmpegRuntimeInfo())
   const [engineError, setEngineError] = useState<string | null>(null)
   const [video, setVideo] = useState<LoadedVideoInfo | null>(null)
   const [settings, setSettings] = useState<VideoCompressorSettings>(DEFAULT_VIDEO_SETTINGS)
-  const [outputFileName, setOutputFileName] = useState('')
+  const fallbackBase = withNameSuffix(extractBaseName(video?.name ?? '') || 'video', pick('kompres', 'compressed'))
+  const { name: outputFileName, setName: setOutputFileName } = useSuggestedName(fallbackBase)
   const [isCompressing, setIsCompressing] = useState(false)
   const [progressPercent, setProgressPercent] = useState(0)
   const [statusLabel, setStatusLabel] = useState('')
@@ -187,8 +181,6 @@ export function useVideoCompressor() {
       height: null,
     })
 
-    setOutputFileName(defaultCompressedBase(loadedName))
-
     // Loads while the user picks the settings; a failure shows in the engine status
     cancelledRef.current = false
     void ensureEngineReady().catch(() => {})
@@ -242,7 +234,6 @@ export function useVideoCompressor() {
     setResult(null)
     setSettingsDirty(false)
     setError(null)
-    setOutputFileName('')
     setIsCompressing(false)
     setProgressPercent(0)
     setStatusLabel('')
@@ -375,7 +366,6 @@ export function useVideoCompressor() {
       const nextResultUrl = urlRegistryRef.current.create(mp4Blob)
       resultPreviewUrlRef.current = nextResultUrl
 
-      const fallbackBase = defaultCompressedBase(video.name)
       const completedAt = Date.now()
       const safeName = sanitizeFilename(outputFileName, 'mp4', {
         fallbackBase,
@@ -432,6 +422,7 @@ export function useVideoCompressor() {
   }, [
     autoTimestamp,
     ensureEngineReady,
+    fallbackBase,
     outputFileName,
     settings.muteAudio,
     settings.preset,
@@ -442,16 +433,13 @@ export function useVideoCompressor() {
 
   const downloadResult = useCallback(() => {
     if (!result) return
-    const fallbackBase = video
-      ? defaultCompressedBase(video.name)
-      : extractBaseName(result.fileName, 'mp4') || 'video-compressed'
     const safeName = sanitizeFilename(outputFileName, 'mp4', {
       fallbackBase,
       includeTimestamp: autoTimestamp,
       timestampDate: new Date(result.completedAt),
     })
     downloadGenericBlob(result.blob, safeName)
-  }, [autoTimestamp, outputFileName, result, video])
+  }, [autoTimestamp, fallbackBase, outputFileName, result])
 
   const softWarningLimit = isPhone
     ? VIDEO_SOFT_WARNING_MOBILE_BYTES
@@ -465,6 +453,7 @@ export function useVideoCompressor() {
     video,
     settings,
     outputFileName,
+    fallbackBase,
     setOutputFileName,
     isCompressing,
     progressPercent,
