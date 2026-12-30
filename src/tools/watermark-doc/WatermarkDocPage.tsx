@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PdfPageCanvas } from '../../components/pdf/PdfPageCanvas'
+import { SignedPdfNotice } from '../../components/pdf/SignedPdfNotice'
 import { toolErrorMessage } from '../../components/pdf/pdf-error'
 import { useOutputName } from '../../components/pdf/use-output-name'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
@@ -45,7 +46,7 @@ import { useWakeLock } from '../../core/useWakeLock'
 const MAX_WATERMARK_PDF_BYTES = 100 * 1024 * 1024
 
 type Input =
-  | { kind: 'pdf'; name: string; size: number; bytes: Uint8Array; doc: PdfJsDocument; close: () => void }
+  | { kind: 'pdf'; name: string; size: number; bytes: Uint8Array; doc: PdfJsDocument; isSigned: boolean; close: () => void }
   | { kind: 'image'; name: string; size: number; canvas: HTMLCanvasElement; isPng: boolean }
 
 type PresetId = 'verify' | 'job' | 'copy'
@@ -202,8 +203,8 @@ export default function WatermarkDocPage() {
         const isPdf = (await validatePdfFile(file)).valid
         if (isPdf) {
           const bytes = await readPdfFile(file, MAX_WATERMARK_PDF_BYTES)
-          const { doc, close } = await openPdfJsDocument(bytes)
-          setInput({ kind: 'pdf', name: file.name || 'dokumen.pdf', size: file.size, bytes, doc, close })
+          const opened = await openPdfJsDocument(bytes)
+          setInput({ kind: 'pdf', name: file.name || 'dokumen.pdf', size: file.size, bytes, ...opened })
         } else {
           const handle = await decodeUserImageFile(file)
           try {
@@ -344,6 +345,8 @@ export default function WatermarkDocPage() {
                 {pick('Ganti File', 'Change File')}
               </button>
             </div>
+
+            {input.kind === 'pdf' && input.isSigned && <SignedPdfNotice />}
 
             {input.kind === 'pdf' && pageCount > 1 && (
               <div className="flex items-center justify-center gap-1">

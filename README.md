@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#yang-baru"><strong>v3.2.0</strong></a> · 18 tool · 4 kategori · File diproses 100% di perangkatmu
+  <a href="#yang-baru"><strong>v3.2.1</strong></a> · 18 tool · 4 kategori · File diproses 100% di perangkatmu
 </p>
 
 ## Pratinjau
@@ -111,9 +111,9 @@ Lihat [arsitektur dan keamanan](docs/ARSITEKTUR.md) untuk detail validasi file, 
 
 ## Yang baru
 
-### v3.2.0 · Kompres video lebih cepat dan hemat memori
+### v3.2.1 · Peringatan untuk PDF bertanda tangan digital
 
-JunTools baru mengunduh mesin **FFmpeg 9** (33 MB) saat kamu memilih video. File besar dibaca sedikit demi sedikit. Dalam pengujian di PC, penggunaan memori saat membuka halaman video turun dari **1,4 GB menjadi 0,15 GB**.
+Tanda Tangan PDF dan Watermark kini memberi tahu jika PDF sudah memuat **tanda tangan digital atau e-Meterai**, karena keabsahannya hilang di file hasil. Simpan file aslinya.
 
 <details>
 <summary>Hasil uji kompresi dan riwayat rilis</summary>
