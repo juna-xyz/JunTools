@@ -32,7 +32,8 @@ test('the static guide never flashes by, and the app shows its own below the too
   })
   await page.goto('/compress-pdf', { waitUntil: 'commit' })
   await expect(page.locator('.static-guide')).toHaveCount(1)
-  await page.waitForFunction(() => document.styleSheets.length > 0)
+  // Not waitForFunction: it waits for a frame, and WebKit may draw none while the script is held back
+  await expect.poll(() => page.evaluate(() => document.styleSheets.length)).toBeGreaterThan(0)
   await expect(page.locator('.static-guide')).toBeHidden()
   release()
 
