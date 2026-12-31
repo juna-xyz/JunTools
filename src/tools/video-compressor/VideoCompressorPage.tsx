@@ -314,7 +314,8 @@ export default function VideoCompressorPage() {
             </div>
           )}
 
-          {isCompressing && (
+          {/* The clean-up goes on for a moment after the result is there */}
+          {isCompressing && !result && (
             <div className="rounded-lg border border-white/[0.08] bg-[#111216] p-4">
               <ProgressBar
                 current={progressPercent}

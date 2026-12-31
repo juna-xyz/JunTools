@@ -3,9 +3,10 @@
 // on disk in between. Also with webkit.
 import { join } from 'node:path'
 import { chromium, webkit } from '@playwright/test'
+import { SITE_URL } from '../../src/core/site.ts'
 
 const [engine, when] = process.argv.slice(2)
-const site = process.env.E2E_URL ?? 'https://juntools.vercel.app'
+const site = process.env.E2E_URL ?? SITE_URL
 const profile = join(import.meta.dirname, '../../node_modules/.cache', `visitor-${engine}`)
 const isWebkit = engine === 'webkit'
 const context = await (isWebkit ? webkit : chromium).launchPersistentContext(profile, {

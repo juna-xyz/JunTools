@@ -86,3 +86,7 @@ jobs:
 
       - name: Browser tests on desktop and phone size
         run: npm run test:e2e -- --project "${{ matrix.browser }}-*"
+
+      - name: What the page showed when a test failed
+        if: ${{ !cancelled() }}
+        run: find node_modules/.cache/playwright -name error-context.md -exec cat {} + 2>/dev/null || true

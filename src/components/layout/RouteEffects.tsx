@@ -3,8 +3,7 @@ import { useLocation, useNavigationType } from 'react-router'
 import { getLocalizedSuite, getLocalizedTool } from '../../core/i18n'
 import { useT } from '../../core/preferences'
 import { getSuiteById, getToolByRoute } from '../../core/registry'
-
-const SITE_URL = 'https://juntools.vercel.app'
+import { SITE_URL } from '../../core/site'
 
 /**
  * Keeps title, canonical address, scroll position and keyboard focus in step with the page. Phones

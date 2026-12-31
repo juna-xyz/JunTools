@@ -2,6 +2,11 @@
 
 Rilis terbaru ada di [README](README.md#yang-baru). Halaman ini menyimpan rilis sebelumnya.
 
+## `v3.6.0` — Atur halaman PDF sambil melihat isinya
+
+- **Tool baru: Atur Halaman PDF.** Geser gambar kecil tiap halaman untuk mengubah urutan, putar hasil scan yang miring, dan buang halaman yang tidak perlu. Ada tombol panah kalau kamu tidak ingin menggeser, dan setiap perubahan bisa diurungkan.
+- **Halaman yang dihapus benar-benar hilang** dari file hasil, bukan cuma disembunyikan. Isian formulir tetap terlihat tapi tidak bisa diubah lagi, dan bookmark tidak ikut. JunTools memberi tahu kalau PDF-mu memilikinya.
+
 ## `v3.5.0` — Lanjut ke tool lain tanpa memilih file lagi
 
 - **Tombol "Lanjut ke".** Setelah hasil selesai, pilih langkah berikutnya, misalnya Foto Dokumen → Kompres PDF → Tanda Tangan PDF. Filenya langsung terbuka di sana, jadi tidak perlu diunduh dan dipilih ulang. Unduh hasil yang ingin kamu simpan sebelum menutup atau memuat ulang halaman.

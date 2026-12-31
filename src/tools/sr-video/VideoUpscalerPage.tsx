@@ -396,7 +396,8 @@ export default function VideoUpscalerPage() {
             </div>
           )}
 
-          {isProcessing && (
+          {/* The clean-up goes on for a moment after the result is there */}
+          {isProcessing && !result && (
             <div className="surface-panel rounded-lg p-4">
               <ProgressBar
                 current={progressPercent}
@@ -725,25 +726,25 @@ export default function VideoUpscalerPage() {
                     mobileSettingsOpen ? 'block border-t border-white/[0.08]' : 'hidden'
                   } space-y-4 p-4 lg:block lg:border-t-0`}
                 >
-                  {targetEstimate && (
-                    <div
-                      data-testid="sr-video-dimension-estimate"
-                      className="rounded-md border border-white/[0.06] bg-[#0A0A0C] p-3 font-mono text-xs"
-                    >
-                      <div className="flex items-center justify-between text-[10px] text-[#71717A]">
-                        <span>{pick('ESTIMASI DIMENSI', 'DIMENSION ESTIMATE')}</span>
-                        <span>CRF {activeLevelSpec.crf}</span>
-                      </div>
-                      <p className="mt-1 text-sm font-semibold tabular-nums text-[#F4F4F5]">
-                        {video.width}×{video.height} → {targetEstimate.targetWidth}×
-                        {targetEstimate.targetHeight}
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-[#71717A]">
-                        {pick('Batas aman', 'Safe ceiling')}: {targetEstimate.capWidth}×
-                        {targetEstimate.capHeight} (H.264 yuv420p)
-                      </p>
+                  {/* There from the start, so the button below does not move once the size is known */}
+                  <div
+                    data-testid="sr-video-dimension-estimate"
+                    className="rounded-md border border-white/[0.06] bg-[#0A0A0C] p-3 font-mono text-xs"
+                  >
+                    <div className="flex items-center justify-between text-[10px] text-[#71717A]">
+                      <span>{pick('ESTIMASI DIMENSI', 'DIMENSION ESTIMATE')}</span>
+                      <span>CRF {activeLevelSpec.crf}</span>
                     </div>
-                  )}
+                    <p className="mt-1 text-sm font-semibold tabular-nums text-[#F4F4F5]">
+                      {targetEstimate
+                        ? `${video.width}×${video.height} → ${targetEstimate.targetWidth}×${targetEstimate.targetHeight}`
+                        : '—'}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-[#71717A]">
+                      {pick('Batas aman', 'Safe ceiling')}:{' '}
+                      {targetEstimate ? `${targetEstimate.capWidth}×${targetEstimate.capHeight} (H.264 yuv420p)` : '—'}
+                    </p>
+                  </div>
 
                   {/* 3 Level Cards */}
                   <fieldset disabled={isProcessing} className="space-y-1.5">
