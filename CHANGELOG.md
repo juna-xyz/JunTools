@@ -2,6 +2,13 @@
 
 Rilis terbaru ada di [README](README.md#yang-baru). Halaman ini menyimpan rilis sebelumnya.
 
+## `v3.4.0` — JunSave: ambil audio dan simpan video
+
+- **Video ke MP3.** Pilih video, voice note WhatsApp, atau rekaman iPhone, lalu simpan suaranya sebagai MP3. Bisa juga dipotong untuk ringtone, atau disimpan sebagai M4A, WAV, dan audio asli. Filemu tidak diunggah.
+- **Unduh YT / IG / TT / FB.** Tempel link, pilih MP4 atau MP3, lalu salin satu perintah ke terminal Windows, Mac, Linux, atau Termux. Videonya masuk ke folder Downloads. Link yang mencurigakan ditolak, jadi perintahnya aman ditempel.
+- **Belum pernah pakai yt-dlp?** Cara pasangnya ada di halaman yang sama. Kalau kamu membuka dari HP, kirim linknya ke laptop dengan satu tombol.
+- Teks contoh di kolom nama file kini lebih mudah dibaca.
+
 ## `v3.3.1` — Pindah versi lebih andal di koneksi lambat
 
 - **Tombol muat ulang menunggu versi baru selesai diunduh.** Di koneksi lambat, tombol itu dulu bisa memuat ulang halaman sebelum versi baru siap, jadi kamu perlu menekannya dua kali. Sekarang JunTools menunggu sampai 45 detik lalu langsung pindah ke versi terbaru.

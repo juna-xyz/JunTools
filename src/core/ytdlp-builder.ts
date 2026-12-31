@@ -113,6 +113,14 @@ const VIDEO_SORT = {
   best: null,
 } as const
 
+/**
+ * The first option only covers picture and sound that arrive separately. A single WebM, MKV or FLV (TikTok
+ * LIVE) is converted by the second, which skips files that already are MP4. `--remux-video` would leave a
+ * broken MP4 behind for VP8. H.264 refuses odd sizes and phones only play 4:2:0 colour: `crop` without
+ * numbers rounds the size down to even.
+ */
+const ALWAYS_MP4 = ['--merge-output-format', 'mp4', '--recode-video', 'mp4', '--ppa', "'VideoConvertor:-vf format=yuv420p,crop'"]
+
 const MP3_BITRATE = { '128': '128K', '192': '192K', '320': '320K' } as const
 
 export const SUBTITLE_LANGS = ['id', 'en', 'id,en'] as const
@@ -194,7 +202,7 @@ export function buildYtDlpCommand(request: DownloadRequest, os: TerminalOs): Com
   } else {
     const sort = VIDEO_SORT[request.videoPreset]
     if (sort) args.push('-S', quote(sort))
-    args.push('--merge-output-format', 'mp4')
+    args.push(...ALWAYS_MP4)
     if (request.subtitles) {
       args.push('--write-subs', '--write-auto-subs', '--sub-langs', quote(request.subtitles))
     }

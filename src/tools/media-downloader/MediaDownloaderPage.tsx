@@ -86,6 +86,7 @@ export default function MediaDownloaderPage() {
   const [copiedText, setCopiedText] = useState<string | null>(null)
   const [notice, setNotice] = useState<'copy' | 'paste' | null>(null)
   const urlInputRef = useRef<HTMLInputElement>(null)
+  const copiedTimerRef = useRef<number | undefined>(undefined)
 
   const update = (partial: Partial<DownloadRequest>) => setRequest((prev) => ({ ...prev, ...partial }))
   const isVideo = request.mode === 'mp4'
@@ -121,7 +122,8 @@ export default function MediaDownloaderPage() {
       setNotice(null)
       setCopiedText(text)
       announce(pick('Tersalin', 'Copied'))
-      window.setTimeout(() => setCopiedText((current) => (current === text ? null : current)), 2000)
+      window.clearTimeout(copiedTimerRef.current)
+      copiedTimerRef.current = window.setTimeout(() => setCopiedText(null), 2000)
     } catch {
       setNotice('copy')
     }
@@ -143,7 +145,13 @@ export default function MediaDownloaderPage() {
     const text = event.clipboardData.getData('text').trim()
     if (!/[\r\n]/.test(text)) return
     event.preventDefault()
-    update({ url: text })
+    const input = event.currentTarget
+    const start = input.selectionStart ?? input.value.length
+    const end = input.selectionEnd ?? input.value.length
+    const url = input.value.slice(0, start) + text + input.value.slice(end)
+    // Leaves the cursor behind the pasted text, as a normal paste does. The field never shows the line breaks
+    input.setRangeText(text.replace(/[\r\n]/g, ''), start, end, 'end')
+    update({ url })
   }
 
   const linkForPc = `${link.ok ? `${link.url}\n` : ''}${window.location.origin}/media-downloader`

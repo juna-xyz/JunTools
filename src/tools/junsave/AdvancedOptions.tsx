@@ -19,7 +19,7 @@ export function AdvancedOptions({ id, summary, children }: AdvancedOptionsProps)
         type="button"
         id={`${id}-toggle`}
         aria-expanded={open}
-        aria-controls={id}
+        aria-controls={open ? id : undefined}
         onClick={() => setOpen((prev) => !prev)}
         className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#38BDF8]"
       >

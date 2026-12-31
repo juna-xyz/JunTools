@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#yang-baru"><strong>v3.4.0</strong></a> · 20 tool · 5 kategori · File diproses 100% di perangkatmu
+  <a href="#yang-baru"><strong>v3.4.1</strong></a> · 20 tool · 5 kategori · File diproses 100% di perangkatmu
 </p>
 
 ## Pratinjau
@@ -120,12 +120,12 @@ Lihat [arsitektur dan keamanan](docs/ARSITEKTUR.md) untuk detail validasi file, 
 
 ## Yang baru
 
-### v3.4.0 · JunSave: ambil audio dan simpan video
+### v3.4.1 · Hasil unduhan selalu MP4 dan pesan yang lebih jelas
 
-- **Video ke MP3.** Pilih video, voice note WhatsApp, atau rekaman iPhone, lalu simpan suaranya sebagai MP3. Bisa juga dipotong untuk ringtone, atau disimpan sebagai M4A, WAV, dan audio asli. Filemu tidak diunggah.
-- **Unduh YT / IG / TT / FB.** Tempel link, pilih MP4 atau MP3, lalu salin satu perintah ke terminal Windows, Mac, Linux, atau Termux. Videonya masuk ke folder Downloads. Link yang mencurigakan ditolak, jadi perintahnya aman ditempel.
-- **Belum pernah pakai yt-dlp?** Cara pasangnya ada di halaman yang sama. Kalau kamu membuka dari HP, kirim linknya ke laptop dengan satu tombol.
-- Teks contoh di kolom nama file kini lebih mudah dibaca.
+- **Hasil unduhan video selalu MP4.** Sebagian situs hanya menyediakan WebM, dan siaran TikTok LIVE tersimpan sebagai FLV. File seperti itu tidak selalu bisa diputar di HP, jadi sekarang diubah ke MP4 setelah diunduh dan prosesnya lebih lama. Video yang sudah MP4 tidak diproses ulang.
+- **Pesan yang lebih jelas di Video ke MP3.** JunTools kini membedakan file yang rusak, file yang sudah dipindah atau dihapus, dan format yang tidak didukung.
+- **Perbaikan kecil di Unduh YT / IG / TT / FB.** Petunjuk waktu ditulis MM:SS, menempel beberapa baris teks tidak lagi menghapus link yang sudah ada, dan tanda "Tersalin" selalu tampil dua detik penuh.
+- Pembaca layar tidak lagi diarahkan ke Opsi Lanjutan yang masih tertutup.
 
 <details>
 <summary>Hasil uji kompresi dan riwayat rilis</summary>

@@ -29,7 +29,7 @@ export function parseClockRange(startText: string, endText: string): ClockRange 
     return {
       ok: false,
       error: tr(
-        'Tulis waktu sebagai MM:DD atau JJ:MM:DD, misalnya 1:30 atau 1:05:00.',
+        'Tulis waktu sebagai MM:SS atau HH:MM:SS, misalnya 1:30 atau 1:05:00.',
         'Write times as MM:SS or HH:MM:SS, for example 1:30 or 1:05:00.',
       ),
     }
