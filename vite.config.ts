@@ -165,6 +165,20 @@ export default defineConfig({
         orientation: 'any',
         scope: '/',
         start_url: '/',
+        // Android only, once installed. Answered by public/share-target.js in the service worker.
+        share_target: {
+          action: '/share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            files: [
+              {
+                name: 'files',
+                accept: ['application/pdf', '.pdf', 'image/*', '.heic', '.heif', 'video/*', '.mkv', 'audio/*', '.opus'],
+              },
+            ],
+          },
+        },
         icons: [
           {
             src: '/icons/icon-192.png',
@@ -193,7 +207,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        importScripts: ['/sw-migrate.js'],
+        importScripts: ['/sw-migrate.js', '/share-target.js'],
         // Precache only lightweight app shell, CSS, icons, and core JS — NEVER giant WASM/AI models.
         // Of the HTML files only the shell: it answers every route when offline.
         globPatterns: ['index.html', '**/*.{js,css,svg,png,ico,woff2}'],
@@ -207,6 +221,7 @@ export default defineConfig({
           // Social-preview image is for link crawlers only
           'og-image.png',
           'sw-migrate.js',
+          'share-target.js',
           // Letters that Indonesian and English do not use, and the handwriting faces of Tanda Tangan
           // PDF: cached on first use instead
           '**/*-latin-ext-*.woff2',

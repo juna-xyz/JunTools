@@ -11,12 +11,15 @@ import {
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { formatBytes } from '../../core/format'
+import { toFile } from '../../core/handoff'
 import { useT } from '../../core/preferences'
 import { useSplitPdf } from './hooks/useSplitPdf'
 
@@ -84,6 +87,8 @@ export default function SplitPdfPage() {
           ) : undefined
         }
       />
+
+      <IncomingFiles onFiles={loadFile} hasFiles={Boolean(pdf)} />
 
       {error && (
         <div
@@ -224,6 +229,9 @@ export default function SplitPdfPage() {
                   />
                 </div>
               </div>
+              {result.kind === 'pdf' && (
+                <ContinueWith className="mt-3" kind="pdf" files={() => [toFile(result.blob, safeOutputFileName)]} />
+              )}
             </div>
           )}
 

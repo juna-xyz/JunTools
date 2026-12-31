@@ -20,12 +20,15 @@ import { useOutputName } from '../../components/pdf/use-output-name'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { PresetChips } from '../../components/ui/PresetChips'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { downloadGenericBlob } from '../../core/download'
+import { toFile } from '../../core/handoff'
 import {
   BACKGROUND_COLORS,
   KTP_SIZE,
@@ -335,6 +338,8 @@ export default function IdPhotoSheetPage() {
         rightSlot={ready ? <div className="hidden sm:block"><PrivacyBadge variant="compact" /></div> : undefined}
       />
 
+      <IncomingFiles onFiles={loadInto('photo')} hasFiles={ready} />
+
       <div role="tablist" aria-label={pick('Jenis cetakan', 'Print type')} className="grid max-w-md grid-cols-2 rounded-md border border-white/[0.08] bg-[#111216] p-0.5">
         <button type="button" role="tab" aria-selected={mode === 'photo'} onClick={() => setMode('photo')} className={`${segmentBtn(mode === 'photo')} inline-flex items-center justify-center gap-1.5`} data-testid="idphoto-mode-photo">
           <UserSquare className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
@@ -457,6 +462,7 @@ export default function IdPhotoSheetPage() {
                 </button>
                 <ShareFileButton blob={result.pdf} fileName={pdfName} />
               </div>
+              <ContinueWith kind="pdf" files={() => [toFile(result.pdf, pdfName)]} />
               <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-400">
                 <Printer className="mt-px h-3.5 w-3.5 shrink-0 text-[#38BDF8]" strokeWidth={1.5} aria-hidden="true" />
                 {pick('Saat mencetak, pilih skala 100% / "Ukuran sebenarnya" (bukan "Sesuaikan halaman") agar ukurannya pas.', 'When printing, choose 100% / "Actual size" (not "Fit to page") so sizes stay exact.')}

@@ -22,13 +22,16 @@ import { useOutputName } from '../../components/pdf/use-output-name'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { downloadGenericBlob } from '../../core/download'
 import { extractBaseName, withNameSuffix } from '../../core/filename'
 import { formatBytes } from '../../core/format'
+import { toFile } from '../../core/handoff'
 import { decodeUserImageFile, IMAGE_INPUT_ACCEPT, imageToCanvas } from '../../core/image-input'
 import {
   getDisplayedPageSize,
@@ -330,6 +333,8 @@ export default function SignPdfPage() {
         rightSlot={pdf ? <div className="hidden sm:block"><PrivacyBadge variant="compact" /></div> : undefined}
       />
 
+      <IncomingFiles onFiles={loadPdf} hasFiles={Boolean(pdf)} />
+
       {error && (
         <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-red-500/25 bg-[#111216] px-3.5 py-3 text-xs text-zinc-100">
           <AlertCircle className="mt-px h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
@@ -487,6 +492,7 @@ export default function SignPdfPage() {
                   </button>
                   <ShareFileButton blob={result.blob} fileName={outputName} />
                 </div>
+                <ContinueWith kind="pdf" files={() => [toFile(result.blob, outputName)]} />
               </section>
             )}
           </div>

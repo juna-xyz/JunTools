@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#yang-baru"><strong>v3.4.1</strong></a> · 20 tool · 5 kategori · File diproses 100% di perangkatmu
+  <a href="#yang-baru"><strong>v3.5.0</strong></a> · 20 tool · 5 kategori · File diproses 100% di perangkatmu
 </p>
 
 ## Pratinjau
@@ -38,7 +38,7 @@
   </tr>
 </table>
 
-**Mau kirim lamaran?** Gabungkan foto berkas di [Image to PDF](https://juntools.vercel.app/jpg-to-pdf), lalu pilih batas ukuran di [Kompres PDF](https://juntools.vercel.app/compress-pdf). Simpan juga file asli karena mode Target Ukuran bisa mengubah teks menjadi gambar.
+**Mau kirim lamaran?** Gabungkan foto berkas di [Image to PDF](https://juntools.vercel.app/jpg-to-pdf), tekan **Lanjut ke Kompres PDF**, lalu pilih batas ukurannya. Simpan juga file asli karena mode Target Ukuran bisa mengubah teks menjadi gambar.
 
 ## Kenapa JunTools?
 
@@ -120,12 +120,10 @@ Lihat [arsitektur dan keamanan](docs/ARSITEKTUR.md) untuk detail validasi file, 
 
 ## Yang baru
 
-### v3.4.1 · Hasil unduhan selalu MP4 dan pesan yang lebih jelas
+### v3.5.0 · Lanjut ke tool lain tanpa memilih file lagi
 
-- **Hasil unduhan video selalu MP4.** Sebagian situs hanya menyediakan WebM, dan siaran TikTok LIVE tersimpan sebagai FLV. File seperti itu tidak selalu bisa diputar di HP, jadi sekarang diubah ke MP4 setelah diunduh dan prosesnya lebih lama. Video yang sudah MP4 tidak diproses ulang.
-- **Pesan yang lebih jelas di Video ke MP3.** JunTools kini membedakan file yang rusak, file yang sudah dipindah atau dihapus, dan format yang tidak didukung.
-- **Perbaikan kecil di Unduh YT / IG / TT / FB.** Petunjuk waktu ditulis MM:SS, menempel beberapa baris teks tidak lagi menghapus link yang sudah ada, dan tanda "Tersalin" selalu tampil dua detik penuh.
-- Pembaca layar tidak lagi diarahkan ke Opsi Lanjutan yang masih tertutup.
+- **Tombol "Lanjut ke".** Setelah hasil selesai, pilih langkah berikutnya, misalnya Foto Dokumen → Kompres PDF → Tanda Tangan PDF. Filenya langsung terbuka di sana, jadi tidak perlu diunduh dan dipilih ulang. Unduh hasil yang ingin kamu simpan sebelum menutup atau memuat ulang halaman.
+- **Bagikan file ke JunTools di Android.** Pasang JunTools ke layar utama, lalu pilih JunTools dari menu Bagikan di WhatsApp, Galeri, atau Files. JunTools menampilkan tool yang cocok untuk foto, PDF, video, atau audio itu. Kalau aplikasinya sudah terpasang sebelum versi ini, menunya bisa baru muncul setelah beberapa hari; pasang ulang supaya langsung ada. iPhone belum mendukung fitur ini.
 
 <details>
 <summary>Hasil uji kompresi dan riwayat rilis</summary>

@@ -7,8 +7,10 @@ import { useOutputName } from '../../components/pdf/use-output-name'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { PresetChips } from '../../components/ui/PresetChips'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -17,6 +19,7 @@ import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { downloadGenericBlob } from '../../core/download'
 import { extractBaseName, withNameSuffix } from '../../core/filename'
 import { formatBytes, formatTargetSize } from '../../core/format'
+import { toFile } from '../../core/handoff'
 import type { CompressPdfResult, CompressProgress, PhotoQuality } from '../../core/pdf-compress'
 import { openPdfJsDocument, pdfBlob, PdfToolError, readPdfFile } from '../../core/pdf-render'
 import { useT } from '../../core/preferences'
@@ -211,6 +214,8 @@ export default function CompressPdfPage() {
         rightSlot={pdf ? <div className="hidden sm:block"><PrivacyBadge variant="compact" /></div> : undefined}
       />
 
+      <IncomingFiles onFiles={loadFile} hasFiles={Boolean(pdf)} />
+
       {error && (
         <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-red-500/25 bg-[#111216] px-3.5 py-3 text-xs text-zinc-100">
           <AlertCircle className="mt-px h-4 w-4 shrink-0 text-red-400" strokeWidth={1.5} aria-hidden="true" />
@@ -343,6 +348,10 @@ export default function CompressPdfPage() {
                     <ShareFileButton blob={result.blob} fileName={outputName} />
                   </div>
                 )}
+                <ContinueWith
+                  kind="pdf"
+                  files={() => [toFile(result.blob, result.method === 'original' && pdf ? pdf.name : outputName)]}
+                />
               </section>
             )}
 

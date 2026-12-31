@@ -149,7 +149,7 @@ export function useZipCompressor() {
   }, [])
 
   const addPickedFiles = useCallback(
-    (files: FileList) => {
+    (files: FileList | readonly File[]) => {
       addScanResult({ entries: extractEntriesFromFileList(files), unreadable: [] })
     },
     [addScanResult],

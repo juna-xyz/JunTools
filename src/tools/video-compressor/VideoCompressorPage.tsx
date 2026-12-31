@@ -19,8 +19,10 @@ import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { PresetChips, type PresetChipOption } from '../../components/ui/PresetChips'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -28,6 +30,7 @@ import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { sanitizeFilename } from '../../core/filename'
 import { compareByteSizes, formatBytes } from '../../core/format'
+import { toFile } from '../../core/handoff'
 import { useAutoTimestamp, useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { useVideoCompressor } from './hooks/useVideoCompressor'
@@ -220,6 +223,8 @@ export default function VideoCompressorPage() {
         }
       />
 
+      <IncomingFiles onFiles={loadFile} hasFiles={Boolean(video)} />
+
       {(error || engineError) && (
         <div
           role="alert"
@@ -389,81 +394,84 @@ export default function VideoCompressorPage() {
                   data-testid="video-result-card"
                   className="animate-enter-up overflow-hidden rounded-lg border border-white/[0.14] bg-[#111216]"
                 >
-                  <div className="flex flex-col justify-between gap-3 border-b border-white/[0.08] p-4 sm:flex-row sm:items-center">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
-                          <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
-                        </span>
-                        <p className="text-sm font-medium text-zinc-50">
-                          {pick(
-                            `Kompresi selesai (${(result.elapsedMs / 1000).toFixed(1)} dtk)`,
-                            `Compression complete (${(result.elapsedMs / 1000).toFixed(1)}s)`,
-                          )}
-                        </p>
-                        <CompletedTimestampBadge timestamp={result.completedAt} />
-                      </div>
-                      <div
-                        data-testid="video-size-comparison"
-                        className="flex flex-wrap items-center gap-2 pl-7 font-mono text-xs tabular-nums text-zinc-400"
-                      >
-                        <span>{formatBytes(result.inputSize)}</span>
-                        <span>→</span>
-                        <span className="font-medium text-zinc-50">
-                          {formatBytes(result.outputSize)}
-                        </span>
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[11px] ${
-                            comparison.direction === 'smaller'
-                              ? 'border border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
-                              : 'border border-white/[0.08] bg-[#17191F] text-zinc-400'
-                          }`}
-                        >
-                          {comparison.summary}
-                        </span>
-                      </div>
-                      {comparison.direction === 'larger' && (
-                        <p role="status" data-testid="video-larger-note" className="pl-7 text-xs text-amber-400">
-                          {pick(
-                            'Video asli sudah lebih kecil daripada hasil preset ini. Pakai file aslinya, atau pilih preset yang lebih kecil.',
-                            'The original is already smaller than what this preset produces. Use the original file, or choose a smaller preset.',
-                          )}
-                        </p>
-                      )}
-                      {result.targetBytes !== undefined && result.outputSize > result.targetBytes && (
-                        <p
-                          role="status"
-                          data-testid="video-target-over-note"
-                          className="flex items-start gap-1.5 pl-7 text-xs text-amber-400"
-                        >
-                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                          <span>
-                            {pick(
-                              `Masih ${formatDecimalMb(result.outputSize)} — WhatsApp mungkin menolak; coba preset Ekstra Kecil atau potong videonya.`,
-                              `Still ${formatDecimalMb(result.outputSize)} — WhatsApp may reject it; try the Extra Small preset or trim the video.`,
-                            )}
+                  <div className="space-y-3 border-b border-white/[0.08] p-4">
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
+                            <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                           </span>
-                        </p>
-                      )}
-                    </div>
+                          <p className="text-sm font-medium text-zinc-50">
+                            {pick(
+                              `Kompresi selesai (${(result.elapsedMs / 1000).toFixed(1)} dtk)`,
+                              `Compression complete (${(result.elapsedMs / 1000).toFixed(1)}s)`,
+                            )}
+                          </p>
+                          <CompletedTimestampBadge timestamp={result.completedAt} />
+                        </div>
+                        <div
+                          data-testid="video-size-comparison"
+                          className="flex flex-wrap items-center gap-2 pl-7 font-mono text-xs tabular-nums text-zinc-400"
+                        >
+                          <span>{formatBytes(result.inputSize)}</span>
+                          <span>→</span>
+                          <span className="font-medium text-zinc-50">
+                            {formatBytes(result.outputSize)}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[11px] ${
+                              comparison.direction === 'smaller'
+                                ? 'border border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+                                : 'border border-white/[0.08] bg-[#17191F] text-zinc-400'
+                            }`}
+                          >
+                            {comparison.summary}
+                          </span>
+                        </div>
+                        {comparison.direction === 'larger' && (
+                          <p role="status" data-testid="video-larger-note" className="pl-7 text-xs text-amber-400">
+                            {pick(
+                              'Video asli sudah lebih kecil daripada hasil preset ini. Pakai file aslinya, atau pilih preset yang lebih kecil.',
+                              'The original is already smaller than what this preset produces. Use the original file, or choose a smaller preset.',
+                            )}
+                          </p>
+                        )}
+                        {result.targetBytes !== undefined && result.outputSize > result.targetBytes && (
+                          <p
+                            role="status"
+                            data-testid="video-target-over-note"
+                            className="flex items-start gap-1.5 pl-7 text-xs text-amber-400"
+                          >
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                            <span>
+                              {pick(
+                                `Masih ${formatDecimalMb(result.outputSize)} — WhatsApp mungkin menolak; coba preset Ekstra Kecil atau potong videonya.`,
+                                `Still ${formatDecimalMb(result.outputSize)} — WhatsApp may reject it; try the Extra Small preset or trim the video.`,
+                              )}
+                            </span>
+                          </p>
+                        )}
+                      </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        id="video-download-btn"
-                        onClick={downloadResult}
-                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
-                      >
-                        <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>{pick('Unduh MP4', 'Download MP4')}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          id="video-download-btn"
+                          onClick={downloadResult}
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white sm:min-h-[36px] sm:flex-none"
+                        >
+                          <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          <span>{pick('Unduh MP4', 'Download MP4')}</span>
+                        </button>
 
-                      <ShareFileButton
-                        id="video-share-btn"
-                        blob={result.blob}
-                        fileName={sanitizedPreview}
-                      />
+                        <ShareFileButton
+                          id="video-share-btn"
+                          blob={result.blob}
+                          fileName={sanitizedPreview}
+                        />
+                      </div>
                     </div>
+                    <ContinueWith kind="video" files={() => [toFile(result.blob, sanitizedPreview)]} />
                   </div>
 
                   <div data-theme-preserve="dark" className="bg-[#0A0A0C] p-3">

@@ -1,9 +1,11 @@
 import { Check, Download, RotateCcw } from 'lucide-react'
 import { CompletedTimestampBadge } from '../../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../../components/ui/ContinueWith'
 import { FilenameInput } from '../../../components/ui/FilenameInput'
 import { ShareFileButton } from '../../../components/ui/ShareFileButton'
 import { sanitizeFilename } from '../../../core/filename'
 import { compareByteSizes, formatBytes } from '../../../core/format'
+import { toFile } from '../../../core/handoff'
 import { useAutoTimestamp, useT } from '../../../core/preferences'
 import type { PdfOutputResult } from '../types'
 
@@ -109,6 +111,8 @@ export function PdfResultBanner({
             </button>
           </div>
         </div>
+
+        <ContinueWith kind="pdf" files={() => [toFile(result.blob, safeFileName)]} />
       </div>
     </div>
   )

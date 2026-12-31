@@ -5,6 +5,13 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/share-target",
+      "destination": "/?shared=failed",
+      "statusCode": 303
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -52,7 +59,7 @@
       ]
     },
     {
-      "source": "/(sw\\.js|sw-migrate\\.js|manifest\\.webmanifest)",
+      "source": "/(sw\\.js|sw-migrate\\.js|share-target\\.js|manifest\\.webmanifest)",
       "headers": [
         {
           "key": "Cache-Control",

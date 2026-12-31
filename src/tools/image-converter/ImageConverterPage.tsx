@@ -16,14 +16,17 @@ import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { PresetChips, type PresetChipOption } from '../../components/ui/PresetChips'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { compareByteSizes, formatBytes } from '../../core/format'
+import { toFile } from '../../core/handoff'
 import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
@@ -154,6 +157,8 @@ export default function ImageConverterPage() {
         }
       />
 
+      <IncomingFiles onFiles={addFiles} hasFiles={hasItems} />
+
       {/* Isolated Rejected File Errors */}
       {rejectedFiles.length > 0 && (
         <section
@@ -252,52 +257,59 @@ export default function ImageConverterPage() {
           {completedItems.length > 0 && !isProcessing && totalComparison && (
             <div
               data-testid="converter-summary-banner"
-              className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4 sm:flex-row sm:items-center"
+              className="space-y-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4"
             >
-              <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-medium text-[#F4F4F5]">
-                    {pick(
-                      `${completedItems.length} gambar selesai dikonversi ke ${formatNames(completedItems.map(getItemMime))}`,
-                      `${completedItems.length} image(s) converted to ${formatNames(completedItems.map(getItemMime))}`,
-                    )}
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-[#F4F4F5]">
+                      {pick(
+                        `${completedItems.length} gambar selesai dikonversi ke ${formatNames(completedItems.map(getItemMime))}`,
+                        `${completedItems.length} image(s) converted to ${formatNames(completedItems.map(getItemMime))}`,
+                      )}
+                    </p>
+                    <CompletedTimestampBadge timestamp={completedAt} />
+                  </div>
+                  <p className="font-mono text-xs tabular-nums text-[#A1A1AA]">
+                    {formatBytes(totals.completedInputBytes)} →{' '}
+                    <span className="text-[#F4F4F5]">{formatBytes(totals.completedOutputBytes)}</span>{' '}
+                    <span className="text-[#71717A]">({totalComparison.summary})</span>
                   </p>
-                  <CompletedTimestampBadge timestamp={completedAt} />
+                  {settings.targetBytes !== null && (
+                    <TargetResultLine
+                      limitBytes={settings.targetBytes}
+                      total={completedItems.length}
+                      missed={totals.missedTargetCount}
+                    />
+                  )}
                 </div>
-                <p className="font-mono text-xs tabular-nums text-[#A1A1AA]">
-                  {formatBytes(totals.completedInputBytes)} →{' '}
-                  <span className="text-[#F4F4F5]">{formatBytes(totals.completedOutputBytes)}</span>{' '}
-                  <span className="text-[#71717A]">({totalComparison.summary})</span>
-                </p>
-                {settings.targetBytes !== null && (
-                  <TargetResultLine
-                    limitBytes={settings.targetBytes}
-                    total={completedItems.length}
-                    missed={totals.missedTargetCount}
-                  />
-                )}
-              </div>
 
-              <button
-                type="button"
-                id="converter-download-zip-btn"
-                disabled={isZipping}
-                onClick={downloadResults}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50 sm:min-h-[36px]"
-              >
-                {isZipping ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                ) : hasOneResult ? (
-                  <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                ) : (
-                  <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                )}
-                <span>
-                  {hasOneResult
-                    ? pick('Unduh', 'Download')
-                    : pick('Unduh Semua (.zip)', 'Download All (.zip)')}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  id="converter-download-zip-btn"
+                  disabled={isZipping}
+                  onClick={downloadResults}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50 sm:min-h-[36px]"
+                >
+                  {isZipping ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                  ) : hasOneResult ? (
+                    <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span>
+                    {hasOneResult
+                      ? pick('Unduh', 'Download')
+                      : pick('Unduh Semua (.zip)', 'Download All (.zip)')}
+                  </span>
+                </button>
+              </div>
+              <ContinueWith
+                kind="image"
+                count={completedItems.length}
+                files={() => completedItems.flatMap((item) => (item.output ? [toFile(item.output.blob, getOutputFileName(item))] : []))}
+              />
             </div>
           )}
 

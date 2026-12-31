@@ -5,6 +5,7 @@ import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { PresetChips, type PresetChipOption } from '../../components/ui/PresetChips'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
@@ -117,6 +118,8 @@ export default function VideoToMp3Page() {
         )}
         rightSlot={source ? <PrivacyBadge variant="compact" className="hidden sm:inline-flex" /> : undefined}
       />
+
+      <IncomingFiles onFiles={audio.loadFile} hasFiles={Boolean(source)} />
 
       <div className="mx-auto max-w-3xl space-y-4">
         {audio.error && (
