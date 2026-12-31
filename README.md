@@ -122,7 +122,7 @@ Lihat [arsitektur dan keamanan](docs/ARSITEKTUR.md) untuk detail validasi file, 
 
 ### v3.4.1 · Hasil unduhan selalu MP4 dan pesan yang lebih jelas
 
-- **Video dari situs lain kini juga menjadi MP4.** Sebagian situs hanya menyediakan WebM, yang tidak selalu bisa diputar di HP. Videonya sekarang diubah ke MP4 setelah diunduh, jadi khusus situs seperti itu prosesnya lebih lama. Perintah untuk YouTube, Instagram, TikTok, dan Facebook tidak berubah.
+- **Hasil unduhan video selalu MP4.** Sebagian situs hanya menyediakan WebM, dan siaran TikTok LIVE tersimpan sebagai FLV. File seperti itu tidak selalu bisa diputar di HP, jadi sekarang diubah ke MP4 setelah diunduh dan prosesnya lebih lama. Video yang sudah MP4 tidak diproses ulang.
 - **Pesan yang lebih jelas di Video ke MP3.** JunTools kini membedakan file yang rusak, file yang sudah dipindah atau dihapus, dan format yang tidak didukung.
 - **Perbaikan kecil di Unduh YT / IG / TT / FB.** Petunjuk waktu ditulis MM:SS, menempel beberapa baris teks tidak lagi menghapus link yang sudah ada, dan tanda "Tersalin" selalu tampil dua detik penuh.
 - Pembaca layar tidak lagi diarahkan ke Opsi Lanjutan yang masih tertutup.
