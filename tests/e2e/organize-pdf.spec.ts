@@ -87,6 +87,8 @@ test('a page can be dragged to another place', async ({ page }) => {
   await page.mouse.down()
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
   await page.mouse.move(to.x + to.width * 0.7, to.y + to.height / 2, { steps: 4 })
+  // Like a person would: let go once the other page has made room
+  await expect.poll(async () => (await order(page))[0]).toBe(2)
   await page.mouse.up()
   await expect.poll(() => order(page)).toEqual([2, 1, 3, 4])
   await page.getByTestId('organize-pdf-undo').click()
