@@ -41,7 +41,7 @@ const POPULAR_TOOL_IDS = ['jpg-to-pdf', 'doc-scanner', 'compress-pdf', 'watermar
 
 type UseCaseId = 'job' | 'chat' | 'print' | 'enhance'
 const USE_CASES: ReadonlyArray<{ id: UseCaseId; icon: LucideIcon; tools: readonly string[] }> = [
-  { id: 'job', icon: BriefcaseBusiness, tools: ['jpg-to-pdf', 'compress-pdf', 'id-photo-sheet', 'sign-pdf', 'watermark-doc', 'merge-pdf'] },
+  { id: 'job', icon: BriefcaseBusiness, tools: ['jpg-to-pdf', 'compress-pdf', 'id-photo-sheet', 'sign-pdf', 'watermark-doc', 'merge-pdf', 'organize-pdf'] },
   { id: 'chat', icon: MessageCircle, tools: ['image-compressor', 'video-compressor', 'image-converter', 'compress-pdf'] },
   { id: 'print', icon: IdCard, tools: ['id-photo-sheet', 'doc-scanner', 'watermark-doc', 'jpg-to-pdf'] },
   { id: 'enhance', icon: Sparkles, tools: ['sr-image', 'sr-video', 'image-converter'] },

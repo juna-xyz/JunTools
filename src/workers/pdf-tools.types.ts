@@ -23,6 +23,8 @@ export type PdfToolsWorkerRequest = { locale: LocaleCode } & (
       file: File
       /** Ordered 1-based page numbers to extract into a single PDF. */
       pages: number[]
+      /** Clockwise turn for each of `pages`, on top of the rotation the page already has. */
+      turns?: number[]
     }
   | {
       type: 'split-all'

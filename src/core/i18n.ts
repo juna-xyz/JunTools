@@ -23,7 +23,7 @@ const SUITE_TRANSLATIONS_ID: Record<ToolSuiteId, SuiteTranslation> = {
     name: 'JunFiles',
     tagline: 'Dokumen & Arsip',
     description:
-      'Gambar ke PDF, scan dokumen, kompres & tanda tangani PDF, watermark KTP, pas foto & KTP siap cetak, gabung/pisah PDF, dan ZIP — 100% lokal.',
+      'Gambar ke PDF, scan dokumen, kompres & tanda tangani PDF, watermark KTP, pas foto & KTP siap cetak, gabung/pisah/atur halaman PDF, dan ZIP — 100% lokal.',
     privacyNote: '100% Lokal — nol unggah file',
   },
   junpicts: {
@@ -61,7 +61,7 @@ const SUITE_TRANSLATIONS_EN: Record<ToolSuiteId, SuiteTranslation> = {
     name: 'JunFiles',
     tagline: 'Documents & Archives',
     description:
-      'Images to PDF, document scanning, compress & sign PDFs, ID watermarks, print-ready ID photos & cards, merge/split PDFs, and ZIP — 100% local.',
+      'Images to PDF, document scanning, compress & sign PDFs, ID watermarks, print-ready ID photos & cards, merge/split/organize PDFs, and ZIP — 100% local.',
     privacyNote: '100% Local — zero file uploads',
   },
   junpicts: {
@@ -192,6 +192,16 @@ const TOOL_TRANSLATIONS_ID: Record<string, ToolTranslation> = {
       'Validasi rentang halaman real-time untuk menghasilkan PDF baru atau memisahkan tiap halaman ke satu arsip ZIP dengan nama file kustom.',
     highlights: ['Rentang Kustom', 'Split All (.zip)', 'Rename Terkunci'],
     keywords: ['split', 'pisah', 'extract', 'pdf', 'zip', 'rename', 'nama file'],
+  },
+  'organize-pdf': {
+    name: 'Atur Halaman PDF',
+    shortName: 'Atur Halaman',
+    category: 'PDF',
+    tagline: 'Urutkan, putar, dan hapus halaman PDF sambil melihat isinya, langsung di HP atau laptop.',
+    description:
+      'Geser gambar kecil tiap halaman untuk mengubah urutan, putar hasil scan yang miring, buang halaman yang tidak perlu, dan urungkan kalau salah. Halaman yang dihapus benar-benar hilang dari file hasil.',
+    highlights: ['Geser untuk Urutkan', 'Putar & Hapus', 'Bisa Diurungkan'],
+    keywords: ['atur', 'halaman', 'urutkan', 'urutan', 'putar', 'hapus halaman', 'susun ulang', 'pdf miring', 'pdf terbalik'],
   },
   'pdf-to-image': {
     name: 'PDF to Image',
@@ -412,6 +422,16 @@ const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
       'Real-time range validation to generate a custom-named PDF or split every page automatically into one auto-numbered ZIP download.',
     highlights: ['Custom Ranges', 'Split All (.zip)', 'Custom Filename'],
     keywords: ['split', 'extract', 'pdf', 'zip', 'pages', 'rename', 'filename'],
+  },
+  'organize-pdf': {
+    name: 'Organize PDF Pages',
+    shortName: 'Organize PDF',
+    category: 'PDF',
+    tagline: 'Reorder, rotate, and delete PDF pages while you see what is on them, on your phone or laptop.',
+    description:
+      'Drag the small picture of each page to change the order, turn sideways scans, drop the pages you don’t need, and undo mistakes. Deleted pages are really gone from the new file.',
+    highlights: ['Drag to Reorder', 'Rotate & Delete', 'Undo'],
+    keywords: ['organize', 'reorder', 'rotate', 'delete pages', 'remove pages', 'rearrange', 'sideways', 'upside down', 'pages'],
   },
   'pdf-to-image': {
     name: 'PDF to Image',

@@ -56,7 +56,13 @@ JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama und
    - **Menu Bagikan Android** (`share_target` di manifest) mengirim file lewat `POST /share-target`. `public/share-target.js` di Service Worker menangkapnya, menyimpannya di cache `juntools-shared-files`, lalu mengalihkan ke `/?shared=files`. Beranda membaca file itu dan langsung menghapus cache-nya. Sisa yang tidak pernah dibaca dihapus saat beranda dibuka lagi atau pada kiriman berikutnya.
    - **Batas yang diketahui**: bila data situs dihapus tetapi ikon aplikasinya masih terpasang, tidak ada Service Worker yang menangkap kiriman, sehingga Android mengirimkannya ke server. `vercel.json` menjawabnya dengan pengalihan 303 ke `/?shared=failed`, tanpa kode yang membaca atau menyimpan isinya, dan beranda meminta pengguna membagikan sekali lagi. Standar Web Share Target tidak menyediakan cara untuk mencegahnya.
 
-10. **Tes otomatis (`tests/`)**:
+10. **Atur Halaman PDF (`src/tools/organize-pdf/`)**:
+   - Susunan halaman adalah daftar nomor halaman asli dan putarannya (`src/core/page-arrangement.ts`). Setiap perubahan membuat daftar baru, jadi *Urungkan* cukup membuang daftar terakhir.
+   - Gambar kecil hanya dibuat untuk halaman di dekat layar (`IntersectionObserver`) dan kanvasnya dikosongkan begitu menjauh. Pada PDF 300 halaman di layar HP, paling banyak sekitar 10 kanvas ada bersamaan.
+   - Penyimpanan memakai pesan `split-range` milik `pdf-tools.worker.ts`, dengan `turns` tambahan. `copyPagesOnly()` memastikan isi halaman yang dihapus tidak tersisa di file, dan `turnPages()` menambahkan putaran ke rotasi asli halaman.
+   - Salinan halaman tidak membawa bookmark, dan formulir menjadi isi halaman biasa. Halaman ini mendeteksi keduanya saat PDF dibuka dan memberi tahu sebelum disimpan. PDF yang dikunci pemiliknya ditolak sejak awal.
+
+11. **Tes otomatis (`tests/`)**:
    - **Logika (`npm test`)** memakai *test runner* bawaan Node tanpa dependensi tambahan. `tests/unit/load.ts` memuat modul lewat Vite, karena impor di `src/` ditulis tanpa ekstensi. Isinya: aturan link dan perintah `yt-dlp`, waktu, nama file, rentang halaman, dan salinan PDF yang tidak boleh menyimpan isi halaman lain.
    - **Browser (`npm run test:e2e`)** memakai Playwright terhadap `dist`, disajikan `tests/e2e/server.ts` dengan header dari `vercel.json`. Setiap tool dibuka dari alamatnya, tanpa koneksi, dan dari beranda, di Chromium dan WebKit, ukuran desktop dan `390×844`.
    - `tests/e2e/fixtures.ts` menggagalkan tes apa pun bila halaman menulis galat atau peringatan, meminta sesuatu dari host lain, atau mengirim data (selain `GET`, kecuali `/share-target` yang dijawab Service Worker). Tes `JunNet` yang memakai endpoint pengukuran perlu pengecualian sendiri.

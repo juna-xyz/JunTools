@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#yang-baru"><strong>v3.5.0</strong></a> · 20 tool · 5 kategori · File diproses 100% di perangkatmu
+  <a href="#yang-baru"><strong>v3.6.0</strong></a> · 21 tool · 5 kategori · File diproses 100% di perangkatmu
 </p>
 
 ## Pratinjau
@@ -62,6 +62,7 @@
 | [Pas Foto & Cetak KTP](https://juntools.vercel.app/id-photo-sheet) | Ganti latar pas foto dan susun foto 2×3, 3×4, 4×6 atau KTP di kertas A4/F4. |
 | [Merge PDF](https://juntools.vercel.app/merge-pdf) | Satukan CV dan sertifikat yang sudah berbentuk PDF. |
 | [Split & Extract PDF](https://juntools.vercel.app/split-pdf) | Ambil halaman tertentu atau pisahkan tiap halaman menjadi PDF sendiri. |
+| [Atur Halaman PDF](https://juntools.vercel.app/organize-pdf) | Urutkan, putar, atau hapus halaman PDF sambil melihat isinya. |
 | [PDF to Image](https://juntools.vercel.app/pdf-to-image) | Ubah halaman PDF menjadi JPG atau PNG untuk dikirim lewat chat. |
 | [ZIP Compressor](https://juntools.vercel.app/zip-compressor) | Kemas beberapa file dan folder menjadi satu arsip ZIP. |
 
@@ -120,10 +121,10 @@ Lihat [arsitektur dan keamanan](docs/ARSITEKTUR.md) untuk detail validasi file, 
 
 ## Yang baru
 
-### v3.5.0 · Lanjut ke tool lain tanpa memilih file lagi
+### v3.6.0 · Atur halaman PDF sambil melihat isinya
 
-- **Tombol "Lanjut ke".** Setelah hasil selesai, pilih langkah berikutnya, misalnya Foto Dokumen → Kompres PDF → Tanda Tangan PDF. Filenya langsung terbuka di sana, jadi tidak perlu diunduh dan dipilih ulang. Unduh hasil yang ingin kamu simpan sebelum menutup atau memuat ulang halaman.
-- **Bagikan file ke JunTools di Android.** Pasang JunTools ke layar utama, lalu pilih JunTools dari menu Bagikan di WhatsApp, Galeri, atau Files. JunTools menampilkan tool yang cocok untuk foto, PDF, video, atau audio itu. Kalau aplikasinya sudah terpasang sebelum versi ini, menunya bisa baru muncul setelah beberapa hari; pasang ulang supaya langsung ada. iPhone belum mendukung fitur ini.
+- **Tool baru: Atur Halaman PDF.** Geser gambar kecil tiap halaman untuk mengubah urutan, putar hasil scan yang miring, dan buang halaman yang tidak perlu. Ada tombol panah kalau kamu tidak ingin menggeser, dan setiap perubahan bisa diurungkan.
+- **Halaman yang dihapus benar-benar hilang** dari file hasil, bukan cuma disembunyikan. Isian formulir tetap terlihat tapi tidak bisa diubah lagi, dan bookmark tidak ikut. JunTools memberi tahu kalau PDF-mu memilikinya.
 
 <details>
 <summary>Hasil uji kompresi dan riwayat rilis</summary>

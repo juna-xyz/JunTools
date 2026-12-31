@@ -25,6 +25,7 @@ export type ToolIconId =
   | 'id-card'
   | 'music'
   | 'monitor-down'
+  | 'layout-grid'
 
 export interface ToolSuiteMeta {
   id: ToolSuiteId
@@ -40,7 +41,7 @@ export const TOOL_SUITES: readonly ToolSuiteMeta[] = [
     name: 'JunFiles',
     tagline: 'Dokumen & Arsip',
     description:
-      'Susun gambar ke PDF, scan dokumen, kompres & tanda tangani PDF, watermark KTP, cetak pas foto, gabung/pisah PDF, dan ZIP — 100% lokal.',
+      'Susun gambar ke PDF, scan dokumen, kompres & tanda tangani PDF, watermark KTP, cetak pas foto, gabung/pisah/atur halaman PDF, dan ZIP — 100% lokal.',
     privacyNote: '100% Lokal — nol unggah file',
   },
   {
@@ -242,6 +243,23 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     highlights: ['Rentang Kustom', 'Split All (.zip)', 'Zero Upload'],
     keywords: ['split', 'pisah', 'extract', 'pdf', 'zip', 'potong', 'pisahkan', 'ambil halaman'],
     component: lazy(() => import('../tools/split-pdf/SplitPdfPage')),
+  },
+  {
+    id: 'organize-pdf',
+    name: 'Atur Halaman PDF',
+    shortName: 'Atur Halaman',
+    route: '/organize-pdf',
+    suite: 'junfiles',
+    category: 'PDF',
+    status: 'active',
+    phase: 'Fase 6',
+    icon: 'layout-grid',
+    tagline: 'Urutkan, putar, dan hapus halaman PDF sambil melihat isinya, langsung di HP atau laptop.',
+    description:
+      'Geser gambar kecil tiap halaman untuk mengubah urutan, putar hasil scan yang miring, buang halaman yang tidak perlu, dan urungkan kalau salah. Halaman yang dihapus benar-benar hilang dari file hasil.',
+    highlights: ['Geser untuk Urutkan', 'Putar & Hapus', 'Bisa Diurungkan'],
+    keywords: ['atur', 'halaman', 'pdf', 'urutkan', 'urutan', 'putar', 'rotate', 'hapus halaman', 'susun ulang', 'reorder', 'organize', 'delete pages', 'pdf miring', 'pdf terbalik'],
+    component: lazy(() => import('../tools/organize-pdf/OrganizePdfPage')),
   },
   {
     id: 'pdf-to-image',

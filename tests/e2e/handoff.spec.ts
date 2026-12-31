@@ -64,6 +64,7 @@ test.describe('every other result can go on', () => {
   const results: readonly { route: string; button: string; file: () => Parameters<typeof choose>[1] | ReturnType<typeof pdf>; to: string; note: RegExp }[] = [
     { route: '/jpg-to-pdf', button: '#convert-to-pdf-btn', file: () => PHOTO, to: 'compress-pdf', note: /^Dari Image to PDF:foto\.pdf$/ },
     { route: '/split-pdf', button: '#split-start-btn', file: () => pdf('rapor.pdf', 3), to: 'sign-pdf', note: /^Dari Split PDF:rapor-ekstrak\.pdf$/ },
+    { route: '/organize-pdf', button: '[data-testid=organize-pdf-save]', file: () => pdf('rapor.pdf', 3), to: 'compress-pdf', note: /^Dari Atur Halaman:rapor-atur\.pdf$/ },
     { route: '/watermark-doc', button: '[data-testid=watermark-run]', file: () => PHOTO, to: 'image-compressor', note: /^Dari Watermark KTP:foto-watermark\.\w+$/ },
     { route: '/watermark-doc', button: '[data-testid=watermark-run]', file: () => pdf('ktp.pdf', 1), to: 'merge-pdf', note: /^Dari Watermark KTP:ktp-watermark\.pdf$/ },
     { route: '/id-photo-sheet', button: '[data-testid=idphoto-generate]', file: () => PHOTO, to: 'compress-pdf', note: /^Dari Pas Foto & KTP:.+\.pdf$/ },

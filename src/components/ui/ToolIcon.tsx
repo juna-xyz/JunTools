@@ -7,6 +7,7 @@ import {
   Film,
   IdCard,
   Images,
+  LayoutGrid,
   Maximize2,
   Minimize2,
   MonitorDown,
@@ -45,6 +46,7 @@ const ICONS: Record<ToolIconId, LucideIcon> = {
   'id-card': IdCard,
   music: Music,
   'monitor-down': MonitorDown,
+  'layout-grid': LayoutGrid,
 }
 
 /** The icon of a tool, by the id in its registry entry. Always next to the tool's name. */

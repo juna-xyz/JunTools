@@ -11,6 +11,7 @@ const RECEIVERS: Record<FileKind, readonly { id: string; many?: true }[]> = {
     { id: 'sign-pdf' },
     { id: 'merge-pdf', many: true },
     { id: 'watermark-doc' },
+    { id: 'organize-pdf' },
     { id: 'split-pdf' },
     { id: 'pdf-to-image' },
   ],

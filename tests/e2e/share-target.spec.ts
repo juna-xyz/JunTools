@@ -98,7 +98,7 @@ test.describe('every tool on offer takes the file', () => {
   }
   const tools: Record<keyof typeof samples, string[]> = {
     photo: ['image-compressor', 'jpg-to-pdf', 'watermark-doc', 'image-converter', 'doc-scanner', 'id-photo-sheet', 'sr-image'],
-    pdf: ['compress-pdf', 'sign-pdf', 'merge-pdf', 'watermark-doc', 'split-pdf', 'pdf-to-image'],
+    pdf: ['compress-pdf', 'sign-pdf', 'merge-pdf', 'watermark-doc', 'organize-pdf', 'split-pdf', 'pdf-to-image'],
     video: ['video-compressor', 'video-to-mp3', 'sr-video'],
   }
   for (const kind of ['photo', 'pdf', 'video'] as const) {

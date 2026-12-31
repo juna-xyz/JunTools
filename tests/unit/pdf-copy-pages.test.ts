@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts } from 'pdf-lib'
 import { loadCore } from './load.ts'
 
-const { copyPagesOnly, isolatePages, LayerCollector } =
+const { copyPagesOnly, isolatePages, LayerCollector, turnPages } =
   await loadCore<typeof import('../../src/core/pdf-copy-pages')>('pdf-copy-pages.ts')
 
 const name = (text: string) => PDFName.of(text)
@@ -18,12 +18,13 @@ async function makeDocument(pageCount: number): Promise<PDFDocument> {
 }
 
 /** Copies pages the way the PDF worker does and opens the saved file again. */
-async function extract(original: PDFDocument, indices: number[]): Promise<PDFDocument> {
+async function extract(original: PDFDocument, indices: number[], turns: number[] = []): Promise<PDFDocument> {
   const source = await PDFDocument.load(await original.save())
   const target = await PDFDocument.create()
   await isolatePages(source)
   const layers = new LayerCollector()
   copyPagesOnly(source, target, indices, layers)
+  turnPages(target, turns)
   layers.apply(target)
   return PDFDocument.load(await target.save())
 }
@@ -50,6 +51,21 @@ test('a page keeps its own rotation', async () => {
   original.getPage(1).node.set(name('Rotate'), original.context.obj(90))
   const result = await extract(original, [1, 0])
   assert.deepEqual(result.getPages().map((page) => page.getRotation().angle), [90, 0])
+})
+
+test('a turn is added to the rotation that the page already had', async () => {
+  const original = await makeDocument(5)
+  const [, second, third, fourth, fifth] = original.getPages()
+  second.node.set(name('Rotate'), original.context.obj(270))
+  third.node.set(name('Rotate'), original.context.obj(-90))
+  // Readers show a page with a slanted angle upright
+  fourth.node.set(name('Rotate'), original.context.obj(45))
+  fifth.node.set(name('Rotate'), original.context.obj(90))
+  // Many programs write the rotation once, for all pages
+  original.catalog.Pages().set(name('Rotate'), original.context.obj(180))
+
+  const result = await extract(original, [0, 1, 2, 3, 4], [90, 180, 90, 90, 0])
+  assert.deepEqual(result.getPages().map((page) => page.getRotation().angle), [270, 90, 0, 90, 90])
 })
 
 test('nothing of the other pages stays in the file', async () => {
