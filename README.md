@@ -164,14 +164,19 @@ Antarmuka memakai React 19, TypeScript, Vite 8, dan Tailwind CSS 4. Pemrosesan f
 | [src/components/](src/components) | Komponen antarmuka bersama |
 | [src/workers/](src/workers) | Pemrosesan berat di luar thread utama |
 | [public/models/](public/models) | Model ONNX dan keterangan lisensi |
+| [tests/](tests) | Tes logika, tes browser, dan [pemeriksaan manual](tests/manual/README.md) |
 
 Kerjakan perubahan dan uji di `dev`. Perbarui [Yang baru](#yang-baru) saat mengubah kode. Sebelum commit, jalankan pemeriksaan berikut.
 
 ```bash
 npm run typecheck
 npm run lint
+npm test
 npm run build
+npm run test:e2e
 ```
+
+`npm run test:e2e` membuka hasil build di Chromium dan WebKit (mesin Safari). Unduh browsernya sekali saja dengan `npx playwright install chromium webkit`.
 
 Untuk mencoba hasil build di `dist/`, jalankan `npm run preview`. Buka PR dari `dev` ke `main` setelah semua pemeriksaan lokal lulus. Tunggu CI hijau dan tangani temuan Claude Code Review sebelum merge. Pertahankan branch `dev`, lalu verifikasi deployment produksi di Vercel sesuai [panduan kontribusi](AGENTS.md).
 
