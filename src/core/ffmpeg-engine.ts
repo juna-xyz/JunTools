@@ -129,6 +129,37 @@ export async function probeVideo(ffmpeg: FFmpeg, inputPath: string): Promise<Vid
   }
 }
 
+export interface AudioProbe {
+  /** FFmpeg's name for the codec of the first audio track; null when the file has no sound. */
+  codec: string | null
+  channels: number
+  sampleRate: number
+  duration: number | null
+}
+
+/** Reads the first audio track, so a silent video is recognised before anything is converted. */
+export async function probeAudio(ffmpeg: FFmpeg, inputPath: string): Promise<AudioProbe> {
+  const reportPath = 'probe.json'
+  const entries = 'stream=codec_name,channels,sample_rate:format=duration'
+  const exitCode = await ffmpeg.ffprobe([
+    '-v', 'error', '-select_streams', 'a:0', '-show_entries', entries, '-of', 'json', inputPath, '-o', reportPath,
+  ])
+  if (exitCode !== 0) throw new Error(`ffprobe: ${exitCode}`)
+  const report = JSON.parse(String(await ffmpeg.readFile(reportPath, 'utf8'))) as {
+    streams?: { codec_name?: string; channels?: number; sample_rate?: string }[]
+    format?: { duration?: string }
+  }
+  await ffmpeg.deleteFile(reportPath)
+  const track = report.streams?.[0]
+  const duration = Number(report.format?.duration)
+  return {
+    codec: track ? (track.codec_name ?? 'unknown') : null,
+    channels: track?.channels ?? 0,
+    sampleRate: Number(track?.sample_rate) || 0,
+    duration: duration > 0 ? duration : null,
+  }
+}
+
 function safeTerminate(instance: FFmpeg | null): void {
   if (!instance) return
   try {

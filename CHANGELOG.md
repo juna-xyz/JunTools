@@ -2,6 +2,10 @@
 
 Rilis terbaru ada di [README](README.md#yang-baru). Halaman ini menyimpan rilis sebelumnya.
 
+## `v3.3.1` — Pindah versi lebih andal di koneksi lambat
+
+- **Tombol muat ulang menunggu versi baru selesai diunduh.** Di koneksi lambat, tombol itu dulu bisa memuat ulang halaman sebelum versi baru siap, jadi kamu perlu menekannya dua kali. Sekarang JunTools menunggu sampai 45 detik lalu langsung pindah ke versi terbaru.
+
 ## `v3.3.0` — Perbaikan di iPhone dan nama file yang mengikuti filemu
 
 - **Tool bisa dibuka lagi di iPhone.** Pengunjung lama bisa melihat pesan "Importing a module script failed" di semua tool. Sekarang JunTools pindah sendiri ke versi terbaru saat kamu membuka tool. Kalau pesan itu masih muncul di tab lama, muat ulang halaman sekali.

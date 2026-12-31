@@ -164,7 +164,7 @@ export function FilenameInput({
               : undefined
           }
           onChange={(event) => onChange(event.target.value)}
-          className={`min-w-0 flex-1 bg-transparent font-mono text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none disabled:cursor-not-allowed sm:text-xs ${
+          className={`min-w-0 flex-1 bg-transparent font-mono text-base text-[#F4F4F5] placeholder:text-[#8A8A94] focus:outline-none disabled:cursor-not-allowed sm:text-xs ${
             compact
               ? 'min-h-[44px] px-2.5 sm:min-h-[32px]'
               : 'min-h-[44px] px-3 sm:min-h-[36px]'

@@ -14,6 +14,8 @@ import {
   Maximize2,
   MessageCircle,
   Minimize2,
+  MonitorDown,
+  Music,
   Network,
   RefreshCw,
   ScanLine,
@@ -71,6 +73,8 @@ const ICON_MAP: Record<ToolIconId, LucideIcon> = {
   signature: Signature,
   stamp: Stamp,
   'id-card': IdCard,
+  music: Music,
+  'monitor-down': MonitorDown,
 }
 
 /** Shown above the fold: the everyday paperwork jobs people look for most. */
@@ -337,10 +341,7 @@ export function LandingPage() {
 
   const suiteTabs: ReadonlyArray<{ id: SuiteFilter; label: string }> = [
     { id: 'all', label: pick('Semua', 'All') },
-    { id: 'junfiles', label: 'JunFiles' },
-    { id: 'junpicts', label: 'JunPicts / JunVids' },
-    { id: 'junsr', label: 'JunSR' },
-    { id: 'junnet', label: 'JunNet' },
+    ...TOOL_SUITES.map(({ id, name }) => ({ id, label: name })),
   ]
   const visibleSuites = (selectedSuite === 'all' ? TOOL_SUITES : TOOL_SUITES.filter((s) => s.id === selectedSuite)).map((rawSuite) => ({
     suite: getLocalizedSuite(rawSuite, locale),
