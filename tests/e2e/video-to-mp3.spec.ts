@@ -19,7 +19,10 @@ async function convert(page: Page, isMobile: boolean): Promise<{ name: string; f
   await expect(result.locator('#audio-download-btn')).toBeVisible({ timeout: 30_000 })
   await expect(result.getByRole('status')).toHaveCount(0)
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#audio-download-btn').click()])
-  return { name: download.suggestedFilename(), file: await readFile(await download.path()) }
+  // On Ubuntu, WebKit reads the name with libsoup 3.6, which turns spaces into underscores. Safari has no libsoup.
+  const name = download.suggestedFilename().replaceAll('_', ' ')
+  await expect(page.getByTestId('audio-result-name')).toHaveAttribute('title', name)
+  return { name, file: await readFile(await download.path()) }
 }
 
 test('takes the sound out of a video', async ({ page, isMobile }) => {
