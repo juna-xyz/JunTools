@@ -111,11 +111,9 @@ Lihat [arsitektur dan keamanan](docs/ARSITEKTUR.md) untuk detail validasi file, 
 
 ## Yang baru
 
-### v3.3.0 · Perbaikan di iPhone dan nama file yang mengikuti filemu
+### v3.3.1 · Pindah versi lebih andal di koneksi lambat
 
-- **Tool bisa dibuka lagi di iPhone.** Pengunjung lama bisa melihat pesan "Importing a module script failed" di semua tool. Sekarang JunTools pindah sendiri ke versi terbaru saat kamu membuka tool. Kalau pesan itu masih muncul di tab lama, muat ulang halaman sekali.
-- **Nama hasil mengikuti nama filemu.** `foto-ktp.jpg` menjadi `foto-ktp.pdf`, dan `lamaran.pdf` menjadi `lamaran-kompres.pdf` atau `lamaran-ttd.pdf`. Tidak ada lagi awalan `juntools-`.
-- **Nama yang kamu ketik tidak berubah** saat kamu mengganti pengaturan atau file. Tanggal dan jam otomatis tetap bisa dinyalakan atau dimatikan.
+- **Tombol muat ulang menunggu versi baru selesai diunduh.** Di koneksi lambat, tombol itu dulu bisa memuat ulang halaman sebelum versi baru siap, jadi kamu perlu menekannya dua kali. Sekarang JunTools menunggu sampai 45 detik lalu langsung pindah ke versi terbaru.
 
 <details>
 <summary>Hasil uji kompresi dan riwayat rilis</summary>

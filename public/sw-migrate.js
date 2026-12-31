@@ -10,8 +10,9 @@ const SCRIPT = /^\/assets\/.+\.js$/
 const TOOL_PAGE = /^\/assets\/[A-Z]\w*Page-[\w-]{8}\.js$/
 
 // Runs in the page instead of a tool that no longer exists: loads that tool from the current release.
-// The pause stops a reload loop and is shared with src/core/app-update.ts. The module never finishes,
-// so the page shows its loading state until the reload happens.
+// The module never finishes, so the page shows its loading state until the reload happens. Within the
+// pause (shared with src/core/app-update.ts) it throws instead, on purpose: a second stale load means the
+// reload did not help, and ErrorBoundary shows its reload button for this message instead of looping.
 const RELOAD_PAGE = `
 const key = 'juntools.staleReload'
 if (Date.now() - Number(sessionStorage.getItem(key)) < 300000) {
