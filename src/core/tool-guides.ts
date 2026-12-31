@@ -402,7 +402,7 @@ export const TOOL_GUIDES: Readonly<Record<string, Readonly<Record<LocaleCode, To
         'Tekan Upscale Video, tunggu sampai selesai, lalu unduh.',
       ],
       questions: [
-        { q: 'Berapa panjang video untuk level AI?', a: 'Sampai 15 detik di Level 2 dan 10 detik di Level 3, karena tiap gambar dalam video diolah satu per satu.' },
+        { q: 'Berapa panjang video untuk level AI?', a: 'Di laptop sampai 15 detik di Level 2 dan 10 detik di Level 3. Di HP 10 dan 6 detik. Batasnya pendek karena tiap gambar dalam video diolah satu per satu.' },
         { q: 'Kenapa hasilnya tidak setajam video asli resolusi tinggi?', a: 'Detail yang tidak terekam tidak bisa dikembalikan. Tool ini membuat gambar lebih besar dan tepinya lebih jelas.' },
       ],
     },
@@ -413,7 +413,7 @@ export const TOOL_GUIDES: Readonly<Record<string, Readonly<Record<LocaleCode, To
         'Press Upscale Video, wait until it is done, then download.',
       ],
       questions: [
-        { q: 'How long can a video be for the AI levels?', a: 'Up to 15 seconds on Level 2 and 10 seconds on Level 3, because every frame is processed on its own.' },
+        { q: 'How long can a video be for the AI levels?', a: 'On a laptop, up to 15 seconds on Level 2 and 10 seconds on Level 3. On a phone, 10 and 6 seconds. The limits are short because every frame is processed on its own.' },
         { q: 'Why is it not as sharp as a real high-resolution video?', a: 'Detail that was never recorded cannot be brought back. This tool makes the picture larger and its edges clearer.' },
       ],
     },
