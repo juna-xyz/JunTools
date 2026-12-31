@@ -50,6 +50,13 @@ JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama und
    - **Hasil selalu MP4**: `--merge-output-format mp4` hanya berlaku saat gambar dan suara diunduh terpisah. File tunggal WebM, MKV, atau FLV (misalnya TikTok LIVE) diubah oleh `--recode-video mp4`, sedangkan file yang sudah MP4 dilewati tanpa diproses ulang. Pilihan yang lebih cepat, `--remux-video`, gagal untuk VP8 dan meninggalkan MP4 rusak. Filter `format=yuv420p,crop` membulatkan ukuran ganjil ke bawah (syarat H.264) dan memakai warna 4:2:0 yang bisa diputar HP. Link yang hanya berisi suara, seperti sebagian postingan foto TikTok, menjadi MP4 tanpa gambar; mode MP3 lebih cocok untuk itu.
    - Sejak akhir 2025 yt-dlp memerlukan runtime JavaScript untuk YouTube. Paket winget dan Homebrew memasang Deno sendiri; petunjuk untuk Linux dan Termux menyebutkannya secara eksplisit.
 
+9. **Tes otomatis (`tests/`)**:
+   - **Logika (`npm test`)** memakai *test runner* bawaan Node tanpa dependensi tambahan. `tests/unit/load.ts` memuat modul lewat Vite, karena impor di `src/` ditulis tanpa ekstensi. Isinya: aturan link dan perintah `yt-dlp`, waktu, nama file, rentang halaman, dan salinan PDF yang tidak boleh menyimpan isi halaman lain.
+   - **Browser (`npm run test:e2e`)** memakai Playwright terhadap `dist`, disajikan `tests/e2e/server.ts` dengan header dari `vercel.json`. Setiap tool dibuka dari alamatnya, tanpa koneksi, dan dari beranda, di Chromium dan WebKit, ukuran desktop dan `390×844`.
+   - `tests/e2e/fixtures.ts` menggagalkan tes apa pun bila halaman menulis galat atau peringatan, meminta sesuatu dari host lain, atau mengirim data (selain `GET`). Tes `JunNet` yang memakai endpoint pengukuran perlu pengecualian sendiri.
+   - `E2E_URL=https://juntools.vercel.app npm run test:e2e` menjalankan tes yang sama terhadap situs live.
+   - Folder `tests/` tidak ikut ke hasil build.
+
 ## Dukungan lintas platform
 
 - **macOS (Safari, Chrome, Arc, Finder, Retina Display)**: Pintasan tempel adaptif **`⌘V`** vs **`Ctrl+V`**, font smoothing Retina & anti *overscroll* putih, normalisasi Unicode NFD → NFC, serta penyaringan otomatis file sistem `.DS_Store` dan `._*`.

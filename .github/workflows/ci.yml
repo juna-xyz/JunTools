@@ -1,4 +1,4 @@
-name: CI Verification (Type-Check, Lint & Build)
+name: CI Verification (Type-Check, Lint, Tests & Build)
 
 on:
   push:
@@ -47,5 +47,42 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Logic tests
+        run: npm test
+
       - name: Type-check & build production bundle
         run: npm run build
+
+  # Opens every tool of the production build with the headers of vercel.json (playwright.config.ts)
+  e2e:
+    name: e2e (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # WebKit is the engine of Safari and of every browser on an iPhone
+        browser: [chromium, webkit]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps --only-shell ${{ matrix.browser }}
+
+      - name: Build production bundle
+        run: npx vite build
+
+      - name: Browser tests on desktop and phone size
+        run: npm run test:e2e -- --project "${{ matrix.browser }}-*"

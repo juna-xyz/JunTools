@@ -10,8 +10,11 @@ Mulai **JunTools v2** (Vercel), setiap perubahan kode, fitur baru, perbaikan bug
      ```bash
      npm run typecheck
      npm run lint
+     npm test
      npm run build
+     npm run test:e2e
      ```
+   - Perbaikan bug dan logika baru disertai tes: logika di `tests/unit/`, alur halaman di `tests/e2e/`. Perubahan pada perintah `yt-dlp` juga diperiksa dengan [`tests/manual/`](tests/manual/README.md).
    - Jika perubahan menyentuh UI, worker WASM, header keamanan, atau `JunNet`, verifikasi secara fungsional (Desktop & Mobile `390×844`).
    - Perbarui bagian "Yang baru" di `README.md` bersamaan dengan setiap perubahan kode, dengan bahasa sederhana untuk pengguna. Saat versi naik, pindahkan rilis sebelumnya ke `CHANGELOG.md`; detail teknis masuk ke `docs/ARSITEKTUR.md`.
 2. **Audit Singkat & PR `dev` → `main`**:
