@@ -18,13 +18,16 @@ import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
+import { toFile } from '../../core/handoff'
 import { getPasteShortcutLabel } from '../../core/platform'
 import { useT } from '../../core/preferences'
 import {
@@ -114,6 +117,8 @@ export default function ImageUpscalerPage() {
         )}
         rightSlot={<JunSrSubNav />}
       />
+
+      <IncomingFiles onFiles={loadFiles} hasFiles={Boolean(image)} />
 
       {error && (
         <div
@@ -383,6 +388,7 @@ export default function ImageUpscalerPage() {
                         />
                       </div>
                     </div>
+                    <ContinueWith className="mt-3" kind="image" files={() => [toFile(result.blob, resultFileName)]} />
                   </div>
 
                   <BeforeAfterSlider

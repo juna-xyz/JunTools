@@ -35,6 +35,7 @@ import {
 import { safeCreateImageBitmap } from '../../../core/bitmap-utils'
 import { canShareBlobFile, downloadGenericBlob, shareBlobFile } from '../../../core/download'
 import { validateUniversalImageFile } from '../../../core/file-validator'
+import { toFile } from '../../../core/handoff'
 import { decodeHeicSafariSafe, decodeImageSource } from '../../../core/image-decoder'
 import { clampCanvasDimensions, isPhoneScreen } from '../../../core/limits'
 import { tr } from '../../../core/locale'
@@ -1516,6 +1517,25 @@ export function useDocScanner() {
     }
   }, [autoTimestamp, isExporting, outputBaseName, pages])
 
+  /** The PDF for the next tool. An empty list when it could not be made; the error is on screen then. */
+  const makePdfFile = useCallback(async (): Promise<File[]> => {
+    if (pages.length === 0 || isExporting) return []
+    setIsExporting(true)
+    setError(null)
+    try {
+      const out = await exportDocPagesAsPdf(pages, outputBaseName, {
+        includeTimestamp: autoTimestamp,
+        timestampDate: new Date(),
+      })
+      return [toFile(out.blob, out.fileName)]
+    } catch (err) {
+      setError(err instanceof Error ? err.message : tr('Gagal membuat file PDF.', 'The PDF could not be created.'))
+      return []
+    } finally {
+      if (isMountedRef.current) setIsExporting(false)
+    }
+  }, [autoTimestamp, isExporting, outputBaseName, pages])
+
   const overlayActive = cameraStatus === 'active' && !pendingCrop
 
   return {
@@ -1581,5 +1601,6 @@ export function useDocScanner() {
     downloadActiveImage,
     downloadZip,
     shareDocument,
+    makePdfFile,
   }
 }

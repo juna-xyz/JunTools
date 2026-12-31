@@ -9,6 +9,7 @@ import {
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { Dropzone } from '../../components/ui/Dropzone'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
@@ -97,6 +98,8 @@ export default function JpgToPdfPage() {
           ) : undefined
         }
       />
+
+      <IncomingFiles onFiles={addFiles} hasFiles={hasItems} />
 
       {/* Isolated Per-File Validation / Corrupt File Errors */}
       {rejectedFiles.length > 0 && (

@@ -2,6 +2,13 @@
 
 Rilis terbaru ada di [README](README.md#yang-baru). Halaman ini menyimpan rilis sebelumnya.
 
+## `v3.4.1` — Hasil unduhan selalu MP4 dan pesan yang lebih jelas
+
+- **Hasil unduhan video selalu MP4.** Sebagian situs hanya menyediakan WebM, dan siaran TikTok LIVE tersimpan sebagai FLV. File seperti itu tidak selalu bisa diputar di HP, jadi sekarang diubah ke MP4 setelah diunduh dan prosesnya lebih lama. Video yang sudah MP4 tidak diproses ulang.
+- **Pesan yang lebih jelas di Video ke MP3.** JunTools kini membedakan file yang rusak, file yang sudah dipindah atau dihapus, dan format yang tidak didukung.
+- **Perbaikan kecil di Unduh YT / IG / TT / FB.** Petunjuk waktu ditulis MM:SS, menempel beberapa baris teks tidak lagi menghapus link yang sudah ada, dan tanda "Tersalin" selalu tampil dua detik penuh.
+- Pembaca layar tidak lagi diarahkan ke Opsi Lanjutan yang masih tertutup.
+
 ## `v3.4.0` — JunSave: ambil audio dan simpan video
 
 - **Video ke MP3.** Pilih video, voice note WhatsApp, atau rekaman iPhone, lalu simpan suaranya sebagai MP3. Bisa juga dipotong untuk ringtone, atau disimpan sebagai M4A, WAV, dan audio asli. Filemu tidak diunggah.

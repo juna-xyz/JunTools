@@ -1,7 +1,11 @@
 import { expect, test as base } from '@playwright/test'
 
-/** Chromium has not implemented every feature that the Permissions-Policy header switches off. */
-const HARMLESS = /Unrecognized feature: '|Permissions-Policy/
+/**
+ * Chromium has not implemented every feature that the Permissions-Policy header switches off, and it
+ * warns when a page looks for a graphics processor on a computer without one. WebKit calls the main
+ * script unused when a page chunk asks for it again.
+ */
+const HARMLESS = /Unrecognized feature: '|Permissions-Policy|No available adapters|\/assets\/index-[\w-]+\.js was preloaded using link preload but not used/
 
 interface Fixtures {
   /** Problems the page reported so far. Every test ends by checking that there are none. */
@@ -30,9 +34,14 @@ export const test = base.extend<Fixtures>({
       context.on('request', (request) => {
         const url = new URL(request.url())
         if (/^(https?|wss?):$/.test(url.protocol) && url.origin !== origin) problems.push(`third party: ${request.url()}`)
-        if (request.method() !== 'GET') problems.push(`${request.method()}: ${request.url()}`)
+        // Android's Share menu posts files to this address; share-target.spec.ts checks that they stay here
+        const isShare = request.method() === 'POST' && url.origin === origin && url.pathname === '/share-target'
+        if (request.method() !== 'GET' && !isShare) problems.push(`${request.method()}: ${request.url()}`)
       })
-      await context.addInitScript(() => localStorage.setItem('juntools.autoTimestamp', 'false'))
+      await context.addInitScript(() => {
+        // An empty page has no storage
+        if (location.origin !== 'null') localStorage.setItem('juntools.autoTimestamp', 'false')
+      })
 
       await use(problems)
       expect(problems, 'problems reported by the page').toEqual([])

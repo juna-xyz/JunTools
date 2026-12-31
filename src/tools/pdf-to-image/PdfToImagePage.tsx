@@ -14,13 +14,16 @@ import { useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { formatBytes } from '../../core/format'
+import { toFile } from '../../core/handoff'
 import { useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { usePdfToImage } from './hooks/usePdfToImage'
@@ -104,6 +107,8 @@ export default function PdfToImagePage() {
         }
       />
 
+      <IncomingFiles onFiles={loadFile} hasFiles={Boolean(pdfInfo)} />
+
       {error && (
         <div
           role="alert"
@@ -163,38 +168,45 @@ export default function PdfToImagePage() {
           {renderedPages.length > 0 && !isRendering && (
             <div
               data-testid="pdf2img-summary-banner"
-              className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4 sm:flex-row sm:items-center"
+              className="space-y-3 rounded-lg border border-white/[0.14] bg-[#111216] p-4"
             >
-              <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-medium text-zinc-50">
-                    {pick(
-                      `${renderedPages.length} halaman selesai dirender ke ${renderedPages[0].format === 'image/png' ? 'PNG' : 'JPG'}`,
-                      `${renderedPages.length} ${renderedPages.length === 1 ? 'page' : 'pages'} rendered to ${renderedPages[0].format === 'image/png' ? 'PNG' : 'JPG'}`,
-                    )}
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-zinc-50">
+                      {pick(
+                        `${renderedPages.length} halaman selesai dirender ke ${renderedPages[0].format === 'image/png' ? 'PNG' : 'JPG'}`,
+                        `${renderedPages.length} ${renderedPages.length === 1 ? 'page' : 'pages'} rendered to ${renderedPages[0].format === 'image/png' ? 'PNG' : 'JPG'}`,
+                      )}
+                    </p>
+                    <CompletedTimestampBadge timestamp={completedAt} />
+                  </div>
+                  <p className="font-mono text-xs tabular-nums text-zinc-400">
+                    {pick('Total ukuran gambar:', 'Total image size:')}{' '}
+                    <span className="text-zinc-100">{formatBytes(totalRenderedBytes)}</span>
                   </p>
-                  <CompletedTimestampBadge timestamp={completedAt} />
                 </div>
-                <p className="font-mono text-xs tabular-nums text-zinc-400">
-                  {pick('Total ukuran gambar:', 'Total image size:')}{' '}
-                  <span className="text-zinc-100">{formatBytes(totalRenderedBytes)}</span>
-                </p>
-              </div>
 
-              <button
-                type="button"
-                id="pdf2img-download-zip-btn"
-                disabled={isZipping}
-                onClick={downloadAllZip}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50 sm:min-h-[36px]"
-              >
-                {isZipping ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                ) : (
-                  <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                )}
-                <span>Download All (.zip)</span>
-              </button>
+                <button
+                  type="button"
+                  id="pdf2img-download-zip-btn"
+                  disabled={isZipping}
+                  onClick={downloadAllZip}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#F4F4F5] px-4 text-xs font-semibold text-[#0A0A0C] transition-colors hover:bg-white disabled:opacity-50 sm:min-h-[36px]"
+                >
+                  {isZipping ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Archive className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span>Download All (.zip)</span>
+                </button>
+              </div>
+              <ContinueWith
+                kind="image"
+                count={renderedPages.length}
+                files={() => renderedPages.map((item) => toFile(item.blob, getPageOutputFileName(item)))}
+              />
             </div>
           )}
 

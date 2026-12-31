@@ -8,6 +8,12 @@ interface HeaderRule {
   headers: { key: string; value: string }[]
 }
 
+interface RedirectRule {
+  source: string
+  destination: string
+  statusCode: number
+}
+
 const TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -24,7 +30,10 @@ const TYPES: Record<string, string> = {
 }
 
 const root = join(import.meta.dirname, '../../dist')
-const config = JSON.parse(readFileSync(join(root, '../vercel.json'), 'utf8')) as { headers: HeaderRule[] }
+const config = JSON.parse(readFileSync(join(root, '../vercel.json'), 'utf8')) as {
+  headers: HeaderRule[]
+  redirects: RedirectRule[]
+}
 const rules = config.headers.map((rule) => ({ ...rule, pattern: new RegExp(`^${rule.source}$`) }))
 
 function findFile(path: string): string | undefined {
@@ -43,6 +52,12 @@ function decodePath(url: string): string {
 
 const server = createServer((request, response) => {
   const path = decodePath(request.url ?? '/')
+  const redirect = config.redirects.find((rule) => rule.source === path)
+  if (redirect) {
+    request.resume()
+    response.writeHead(redirect.statusCode, { Location: redirect.destination }).end()
+    return
+  }
   const found = findFile(path)
   const file = found ?? join(root, '404.html')
   response.statusCode = found ? 200 : 404

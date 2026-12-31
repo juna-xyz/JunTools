@@ -14,12 +14,15 @@ import {
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { formatBytes } from '../../core/format'
+import { toFile } from '../../core/handoff'
 import { useT } from '../../core/preferences'
 import { PdfFileRow } from './components/PdfFileRow'
 import { useMergePdf } from './hooks/useMergePdf'
@@ -71,6 +74,8 @@ export default function MergePdfPage() {
           ) : undefined
         }
       />
+
+      <IncomingFiles onFiles={addFiles} hasFiles={hasItems} />
 
       {rejectedFiles.length > 0 && (
         <section
@@ -214,6 +219,7 @@ export default function MergePdfPage() {
                   </button>
                 </div>
               </div>
+              <ContinueWith className="mt-3" kind="pdf" files={() => [toFile(result.blob, safeOutputFileName)]} />
             </div>
           )}
 

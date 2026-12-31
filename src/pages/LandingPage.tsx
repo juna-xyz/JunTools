@@ -1,38 +1,20 @@
 import {
-  Activity,
-  Archive,
   ArrowRight,
   BriefcaseBusiness,
   ChevronDown,
-  FileDown,
-  FileImage,
-  Files,
-  Film,
   History,
   IdCard,
-  Images,
-  Maximize2,
   MessageCircle,
-  Minimize2,
-  MonitorDown,
-  Music,
-  Network,
-  RefreshCw,
-  ScanLine,
-  Scissors,
   Search,
-  Signature,
-  SlidersHorizontal,
   Sparkles,
-  Stamp,
   Star,
-  Video,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { PrivacyBadge } from '../components/layout/PrivacyBadge'
+import { ToolIcon } from '../components/ui/ToolIcon'
 import { getLocalizedSuite, getLocalizedTool } from '../core/i18n'
 import {
   clearRecentTools,
@@ -49,33 +31,10 @@ import {
   getToolsBySuite,
   TOOL_REGISTRY,
   TOOL_SUITES,
-  type ToolIconId,
   type ToolRegistryEntry,
   type ToolSuiteId,
 } from '../core/registry'
-
-const ICON_MAP: Record<ToolIconId, LucideIcon> = {
-  'file-image': FileImage,
-  'scan-line': ScanLine,
-  files: Files,
-  scissors: Scissors,
-  minimize: Minimize2,
-  images: Images,
-  'refresh-cw': RefreshCw,
-  video: Video,
-  archive: Archive,
-  'maximize-2': Maximize2,
-  film: Film,
-  activity: Activity,
-  sliders: SlidersHorizontal,
-  network: Network,
-  'file-down': FileDown,
-  signature: Signature,
-  stamp: Stamp,
-  'id-card': IdCard,
-  music: Music,
-  'monitor-down': MonitorDown,
-}
+import { SharedFiles } from './SharedFiles'
 
 /** Shown above the fold: the everyday paperwork jobs people look for most. */
 const POPULAR_TOOL_IDS = ['jpg-to-pdf', 'doc-scanner', 'compress-pdf', 'watermark-doc', 'sign-pdf', 'id-photo-sheet'] as const
@@ -136,7 +95,6 @@ function ToolCard({
   pick: Pick
   compact?: boolean
 }) {
-  const Icon = ICON_MAP[tool.icon]
   return (
     <div
       data-testid={`tool-card-${tool.id}`}
@@ -146,7 +104,7 @@ function ToolCard({
       <div className={`relative flex h-full flex-col gap-2.5 ${compact ? 'p-3.5' : 'p-5'}`}>
         <div className="flex items-start justify-between gap-2">
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-white/[0.13] bg-[#1C202B] text-zinc-100 transition-colors duration-200 group-hover:border-[#38BDF8]/40">
-            <Icon className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
+            <ToolIcon id={tool.icon} className="h-4 w-4" />
           </span>
           <button
             type="button"
@@ -192,14 +150,13 @@ function ToolCard({
 }
 
 function ShortcutChip({ tool, testId }: { tool: LocalizedTool; testId: string }) {
-  const Icon = ICON_MAP[tool.icon]
   return (
     <Link
       to={tool.route}
       data-testid={testId}
       className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-md border border-white/[0.10] bg-[#111216] px-3 text-xs font-medium text-zinc-100 transition-colors hover:border-white/[0.22] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:min-h-[36px]"
     >
-      <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-400" strokeWidth={1.6} aria-hidden="true" />
+      <ToolIcon id={tool.icon} className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
       {tool.shortName}
     </Link>
   )
@@ -358,6 +315,8 @@ export function LandingPage() {
 
   return (
     <div className="space-y-10">
+      <SharedFiles />
+
       <section aria-labelledby="hero-title" className="animate-enter-up space-y-5">
         <div className="max-w-2xl space-y-2">
           <h1 id="hero-title" className="text-[26px] leading-tight font-semibold tracking-[-0.02em] text-balance text-zinc-50 sm:text-4xl">

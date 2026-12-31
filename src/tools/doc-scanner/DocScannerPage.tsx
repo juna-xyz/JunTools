@@ -26,7 +26,9 @@ import { useRef, type ChangeEvent } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { PresetChips, type PresetChipOption } from '../../components/ui/PresetChips'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import {
@@ -167,6 +169,7 @@ export default function DocScannerPage() {
     downloadActiveImage,
     downloadZip,
     shareDocument,
+    makePdfFile,
   } = useDocScanner()
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -276,6 +279,8 @@ export default function DocScannerPage() {
           </div>
         }
       />
+
+      <IncomingFiles onFiles={uploadFiles} hasFiles={pages.length > 0} />
 
       {error && (
         <div
@@ -1103,6 +1108,12 @@ export default function DocScannerPage() {
                   <span>{pick('Bagikan Dokumen (Web Share)', 'Share Document (Web Share)')}</span>
                 </button>
               </div>
+
+              <ContinueWith
+                kind="pdf"
+                disabled={pages.length === 0 || isExporting || isBusy}
+                files={makePdfFile}
+              />
 
               {/* Single-Page Image Formats: JPG / PNG / WebP */}
               <div className="space-y-1.5 border-t border-white/[0.06] pt-3">

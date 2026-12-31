@@ -24,6 +24,7 @@ import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
@@ -262,6 +263,8 @@ export default function ZipCompressorPage() {
           ) : undefined
         }
       />
+
+      <IncomingFiles onFiles={addPickedFiles} hasFiles={hasAnyItems} />
 
       {/* Worker Error Banner */}
       {workerError && (

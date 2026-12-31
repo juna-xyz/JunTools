@@ -22,14 +22,17 @@ import { useRef, useState } from 'react'
 import { PrivacyBadge } from '../../components/layout/PrivacyBadge'
 import { ToolHeader } from '../../components/layout/ToolHeader'
 import { CompletedTimestampBadge } from '../../components/ui/CompletedTimestampBadge'
+import { ContinueWith } from '../../components/ui/ContinueWith'
 import { Dropzone } from '../../components/ui/Dropzone'
 import { FilenameInput } from '../../components/ui/FilenameInput'
+import { IncomingFiles } from '../../components/ui/IncomingFiles'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ShareFileButton } from '../../components/ui/ShareFileButton'
 import { StickyMobileBar } from '../../components/ui/StickyMobileBar'
 import { WakeLockNotice } from '../../components/ui/WakeLockNotice'
 import { sanitizeFilename } from '../../core/filename'
 import { formatBytes } from '../../core/format'
+import { toFile } from '../../core/handoff'
 import { useAutoTimestamp, useT } from '../../core/preferences'
 import { useWakeLock } from '../../core/useWakeLock'
 import { JunSrSubNav } from '../junsr/JunSrSubNav'
@@ -219,6 +222,8 @@ export default function VideoUpscalerPage() {
           </div>
         }
       />
+
+      <IncomingFiles onFiles={loadFile} hasFiles={Boolean(video)} />
 
       {(error || engineError) && (
         <div
@@ -472,6 +477,7 @@ export default function VideoUpscalerPage() {
                         />
                       </div>
                     </div>
+                    <ContinueWith className="mt-3" kind="video" files={() => [toFile(result.blob, liveShareFileName)]} />
                   </div>
 
                   {/* Before / After Synchronized Video Comparison */}
