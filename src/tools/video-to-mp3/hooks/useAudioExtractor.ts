@@ -122,7 +122,7 @@ export function useAudioExtractor() {
     setResult(null)
   }, [])
 
-  /** Loads the engine, hands it the file and cleans up afterwards. `failure` is shown when `work` throws. */
+  /** Loads the engine, hands it the file and cleans up afterwards. `failure` is shown when `work` itself fails. */
   const runJob = useCallback(
     async (
       target: AudioSource,
@@ -137,19 +137,27 @@ export function useAudioExtractor() {
       setPhase(nextPhase)
       setProgressPercent(0)
       setError(null)
-      let ffmpeg: FFmpeg | null = null
+      let step: 'load' | 'open' | 'work' = 'load'
       try {
-        ffmpeg = await getFfmpegInstance()
+        const ffmpeg = await getFfmpegInstance()
         if (!isCurrent()) return
+        step = 'open'
         // A fixed name with a checked extension: the user's file name never reaches FFmpeg
         const inputPath = await mountInputFile(ffmpeg, target.file, `input.${target.extension}`)
+        step = 'work'
         await work(ffmpeg, inputPath, isCurrent)
         await unmountInputFile(ffmpeg)
       } catch (err) {
         if (!isCurrent()) return
         // A crashed or out-of-memory engine cannot be trusted with the next file
         terminateFfmpegInstance()
-        setError(ffmpeg ? failure : describeFfmpegLoadError(err))
+        // Moved or deleted since it was picked: FFmpeg only reports that as a failed conversion
+        const recheck = await validateMediaFile(target.file)
+        if (!isCurrent()) return
+        if (step === 'load') setError(describeFfmpegLoadError(err))
+        else if (!recheck.valid) setError(recheck.reason)
+        else if (step === 'work') setError(failure)
+        else setError(tr('Mesin audio gagal membuka file ini. Coba sekali lagi.', 'The audio engine could not open this file. Please try once more.'))
       } finally {
         if (isCurrent()) {
           busyRef.current = false

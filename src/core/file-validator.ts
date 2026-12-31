@@ -729,6 +729,8 @@ export type MediaValidationResult =
   | { valid: true; kind: 'video' | 'audio'; formatLabel: VideoFormatLabel | AudioFormatLabel; extension: string }
   | FileValidationFailure
 
+const MEDIA_EXT_PATTERN = /\.(mp4|m4v|mov|webm|mkv|mp3|m4a|m4b|aac|ogg|oga|opus|wav)$/i
+
 function detectAudioFormat(bytes: Uint8Array, fileName: string): AudioFormatLabel | null {
   const magic = readAscii(bytes, 0, 4)
   if (magic === 'OggS') return 'OGG'
@@ -757,6 +759,12 @@ export async function validateMediaFile(file: File): Promise<MediaValidationResu
 
   const video = await validateVideoFile(file)
   if (video.valid) return { ...video, kind: 'video' }
+  if (MEDIA_EXT_PATTERN.test(file.name)) {
+    return invalid(
+      'Isi file ini tidak cocok dengan namanya. Mungkin rusak, belum selesai diunduh, atau sebenarnya bukan video atau audio.',
+      'The content of this file does not match its name. It may be damaged, not fully downloaded, or not really a video or audio file.',
+    )
+  }
   return invalid(
     'File ini bukan video atau audio yang didukung. Pilih MP4, MOV, WebM, MKV, MP3, M4A, WAV, AAC, OGG, atau OPUS.',
     'This is not a supported video or audio file. Pick MP4, MOV, WebM, MKV, MP3, M4A, WAV, AAC, OGG or OPUS.',

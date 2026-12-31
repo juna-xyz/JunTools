@@ -113,6 +113,13 @@ const VIDEO_SORT = {
   best: null,
 } as const
 
+/**
+ * YouTube, Instagram, TikTok and Facebook always have an MP4; another site may only have a WebM or MKV.
+ * `--remux-video` would leave a broken MP4 behind for VP8, so the video is converted. H.264 refuses odd
+ * sizes and phones only play 4:2:0 colour: `crop` without numbers rounds the size down to even.
+ */
+const CONVERT_TO_MP4 = ['--recode-video', 'mp4', '--ppa', "'VideoConvertor:-vf format=yuv420p,crop'"]
+
 const MP3_BITRATE = { '128': '128K', '192': '192K', '320': '320K' } as const
 
 export const SUBTITLE_LANGS = ['id', 'en', 'id,en'] as const
@@ -195,6 +202,7 @@ export function buildYtDlpCommand(request: DownloadRequest, os: TerminalOs): Com
     const sort = VIDEO_SORT[request.videoPreset]
     if (sort) args.push('-S', quote(sort))
     args.push('--merge-output-format', 'mp4')
+    if (link.platform === 'other') args.push(...CONVERT_TO_MP4)
     if (request.subtitles) {
       args.push('--write-subs', '--write-auto-subs', '--sub-langs', quote(request.subtitles))
     }

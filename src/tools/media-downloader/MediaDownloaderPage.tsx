@@ -86,6 +86,7 @@ export default function MediaDownloaderPage() {
   const [copiedText, setCopiedText] = useState<string | null>(null)
   const [notice, setNotice] = useState<'copy' | 'paste' | null>(null)
   const urlInputRef = useRef<HTMLInputElement>(null)
+  const copiedTimerRef = useRef<number | undefined>(undefined)
 
   const update = (partial: Partial<DownloadRequest>) => setRequest((prev) => ({ ...prev, ...partial }))
   const isVideo = request.mode === 'mp4'
@@ -121,7 +122,8 @@ export default function MediaDownloaderPage() {
       setNotice(null)
       setCopiedText(text)
       announce(pick('Tersalin', 'Copied'))
-      window.setTimeout(() => setCopiedText((current) => (current === text ? null : current)), 2000)
+      window.clearTimeout(copiedTimerRef.current)
+      copiedTimerRef.current = window.setTimeout(() => setCopiedText(null), 2000)
     } catch {
       setNotice('copy')
     }
@@ -143,7 +145,8 @@ export default function MediaDownloaderPage() {
     const text = event.clipboardData.getData('text').trim()
     if (!/[\r\n]/.test(text)) return
     event.preventDefault()
-    update({ url: text })
+    const { value, selectionStart, selectionEnd } = event.currentTarget
+    update({ url: value.slice(0, selectionStart ?? value.length) + text + value.slice(selectionEnd ?? value.length) })
   }
 
   const linkForPc = `${link.ok ? `${link.url}\n` : ''}${window.location.origin}/media-downloader`
