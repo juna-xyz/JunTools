@@ -67,7 +67,7 @@ JunTools dirancang dengan pertahanan berlapis untuk seluruh input file, nama und
 
 11. **Tes otomatis (`tests/`)**:
    - **Logika (`npm test`)** memakai *test runner* bawaan Node tanpa dependensi tambahan. `tests/unit/load.ts` memuat modul lewat Vite, karena impor di `src/` ditulis tanpa ekstensi. Isinya: aturan link dan perintah `yt-dlp`, waktu, nama file, rentang halaman, dan salinan PDF yang tidak boleh menyimpan isi halaman lain.
-   - **Browser (`npm run test:e2e`)** memakai Playwright terhadap `dist`, disajikan `tests/e2e/server.ts` dengan header dari `vercel.json`. Setiap tool dibuka dari alamatnya, tanpa koneksi, dan dari beranda, di Chromium dan WebKit, ukuran desktop dan `390×844`.
+   - **Browser (`npm run test:e2e`)** memakai Playwright terhadap `dist`, disajikan `tests/e2e/server.ts` dengan header dari `vercel.json`. Setiap tool dibuka dari alamatnya, tanpa koneksi, dan dari beranda, di Chromium dan WebKit, ukuran desktop dan `390×844`. Bila sebuah tes gagal, langkah terakhir job `e2e` mencetak isi halaman saat itu ke log CI.
    - `tests/e2e/fixtures.ts` menggagalkan tes apa pun bila halaman menulis galat atau peringatan, meminta sesuatu dari host lain, atau mengirim data (selain `GET`, kecuali `/share-target` yang dijawab Service Worker). Tes `JunNet` yang memakai endpoint pengukuran perlu pengecualian sendiri.
    - `E2E_URL=https://juntools.vercel.app npm run test:e2e` menjalankan tes yang sama terhadap situs live.
    - Folder `tests/` tidak ikut ke hasil build.

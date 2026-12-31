@@ -125,6 +125,7 @@ Lihat [arsitektur dan keamanan](docs/ARSITEKTUR.md) untuk detail validasi file, 
 
 - **Cara pakai dan pertanyaan umum** sekarang ada di bawah setiap tool, dalam bahasa Indonesia dan Inggris. Isinya juga bisa dibaca mesin pencari, jadi JunTools lebih mudah ditemukan.
 - **Pratinjau link per tool.** Saat kamu mengirim link sebuah tool di WhatsApp atau media sosial, gambarnya menampilkan nama dan kegunaan tool itu, bukan gambar umum JunTools.
+- **Tombol tidak lagi melompat di Video Upscaler dan Video Compressor.** Sebelumnya tombol bergeser sesaat setelah video dipilih atau selesai diproses, sehingga ketukan yang cepat bisa meleset.
 
 <details>
 <summary>Hasil uji kompresi dan riwayat rilis</summary>
