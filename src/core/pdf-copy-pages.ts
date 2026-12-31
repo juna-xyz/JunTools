@@ -1,5 +1,6 @@
 import {
   decodePDFRawStream,
+  degrees,
   PDFArray,
   PDFDict,
   PDFName,
@@ -174,4 +175,15 @@ export function copyPagesOnly(
     target.addPage(PDFPage.of(node, refs[i], target))
   })
   layers.add(source, copier)
+}
+
+/** Turns the pages of `target` clockwise, each on top of the rotation it already has. */
+export function turnPages(target: PDFDocument, turns: readonly number[]): void {
+  target.getPages().forEach((page, index) => {
+    const turn = turns[index]
+    if (!turn) return
+    const own = page.getRotation().angle
+    // Readers ignore an angle that is not a quarter turn, and pdf-lib refuses to write one
+    page.setRotation(degrees(((((own % 90 === 0 ? own : 0) + turn) % 360) + 360) % 360))
+  })
 }

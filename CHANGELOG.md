@@ -2,6 +2,11 @@
 
 Rilis terbaru ada di [README](README.md#yang-baru). Halaman ini menyimpan rilis sebelumnya.
 
+## `v3.5.0` — Lanjut ke tool lain tanpa memilih file lagi
+
+- **Tombol "Lanjut ke".** Setelah hasil selesai, pilih langkah berikutnya, misalnya Foto Dokumen → Kompres PDF → Tanda Tangan PDF. Filenya langsung terbuka di sana, jadi tidak perlu diunduh dan dipilih ulang. Unduh hasil yang ingin kamu simpan sebelum menutup atau memuat ulang halaman.
+- **Bagikan file ke JunTools di Android.** Pasang JunTools ke layar utama, lalu pilih JunTools dari menu Bagikan di WhatsApp, Galeri, atau Files. JunTools menampilkan tool yang cocok untuk foto, PDF, video, atau audio itu. Kalau aplikasinya sudah terpasang sebelum versi ini, menunya bisa baru muncul setelah beberapa hari; pasang ulang supaya langsung ada. iPhone belum mendukung fitur ini.
+
 ## `v3.4.1` — Hasil unduhan selalu MP4 dan pesan yang lebih jelas
 
 - **Hasil unduhan video selalu MP4.** Sebagian situs hanya menyediakan WebM, dan siaran TikTok LIVE tersimpan sebagai FLV. File seperti itu tidak selalu bisa diputar di HP, jadi sekarang diubah ke MP4 setelah diunduh dan prosesnya lebih lama. Video yang sudah MP4 tidak diproses ulang.

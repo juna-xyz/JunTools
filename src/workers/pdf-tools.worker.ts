@@ -1,6 +1,6 @@
 import { MAX_PAGE_RANGE_SELECTION } from '../core/limits'
 import { getActiveLocale, setWorkerLocale, tr } from '../core/locale'
-import { copyPagesOnly, isolatePages, LayerCollector } from '../core/pdf-copy-pages'
+import { copyPagesOnly, isolatePages, LayerCollector, turnPages } from '../core/pdf-copy-pages'
 import type {
   MergePdfInputItem,
   PdfToolsWorkerRequest,
@@ -171,7 +171,7 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
   )
 }
 
-async function handleSplitRange(jobId: string, file: File, pages: number[]): Promise<void> {
+async function handleSplitRange(jobId: string, file: File, pages: number[], turns: number[] = []): Promise<void> {
   if (pages.length === 0) {
     workerScope.postMessage({
       type: 'error',
@@ -241,6 +241,7 @@ async function handleSplitRange(jobId: string, file: File, pages: number[]): Pro
   await isolatePages(source)
   const layers = new LayerCollector()
   copyPagesOnly(source, output, zeroBasedIndices, layers)
+  turnPages(output, turns)
   layers.apply(output)
 
   if (isCancelled(jobId)) {
@@ -370,7 +371,7 @@ workerScope.onmessage = (event: MessageEvent<PdfToolsWorkerRequest>) => {
     } else if (msg.type === 'merge') {
       await handleMerge(msg.jobId, msg.items)
     } else if (msg.type === 'split-range') {
-      await handleSplitRange(msg.jobId, msg.file, msg.pages)
+      await handleSplitRange(msg.jobId, msg.file, msg.pages, msg.turns)
     } else if (msg.type === 'split-all') {
       await handleSplitAll(msg.jobId, msg.file)
     }
