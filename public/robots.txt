@@ -1,5 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /models/
-
-Sitemap: https://juntools.vercel.app/sitemap.xml

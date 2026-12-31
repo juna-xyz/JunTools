@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, runnerImport, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
-
-const SITE_URL = 'https://juntools.vercel.app'
+import { SITE_URL } from './src/core/site.ts'
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string
@@ -63,6 +62,14 @@ function cspMetaPlugin(): Plugin {
   }
 }
 
+/** index.html is no module, so it cannot import the address of the site. */
+function siteAddressPlugin(): Plugin {
+  return {
+    name: 'juntools-site-address',
+    transformIndexHtml: { order: 'pre', handler: (html) => html.replaceAll('%SITE_URL%', SITE_URL) },
+  }
+}
+
 /** Defined in `public/sw-migrate.js`, which the generated service worker imports. */
 interface OldTabWorker {
   serveOldScript: (request: Request) => Promise<Response>
@@ -70,8 +77,32 @@ interface OldTabWorker {
 
 /** The parts of `src/core/registry.ts` that the static pages need. */
 interface RegistryModule {
-  getActiveTools: () => readonly { route: string; name: string; tagline: string; suite: string }[]
+  getActiveTools: () => readonly { id: string; route: string; name: string; tagline: string; suite: string }[]
   getSuiteById: (id: string) => { name: string }
+}
+
+/** The parts of `src/core/tool-guides.ts` that the static pages need. */
+interface GuidesModule {
+  TOOL_GUIDES: Record<string, { id: { steps: readonly string[]; questions: readonly { q: string; a: string }[] } }>
+}
+
+/**
+ * What a tool does and how to use it, for readers that do not run JavaScript. The app replaces it as soon as
+ * it starts; until then it stays hidden (`.static-guide` in src/index.css), so nothing flashes by.
+ */
+function staticGuide(tool: { name: string; tagline: string }, guide: GuidesModule['TOOL_GUIDES'][string]['id']): string {
+  const text = escapeHtml
+  return [
+    '<article class="static-guide">',
+    `<h1>${text(tool.name)}</h1>`,
+    `<p>${text(tool.tagline)}</p>`,
+    `<h2>Cara pakai ${text(tool.name)}</h2>`,
+    `<ol>${guide.steps.map((step) => `<li>${text(step)}</li>`).join('')}</ol>`,
+    '<h2>Pertanyaan umum</h2>',
+    ...guide.questions.map(({ q, a }) => `<h3>${text(q)}</h3><p>${text(a)}</p>`),
+    '<p><a href="/">Semua tool JunTools</a></p>',
+    '</article>',
+  ].join('')
 }
 
 function setMeta(html: string, attribute: 'name' | 'property', key: string, content: string): string {
@@ -83,9 +114,10 @@ function setMeta(html: string, attribute: 'name' | 'property', key: string, cont
 }
 
 /**
- * Writes one HTML file per tool route, each with its own title, description and canonical URL, so
- * search engines and link previews see the tool instead of the homepage. `404.html` is served by
+ * Writes one HTML file per tool route, each with its own title, description, canonical URL, picture and
+ * guide, so search engines and link previews see the tool instead of the homepage. `404.html` is served by
  * Vercel with a real 404 status for every other path. The app itself is the same in all of them.
+ * `index.html` has no guide: the service worker answers every route with it.
  */
 function routePagesPlugin(): Plugin {
   return {
@@ -98,18 +130,26 @@ function routePagesPlugin(): Plugin {
         if (shell?.type !== 'asset') throw new Error('index.html is missing from the bundle')
         const html = shell.source.toString()
         const { module: registry } = await runnerImport<RegistryModule>('./src/core/registry.ts')
+        const { module: guides } = await runnerImport<GuidesModule>('./src/core/tool-guides.ts')
 
         for (const tool of registry.getActiveTools()) {
           const title = `${tool.name} — ${registry.getSuiteById(tool.suite).name} | JunTools`
           const url = SITE_URL + tool.route
+          const picture = `og/${tool.id}.png`
+          if (!existsSync(new URL(`./public/${picture}`, import.meta.url))) throw new Error(`public/${picture} is missing: npm run og`)
           let page = replaceOnce(html, /<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`)
           page = replaceOnce(page, /<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${url}" />`)
           page = setMeta(page, 'name', 'description', tool.tagline)
           page = setMeta(page, 'property', 'og:title', title)
           page = setMeta(page, 'property', 'og:description', tool.tagline)
           page = setMeta(page, 'property', 'og:url', url)
+          page = setMeta(page, 'property', 'og:image', `${SITE_URL}/${picture}`)
+          page = setMeta(page, 'property', 'og:image:alt', `${tool.name}: ${tool.tagline}`)
+          page = setMeta(page, 'name', 'twitter:image', `${SITE_URL}/${picture}`)
+          page = setMeta(page, 'name', 'twitter:image:alt', `${tool.name}: ${tool.tagline}`)
           page = setMeta(page, 'name', 'twitter:title', title)
           page = setMeta(page, 'name', 'twitter:description', tool.tagline)
+          page = replaceOnce(page, /<div id="root"><\/div>/, `<div id="root">${staticGuide(tool, guides.TOOL_GUIDES[tool.id].id)}</div>`)
           this.emitFile({ type: 'asset', fileName: `${tool.route.slice(1)}/index.html`, source: page })
         }
 
@@ -122,6 +162,8 @@ function routePagesPlugin(): Plugin {
           '',
         ].join('\n')
         this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap })
+        const robots = ['User-agent: *', 'Allow: /', 'Disallow: /models/', '', `Sitemap: ${SITE_URL}/sitemap.xml`, '']
+        this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots.join('\n') })
 
         let notFound = replaceOnce(html, /<title>[^<]*<\/title>/, '<title>404 — JunTools</title>')
         notFound = replaceOnce(notFound, /<link rel="canonical" href="[^"]*" \/>/, '')
@@ -147,6 +189,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     cspMetaPlugin(),
+    siteAddressPlugin(),
     routePagesPlugin(),
     VitePWA({
       // The app registers the worker itself and asks before switching versions (src/core/app-update.ts)
@@ -218,8 +261,9 @@ export default defineConfig({
           // pdf.js: useless without its worker, which is not precached either
           '**/pdf-????????.js',
           '**/ffmpeg-core-*.js',
-          // Social-preview image is for link crawlers only
+          // Pictures for shared links are for crawlers only
           'og-image.png',
+          'og/*',
           'sw-migrate.js',
           'share-target.js',
           // Letters that Indonesian and English do not use, and the handwriting faces of Tanda Tangan

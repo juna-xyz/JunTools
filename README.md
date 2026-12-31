@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#yang-baru"><strong>v3.6.0</strong></a> · 21 tool · 5 kategori · File diproses 100% di perangkatmu
+  <a href="#yang-baru"><strong>v3.7.0</strong></a> · 21 tool · 5 kategori · File diproses 100% di perangkatmu
 </p>
 
 ## Pratinjau
@@ -121,10 +121,10 @@ Lihat [arsitektur dan keamanan](docs/ARSITEKTUR.md) untuk detail validasi file, 
 
 ## Yang baru
 
-### v3.6.0 · Atur halaman PDF sambil melihat isinya
+### v3.7.0 · Panduan singkat di setiap tool
 
-- **Tool baru: Atur Halaman PDF.** Geser gambar kecil tiap halaman untuk mengubah urutan, putar hasil scan yang miring, dan buang halaman yang tidak perlu. Ada tombol panah kalau kamu tidak ingin menggeser, dan setiap perubahan bisa diurungkan.
-- **Halaman yang dihapus benar-benar hilang** dari file hasil, bukan cuma disembunyikan. Isian formulir tetap terlihat tapi tidak bisa diubah lagi, dan bookmark tidak ikut. JunTools memberi tahu kalau PDF-mu memilikinya.
+- **Cara pakai dan pertanyaan umum** sekarang ada di bawah setiap tool, dalam bahasa Indonesia dan Inggris. Isinya juga bisa dibaca mesin pencari, jadi JunTools lebih mudah ditemukan.
+- **Pratinjau link per tool.** Saat kamu mengirim link sebuah tool di WhatsApp atau media sosial, gambarnya menampilkan nama dan kegunaan tool itu, bukan gambar umum JunTools.
 
 <details>
 <summary>Hasil uji kompresi dan riwayat rilis</summary>

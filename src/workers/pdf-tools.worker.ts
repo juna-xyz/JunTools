@@ -7,6 +7,7 @@ import type {
   PdfToolsWorkerResponse,
   SplitPageOutput,
 } from './pdf-tools.types'
+import { SITE_HOST } from '../core/site'
 
 interface WorkerGlobal {
   postMessage(message: PdfToolsWorkerResponse, transfer?: Transferable[]): void
@@ -96,7 +97,7 @@ async function handleMerge(jobId: string, items: MergePdfInputItem[]): Promise<v
   }
 
   const merged = await PDFDocument.create()
-  merged.setCreator('JunTools (juntools.vercel.app)')
+  merged.setCreator(`JunTools (${SITE_HOST})`)
   merged.setProducer('JunTools Client-Side PDF Engine')
   merged.setCreationDate(new Date())
 
@@ -234,7 +235,7 @@ async function handleSplitRange(jobId: string, file: File, pages: number[], turn
   }
 
   const output = await PDFDocument.create()
-  output.setCreator('JunTools (juntools.vercel.app)')
+  output.setCreator(`JunTools (${SITE_HOST})`)
   output.setProducer('JunTools Client-Side PDF Engine')
   output.setCreationDate(new Date())
 
@@ -320,7 +321,7 @@ async function handleSplitAll(jobId: string, file: File): Promise<void> {
     })
 
     const singleDoc = await PDFDocument.create()
-    singleDoc.setCreator('JunTools (juntools.vercel.app)')
+    singleDoc.setCreator(`JunTools (${SITE_HOST})`)
     singleDoc.setProducer('JunTools Client-Side PDF Engine')
     singleDoc.setCreationDate(new Date())
 

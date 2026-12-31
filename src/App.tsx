@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import { Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ErrorBoundary } from './components/layout/ErrorBoundary'
 import { Layout } from './components/layout/Layout'
@@ -8,6 +8,11 @@ import { recordRecentTool, useT } from './core/preferences'
 import { getActiveTools } from './core/registry'
 import { LandingPage } from './pages/LandingPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+
+/** Only reading matter: when it cannot be loaded, the tool above it must keep working. */
+const ToolGuide = lazy(() =>
+  import('./components/layout/ToolGuide').catch(() => ({ default: () => null })),
+)
 
 function RouteLoadingFallback() {
   const { pick } = useT()
@@ -72,6 +77,9 @@ export function App() {
                     <ToolRouteBoundary>
                       <ToolOpened toolId={tool.id} />
                       <ToolComponent />
+                      <Suspense fallback={null}>
+                        <ToolGuide toolId={tool.id} />
+                      </Suspense>
                     </ToolRouteBoundary>
                   }
                 />

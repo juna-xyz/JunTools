@@ -2,6 +2,7 @@ import { Check, Copy, Mail, Star } from 'lucide-react'
 import { useState } from 'react'
 import { useT } from '../../core/preferences'
 import { TOOL_SUITES } from '../../core/registry'
+import { SITE_HOST } from '../../core/site'
 
 const GITHUB_URL = 'https://github.com/juna-xyz/JunTools'
 const CONTACT_EMAIL = 'achmadarjunanursyahid@gmail.com'
@@ -144,7 +145,7 @@ export function Footer() {
         <div className="flex flex-col items-start justify-between gap-2 text-xs text-[#71717A] sm:flex-row sm:items-center">
           <p>
             <span className="font-medium text-[#A1A1AA]">JunTools v{import.meta.env.VITE_APP_VERSION}</span> ·{' '}
-            <span className="font-mono">juntools.vercel.app</span> —{' '}
+            <span className="font-mono">{SITE_HOST}</span> —{' '}
             {pick(`${TOOL_SUITES.length} Sub-Suite · 100% lokal di browser.`, `${TOOL_SUITES.length} Sub-Suites · 100% client-side in your browser.`)}
           </p>
           <div className="flex flex-wrap items-center gap-x-4">

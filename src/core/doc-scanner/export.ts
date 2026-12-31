@@ -3,6 +3,7 @@ import { formatBatchFilename, sanitizeFilename, sanitizeFilenameBase } from '../
 import { createZipBlob, type ZipEntryInput } from '../zip'
 import { DOC_PAPER_SIZES } from './vision'
 import type { ScannedDocPage } from '../../tools/doc-scanner/types'
+import { SITE_HOST } from '../site'
 
 export type DocExportFormat = 'jpg' | 'png' | 'webp'
 
@@ -140,7 +141,7 @@ export async function exportDocPagesAsPdf(
 
   const { PDFDocument } = await import('pdf-lib')
   const pdfDoc = await PDFDocument.create()
-  pdfDoc.setCreator('JunTools (juntools.vercel.app)')
+  pdfDoc.setCreator(`JunTools (${SITE_HOST})`)
   pdfDoc.setProducer('JunTools Client-Side Document Scanner')
   pdfDoc.setCreationDate(new Date())
 

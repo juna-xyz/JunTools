@@ -23,6 +23,7 @@ import { assertSafeImageDimensions, clampCanvasDimensions } from './limits'
 import { tr } from './locale'
 import type { ObjectUrlRegistry } from './memory'
 import { encodeWithinLimits } from './target-size'
+import { SITE_HOST } from './site'
 
 export interface DecodedImageHandle {
   source: ImageBitmap | HTMLImageElement
@@ -666,7 +667,7 @@ export async function buildPdfOnMainThread(
   if (callbacks.isCancelled()) return null
 
   const pdfDoc = await PDFDocument.create()
-  pdfDoc.setCreator('JunTools (juntools.vercel.app)')
+  pdfDoc.setCreator(`JunTools (${SITE_HOST})`)
   pdfDoc.setProducer('JunTools Client-Side PDF Engine')
   pdfDoc.setCreationDate(new Date())
 

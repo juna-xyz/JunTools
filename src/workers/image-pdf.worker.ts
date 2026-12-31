@@ -16,6 +16,7 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from './image-pdf.types'
+import { SITE_HOST } from '../core/site'
 
 interface WorkerGlobal {
   postMessage(message: WorkerResponse, transfer?: Transferable[]): void
@@ -198,7 +199,7 @@ async function handleConvert(
   }
 
   const pdfDoc = await PdfLibDocument.create()
-  pdfDoc.setCreator('JunTools (juntools.vercel.app)')
+  pdfDoc.setCreator(`JunTools (${SITE_HOST})`)
   pdfDoc.setProducer('JunTools Client-Side PDF Engine')
   pdfDoc.setCreationDate(new Date())
 
