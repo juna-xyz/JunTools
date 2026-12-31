@@ -722,3 +722,43 @@ export async function validateVideoFile(file: File): Promise<VideoValidationResu
     'Unsupported format. Pick an MP4, MOV, WebM, or MKV video.',
   )
 }
+
+export type AudioFormatLabel = 'MP3' | 'M4A' | 'AAC' | 'OGG' | 'WAV'
+
+export type MediaValidationResult =
+  | { valid: true; kind: 'video' | 'audio'; formatLabel: VideoFormatLabel | AudioFormatLabel; extension: string }
+  | FileValidationFailure
+
+function detectAudioFormat(bytes: Uint8Array, fileName: string): AudioFormatLabel | null {
+  const magic = readAscii(bytes, 0, 4)
+  if (magic === 'OggS') return 'OGG'
+  if (magic === 'RIFF' && readAscii(bytes, 8, 4) === 'WAVE') return 'WAV'
+  if (magic.startsWith('ID3')) return /\.aac$/i.test(fileName) ? 'AAC' : 'MP3'
+  if (bytes[0] === 0xff) {
+    if ((bytes[1] & 0xf6) === 0xf0) return 'AAC'
+    // MPEG audio, layer III, with a valid bitrate and sample rate
+    const isMp3Frame =
+      (bytes[1] & 0xe6) === 0xe2 && (bytes[1] & 0x18) !== 0x08 && bytes[2] >> 4 !== 15 && (bytes[2] & 0x0c) !== 0x0c
+    if (isMp3Frame) return 'MP3'
+  }
+  const ftyp = getFtypBrands(bytes)
+  const isM4a = ftyp && (['m4a ', 'm4b '].includes(ftyp.major) || /\.m4a$/i.test(fileName))
+  return isM4a && !isHeicMagicBytes(bytes) && !isAvifBytes(bytes) ? 'M4A' : null
+}
+
+/** Accepts the videos of `validateVideoFile` and MP3, M4A, AAC, Ogg/Opus (WhatsApp voice notes) and WAV. */
+export async function validateMediaFile(file: File): Promise<MediaValidationResult> {
+  if (file.size === 0) return emptyFile()
+  const headerBytes = await readHeaderBytes(file)
+  if (!headerBytes) return unreadableFile()
+
+  const audio = file.size >= 32 ? detectAudioFormat(headerBytes, file.name) : null
+  if (audio) return { valid: true, kind: 'audio', formatLabel: audio, extension: audio.toLowerCase() }
+
+  const video = await validateVideoFile(file)
+  if (video.valid) return { ...video, kind: 'video' }
+  return invalid(
+    'File ini bukan video atau audio yang didukung. Pilih MP4, MOV, WebM, MKV, MP3, M4A, WAV, AAC, OGG, atau OPUS.',
+    'This is not a supported video or audio file. Pick MP4, MOV, WebM, MKV, MP3, M4A, WAV, AAC, OGG or OPUS.',
+  )
+}

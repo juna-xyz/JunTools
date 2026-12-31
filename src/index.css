@@ -615,8 +615,9 @@ html.light [class~="text-zinc-600"]:not([data-theme-preserve="dark"]):not([data-
 }
 
 html.light [class~="placeholder:text-[#71717A]"]::placeholder,
+html.light [class~="placeholder:text-[#8A8A94]"]::placeholder,
 html.light [class~="placeholder:text-zinc-500"]::placeholder {
-  color: #71717A;
+  color: #63636B;
 }
 
 html.light [class~="hover:text-[#F4F4F5]"]:hover:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),
@@ -770,7 +771,7 @@ html.light .filename-input-group input {
 }
 
 html.light .filename-input-group input::placeholder {
-  color: #71717A;
+  color: #63636B;
 }
 
 html.light .filename-ext-badge {

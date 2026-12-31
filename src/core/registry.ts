@@ -1,9 +1,9 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 
 export type ToolStatus = 'active' | 'coming-soon'
-export type ToolCategory = 'PDF' | 'Dokumen' | 'Gambar' | 'Video' | 'Super Resolution' | 'Arsip' | 'Jaringan'
-export type ToolSuiteId = 'junfiles' | 'junpicts' | 'junsr' | 'junnet'
-export type ToolPhase = 'Fase 1' | 'Fase 2' | 'Fase 3' | 'Fase 4' | 'Fase 5'
+export type ToolCategory = 'PDF' | 'Dokumen' | 'Gambar' | 'Video' | 'Super Resolution' | 'Arsip' | 'Jaringan' | 'Audio' | 'Unduhan'
+export type ToolSuiteId = 'junfiles' | 'junpicts' | 'junsr' | 'junnet' | 'junsave'
+export type ToolPhase = 'Fase 1' | 'Fase 2' | 'Fase 3' | 'Fase 4' | 'Fase 5' | 'Fase 6'
 export type ToolIconId =
   | 'file-image'
   | 'scan-line'
@@ -23,6 +23,8 @@ export type ToolIconId =
   | 'signature'
   | 'stamp'
   | 'id-card'
+  | 'music'
+  | 'monitor-down'
 
 export interface ToolSuiteMeta {
   id: ToolSuiteId
@@ -64,6 +66,14 @@ export const TOOL_SUITES: readonly ToolSuiteMeta[] = [
       'Speedtest & benchmark DoH nyata, generator skrip optimasi OS anti-injeksi, kalkulator CIDR, serta inspektor privasi.',
     privacyNote: 'Zero Telemetry — endpoint uji publik opt-in',
   },
+  {
+    id: 'junsave',
+    name: 'JunSave',
+    tagline: 'Ekstrak Audio & Helper Unduh Media',
+    description:
+      'Ambil suara dari video atau voice note jadi MP3, dan buat perintah yt-dlp siap tempel untuk menyimpan video YouTube, Instagram, TikTok, dan Facebook lewat komputermu.',
+    privacyNote: '100% Lokal — link & file tidak dikirim ke mana pun',
+  },
 ] as const
 
 export function getSuiteById(id: ToolSuiteId): ToolSuiteMeta {
@@ -90,8 +100,8 @@ export interface ToolRegistryEntry {
 /**
  * Central Tool Registry for JunTools v2 (`juna-xyz/JunTools`).
  *
- * All 18 active utilities across 4 sub-suites (`JunFiles`, `JunPicts / JunVids`, `JunSR`,
- * `JunNet`) are route-level code-split with `React.lazy`, keeping heavy runtimes (`pdf-lib`,
+ * All active utilities of the sub-suites (`JunFiles`, `JunPicts / JunVids`, `JunSR`, `JunNet`,
+ * `JunSave`) are route-level code-split with `React.lazy`, keeping heavy runtimes (`pdf-lib`,
  * `pdfjs-dist`, `heic-to`, `fflate`, `@ffmpeg/ffmpeg`, `onnxruntime-web`, JunSR DSP worker)
  * and JunNet diagnostics strictly isolated in async chunks.
  */
@@ -408,6 +418,42 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     highlights: ['IPv4 CIDR + Biner', 'WebRTC mDNS Check', 'TLS & Client Info'],
     keywords: ['cidr', 'subnet', 'ipv4', 'netmask', 'wildcard', 'webrtc', 'privacy', 'tls', 'junnet'],
     component: lazy(() => import('../tools/net-inspector/NetInspectorPage')),
+  },
+
+  // ── JunSave — Ekstrak Audio & Helper Unduh Media ──────────────────────────
+  {
+    id: 'video-to-mp3',
+    name: 'Video ke MP3',
+    shortName: 'Video ke MP3',
+    route: '/video-to-mp3',
+    suite: 'junsave',
+    category: 'Audio',
+    status: 'active',
+    phase: 'Fase 6',
+    icon: 'music',
+    tagline: 'Ambil suara dari video, voice note WA, atau rekaman iPhone jadi MP3 — tanpa upload.',
+    description:
+      'Pilih file, pilih kualitas, selesai. Bisa potong bagian tertentu untuk ringtone, atau simpan sebagai M4A, WAV, dan audio asli tanpa konversi ulang.',
+    highlights: ['MP3 128 / 192 / 320', 'Potong Durasi', 'Voice Note WA'],
+    keywords: ['mp3', 'mp4', 'm4a', 'ogg', 'opus', 'wav', 'aac', 'audio', 'suara', 'musik', 'lagu', 'video ke mp3', 'mp4 ke mp3', 'video to mp3', 'ekstrak audio', 'extract audio', 'convert', 'ubah format', 'voice note', 'vn', 'vn wa', 'wa', 'whatsapp', 'rekaman suara', 'voice memo', 'potong audio', 'potong lagu', 'trim', 'ringtone', 'nada dering', 'ffmpeg'],
+    component: lazy(() => import('../tools/video-to-mp3/VideoToMp3Page')),
+  },
+  {
+    id: 'media-downloader',
+    name: 'Unduh YT / IG / TT / FB',
+    shortName: 'Unduh YT / IG / TT / FB',
+    route: '/media-downloader',
+    suite: 'junsave',
+    category: 'Unduhan',
+    status: 'active',
+    phase: 'Fase 6',
+    icon: 'monitor-down',
+    tagline: 'Tempel link, salin satu perintah, lalu video YouTube, IG, TikTok, atau FB tersimpan di komputermu.',
+    description:
+      'Membuat perintah yt-dlp satu baris untuk Windows, macOS, Linux, dan Termux: MP4 ramah WhatsApp & iPhone atau MP3, potong waktu, dan subtitle. Link diproses di browser dan dicek ketat.',
+    highlights: ['MP4 / MP3', 'Sekali Salin', 'Windows / Mac / Termux'],
+    keywords: ['download', 'downloader', 'unduh', 'unduh video', 'simpan video', 'save', 'youtube', 'yt', 'shorts', 'instagram', 'ig', 'reels', 'reel', 'story', 'tiktok', 'tt', 'facebook', 'fb', 'yt-dlp', 'ytdlp', 'mp4', 'mp3', 'video', 'musik', 'subtitle', 'termux', 'terminal', 'powershell'],
+    component: lazy(() => import('../tools/media-downloader/MediaDownloaderPage')),
   },
 ] as const
 

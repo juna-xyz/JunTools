@@ -47,6 +47,13 @@ const SUITE_TRANSLATIONS_ID: Record<ToolSuiteId, SuiteTranslation> = {
       'Speedtest & benchmark DoH nyata, generator skrip optimasi OS (.ps1/.sh/.mobileconfig) anti-injeksi dengan nama file kustom, kalkulator CIDR, serta inspektor privasi.',
     privacyNote: 'Zero Telemetry — endpoint uji publik opt-in',
   },
+  junsave: {
+    name: 'JunSave',
+    tagline: 'Ekstrak Audio & Helper Unduh Media',
+    description:
+      'Ambil suara dari video atau voice note jadi MP3, dan buat perintah yt-dlp siap tempel untuk menyimpan video YouTube, Instagram, TikTok, dan Facebook lewat komputermu.',
+    privacyNote: '100% Lokal — link & file tidak dikirim ke mana pun',
+  },
 }
 
 const SUITE_TRANSLATIONS_EN: Record<ToolSuiteId, SuiteTranslation> = {
@@ -77,6 +84,13 @@ const SUITE_TRANSLATIONS_EN: Record<ToolSuiteId, SuiteTranslation> = {
     description:
       'Real speedtest & DoH latency benchmark, injection-safe OS optimizer scripts (.ps1/.sh/.mobileconfig) with custom filenames, CIDR calculator, and browser privacy inspector.',
     privacyNote: 'Zero Telemetry — opt-in public test endpoints',
+  },
+  junsave: {
+    name: 'JunSave',
+    tagline: 'Audio Extractor & Media Download Helper',
+    description:
+      'Turn the sound of a video or voice note into MP3, and get a ready-to-paste yt-dlp command that saves YouTube, Instagram, TikTok and Facebook videos with your own computer.',
+    privacyNote: '100% Local — links & files are never sent anywhere',
   },
 }
 
@@ -279,6 +293,26 @@ const TOOL_TRANSLATIONS_ID: Record<string, ToolTranslation> = {
     highlights: ['IPv4 CIDR + Biner', 'WebRTC mDNS Check', 'TLS & Client Info'],
     keywords: ['cidr', 'subnet', 'ipv4', 'netmask', 'wildcard', 'webrtc', 'privacy', 'tls', 'junnet'],
   },
+  'video-to-mp3': {
+    name: 'Video ke MP3',
+    shortName: 'Video ke MP3',
+    category: 'Audio',
+    tagline: 'Ambil suara dari video, voice note WA, atau rekaman iPhone jadi MP3 — tanpa upload.',
+    description:
+      'Pilih file, pilih kualitas, selesai. Bisa potong bagian tertentu untuk ringtone, atau simpan sebagai M4A, WAV, dan audio asli tanpa konversi ulang.',
+    highlights: ['MP3 128 / 192 / 320', 'Potong Durasi', 'Voice Note WA'],
+    keywords: [],
+  },
+  'media-downloader': {
+    name: 'Unduh YT / IG / TT / FB',
+    shortName: 'Unduh YT / IG / TT / FB',
+    category: 'Unduhan',
+    tagline: 'Tempel link, salin satu perintah, lalu video YouTube, IG, TikTok, atau FB tersimpan di komputermu.',
+    description:
+      'Membuat perintah yt-dlp satu baris untuk Windows, macOS, Linux, dan Termux: MP4 ramah WhatsApp & iPhone atau MP3, potong waktu, dan subtitle. Link diproses di browser dan dicek ketat.',
+    highlights: ['MP4 / MP3', 'Sekali Salin', 'Windows / Mac / Termux'],
+    keywords: [],
+  },
 }
 
 const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
@@ -478,6 +512,26 @@ const TOOL_TRANSLATIONS_EN: Record<string, ToolTranslation> = {
       'Compute network, broadcast, host ranges, wildcard masks, and 32-bit binary layout while auditing browser-exposed network metadata.',
     highlights: ['IPv4 CIDR + Binary', 'WebRTC mDNS Check', 'TLS & Client Info'],
     keywords: ['cidr', 'subnet', 'ipv4', 'netmask', 'wildcard', 'webrtc', 'privacy', 'tls', 'junnet'],
+  },
+  'video-to-mp3': {
+    name: 'Video to MP3',
+    shortName: 'Video to MP3',
+    category: 'Audio',
+    tagline: 'Turn the sound of a video, WhatsApp voice note or iPhone recording into MP3 — no upload.',
+    description:
+      'Pick a file, pick a quality, done. Cut out a part for a ringtone, or save as M4A, WAV or the original audio without converting it again.',
+    highlights: ['MP3 128 / 192 / 320', 'Trim', 'WhatsApp Voice Notes'],
+    keywords: ['sound', 'music', 'song', 'cut audio', 'trim audio', 'voice message'],
+  },
+  'media-downloader': {
+    name: 'Download YT / IG / TT / FB',
+    shortName: 'Download YT / IG / TT / FB',
+    category: 'Downloads',
+    tagline: 'Paste a link, copy one command, and the YouTube, IG, TikTok or FB video lands on your computer.',
+    description:
+      'Builds a one-line yt-dlp command for Windows, macOS, Linux and Termux: MP4 that plays on WhatsApp & iPhone or MP3, time ranges and subtitles. Links are checked strictly, inside your browser.',
+    highlights: ['MP4 / MP3', 'One Copy', 'Windows / Mac / Termux'],
+    keywords: ['save video', 'video downloader', 'music', 'subtitles'],
   },
 }
 
