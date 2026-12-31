@@ -10,7 +10,8 @@ import { useSyncExternalStore } from 'react'
 
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000
 const ACTIVATION_TIMEOUT_MS = 4000
-const UPDATE_DOWNLOAD_TIMEOUT_MS = 15_000
+// Precaching every lazy chunk can take this long on a slow phone connection
+const UPDATE_DOWNLOAD_TIMEOUT_MS = 45_000
 
 /** After one automatic reload, a second failure is not an outdated tab. Shared with public/sw-migrate.js. */
 const AUTO_RELOAD_KEY = 'juntools.staleReload'
@@ -95,11 +96,15 @@ export function applyUpdate(): void {
 async function downloadUpdate(current: ServiceWorkerRegistration): Promise<void> {
   await current.update()
   const worker = current.installing
-  if (!worker) return
+  // The install may already be over by the time update() settles; no statechange would follow
+  if (!worker || worker.state !== 'installing') return
   await new Promise<void>((resolve) => {
-    worker.addEventListener('statechange', () => {
-      if (worker.state !== 'installing') resolve()
-    })
+    const onChange = () => {
+      if (worker.state === 'installing') return
+      worker.removeEventListener('statechange', onChange)
+      resolve()
+    }
+    worker.addEventListener('statechange', onChange)
   })
 }
 
@@ -108,18 +113,21 @@ async function downloadUpdate(current: ServiceWorkerRegistration): Promise<void>
  * for a newer release first and switches to it.
  */
 export async function reloadToLatest(): Promise<void> {
+  let timer: number | undefined
   try {
     if ('serviceWorker' in navigator) {
       registration ??= (await navigator.serviceWorker.getRegistration()) ?? null
     }
     if (registration && !registration.waiting) {
       const timeout = new Promise<void>((resolve) => {
-        window.setTimeout(resolve, UPDATE_DOWNLOAD_TIMEOUT_MS)
+        timer = window.setTimeout(resolve, UPDATE_DOWNLOAD_TIMEOUT_MS)
       })
       await Promise.race([downloadUpdate(registration), timeout])
     }
   } catch {
     // Offline: reloading is all that is left to try
+  } finally {
+    window.clearTimeout(timer)
   }
   applyUpdate()
 }
